@@ -4,6 +4,20 @@ All notable changes to the code-walkthrough skill in this marketplace will be do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.0] - 2026-12-02
+
+### Added
+- Mechanism section template in `SKILL.md`: descriptive point-stating `<h2>` titles (paired with separate short sidebar labels), `"The question this section answers"`, numbered plain-word mechanism steps, a worked-example table with real numbers before any code, separate `"What the old code got wrong"` and `"What the change does"` parts pairing identifiers with plain descriptions, `"Read the highlighted lines like this"` reading guides for quoted code, `"Why not the obvious fix"`, and tracing the worked example through the code.
+- Versions key in Phase 0 and Phase 3 whenever a page names more than two versions (exact display name, SHA or unpushed/proposed status, one-line summary, `"latest"` marker, branch-named base noting whether that branch has moved in quoted files, and forbidding reusing the PR name for an intermediate commit).
+- Phase 5 legibility and comprehension gates: `img` scale check (`renderedWidth / naturalWidth < 0.85`), Mermaid `svg` scale check (`renderedWidth / viewBoxWidth < 0.6`, plus `<br/>` label wrapping, `%%{init}%%` margins/width, and two-line plain+code participant remedies), phone-width `figure` margin checks, and a post-Phase-5 fresh-agent cold-read loop on the built HTML file alone.
+- Optional `"refs"` map in `#walkthrough-source` (`template-shell.html`) so pages quoting a third pushed commit listed in the Versions key (`data-ref="<key>"`) still get commit blob source links without emitting invalid PR Files-changed links.
+
+### Changed
+- BLUF section-heading guidance in `SKILL.md` now prefers descriptive `<h2>` titles stating the section's point with separate short sidebar labels instead of opaque numbered titles.
+- Prose rules and `references/state-models.md` now require one-axis comparison tables (rows = versions, columns = plain questions, identical columns folded into a sentence underneath, bottom line above), keeping tooling/authoring terms (`"rule card"`, `"hand-off"`, run folder paths, spec operators) out of prose and folding TLA+ lines into `<details>` with a paraphrase, plain-term glossary headings (`domain term (code name)`), method-before-evidence explanations ahead of verdict/replay tables linking each rule to an example, and plain status chip text (`match`, `differ`, `refused`, `passes in model`, `fails in model`).
+- The 25-word ASD-STE100 sentence check is now explicitly advisory when splitting a sentence would sever cause from effect.
+- `references/template-shell.html` adds responsive `figure`/`img` rules without horizontal phone-width margins squeezing screenshots, styles `.glos dt` in the UI font and matches `<dfn>` jumps across both plain terms and bracketed code names, and updates the slot and component examples.
+
 ## [1.6.2] - 2026-11-27
 
 ### Changed

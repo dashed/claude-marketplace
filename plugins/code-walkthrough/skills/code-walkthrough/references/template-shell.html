@@ -175,6 +175,14 @@ table.tbl { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 1
 .tbl td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .tbl tr:nth-child(even) td { background: color-mix(in srgb, var(--accent-soft) 40%, transparent); }
 .tbl td code { font-size: 12px; }
+/* ---------- figures & images ---------- */
+figure { margin: 16px 0; }
+figure img, section.card img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+figcaption { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+@media (max-width: 600px) {
+  figure { margin: 12px 0; }
+  section.card { padding: 20px 18px; }
+}
 /* ---------- mermaid: themed from the --diagram-* tokens, re-rendered on theme change ---------- */
 .mermaid { background: var(--diagram-bg); border: 1px solid var(--line); border-radius: 10px; padding: 18px 10px; margin: 14px 0; text-align: center; overflow-x: auto; }
 /* `class NodeId current` in a flowchart: theme-aware highlight (mermaid's own rules use an id selector, hence !important) */
@@ -239,7 +247,8 @@ table.tbl { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 1
 .walker .wdots i.on { background: var(--accent); }
 /* ---------- glossary ---------- */
 dfn { font-style: normal; border-bottom: 1.5px dotted var(--accent); cursor: help; }
-.glos dt { font-weight: 700; font-family: ui-monospace, Menlo, monospace; font-size: 13.5px; margin-top: 12px; }
+.glos dt { font-weight: 700; font-size: 14.5px; margin-top: 12px; }
+.glos dt code { font-size: 13px; font-weight: 500; }
 .glos dd { margin: 2px 0 0 0; font-size: 14px; color: var(--ink-2); }
 /* ---------- misc ---------- */
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; margin: 10px 0; }
@@ -262,29 +271,35 @@ copy of the SHAs that the links use:
 <script type="application/json" id="walkthrough-source">
 {"repo": "https://github.com/OWNER/REPO", "pr": 1234,
  "base": "<full merge-base SHA>", "head": "<full head SHA>",
+ "refs": {"mid": "<optional full SHA for a third pushed commit>"},
  "files": ["every/path/the/pr/changes.py"]}
 </script>
-"pr" and "files" are only for a PR, and "base" only for a change. Leave the
-block out when a commit is not on GitHub: its links would 404. -->
+"pr" and "files" are only for a PR, "base" only for a change, and "refs" only
+when the page quotes more than two pushed commits (referenced with
+data-ref="mid"). Unpushed alternatives get no data-path. Leave the block out
+when commits are not on GitHub: their links would 404. -->
 <nav id="sidebar">
   <div class="brand"><!-- @SLOT:brand --></div>
   <div class="sub"><!-- @SLOT:brand-sub --></div>
   <!-- @SLOT:sidebar — groups like:
   <h2>Section group</h2>
-  <a href="#anchor-id">Section title</a>
+  <a href="#anchor-id">Short sidebar label</a>
+  Pair each short sidebar label with a descriptive h2 title in main.
   Every href must match an id on a section.card or h3 in <main>. -->
 </nav>
 <main>
-<!-- @SLOT:sections — author each section as:
+<!-- @SLOT:sections — author each mechanism section as:
 
 <section class="card" id="anchor-id">
-  <h2>Section title</h2>
+  <h2>Plain-language title that states the section's point</h2>
   <p>The bottom line: the point of the section in one to three plain sentences.</p>
-  ...code, diagrams, detail...
+  <h3>The question this section answers</h3>
+  <p>One or two sentences framing the problem.</p>
+  ...numbered steps, worked example table, old vs new code with reading guides, why not the obvious fix, example trace...
 </section>
 
 Prose follows the SKILL.md prose rules: understanding over economy, bottom
-line up front, ASD-STE100 wording.
+line up front, ASD-STE100 wording, and the mechanism section template.
 
 COMPONENT PATTERNS (all wired by the JS below):
 
@@ -298,8 +313,8 @@ COMPONENT PATTERNS (all wired by the JS below):
 2) Before/after toggle. A pane belongs to the group whose button has the same
 key; panes are found under the tabs' parent element, so keep keys unique on the page:
 <div class="batabs" data-tabs="grp">
-  <button class="on" data-p="grp-a">Before (base &lt;sha&gt;)</button>
-  <button data-p="grp-b">After (tip &lt;sha&gt;)</button>
+  <button class="on" data-p="grp-a">Before (main, before the change)</button>
+  <button data-p="grp-b">After (latest tip)</button>
 </div>
 <div class="bapane on" data-pane="grp-a">...before code...</div>
 <div class="bapane" data-pane="grp-b">...after code...</div>
@@ -313,8 +328,10 @@ data-path (the path from the repository root) gives the block its source links,
 when the page has the source block: "L40-L57" opens those lines at the pinned
 commit, and "PR #1234" opens them in the PR's Files changed view when the PR
 changes the file. Put data-ref="base" on a Before pane: its links then use the
-base commit and the diff's left side. A unified diff links its new-side lines,
-or its old-side lines when every line is removed.
+base commit and the diff's left side. Put data-ref="<key>" (matching source.refs)
+on a block from an intermediate pushed commit to link to its commit blob. A
+unified diff links its new-side lines, or its old-side lines when every line is removed.
+Pair every highlighted block with a reading guide ("Read the highlighted lines like this").
 <div class="codewrap" data-path="path/to/file.py"><div class="codehead"><span>path/to/file.py</span><span>tip &lt;sha&gt;</span></div>
 <pre><code class="language-python" data-start="40"><span class="cl">context line</span>
 <span class="cl hl">emphasized line (NOT a diff)</span>
@@ -344,8 +361,8 @@ With data-path, the JS adds a header row with the path and the source links:
 <span class="cl" data-l="1">line one</span>
 <span class="cl" data-l="2">line two</span></code></pre></div>
   <div class="wside">
-    <div class="wstep on" data-lines="1"><h4>1 · First thing</h4><p>...</p></div>
-    <div class="wstep" data-lines="2"><h4>2 · Second thing</h4><p>...</p></div>
+    <div class="wstep on" data-lines="1"><h4>Step 1: validate the input shape</h4><p>...</p></div>
+    <div class="wstep" data-lines="2"><h4>Step 2: write the normalized record</h4><p>...</p></div>
     <div class="wctl">
       <button class="sec" data-wprev>← prev</button><div class="wdots"></div><button data-wnext>next →</button>
     </div>
@@ -363,9 +380,12 @@ flowchart LR
 Colours come from the page theme and re-render on toggle, so do not hard-code
 fills (`style X fill:#...`, classDef colours): they break in one theme.
 `class NodeId current` highlights a flowchart node in both themes.
+For wide sequence diagrams, give participants plain labels with code names on a
+second line (`participant R as Request router<br/>router.py`) and wrap labels with `<br/>`.
 
-7) Glossary terms: <dfn title="short definition">term</dfn> (click jumps to .glos)
-<dl class="glos"><dt>term</dt><dd>definition</dd></dl>
+7) Glossary terms: <dfn title="short definition">term</dfn> (click jumps to .glos).
+Write glossary entries in plain words with the code name in brackets:
+<dl class="glos"><dt>job (<code>task</code>)</dt><dd>definition</dd></dl>
 
 8) Collapsible deep-dive:
 <details><summary>Title</summary><div class="body">...</div></details>
@@ -394,35 +414,41 @@ report's numbering:
 <div class="walker" data-chartwalk>
   <div class="wchart"><div class="mermaid" data-statechart>...chart.mmd...</div></div>
   <div class="wside">
-    <div class="wstep on" data-node="s0"><h4>0 · Starting TLC</h4><p>...</p></div>
-    <div class="wstep" data-node="s3"><h4>1 · the command starts TLC</h4><p>...</p></div>
+    <div class="wstep on" data-node="s0"><h4>0 · The command starts TLC</h4><p>...</p></div>
+    <div class="wstep" data-node="s3"><h4>1 · The worker writes the output</h4><p>...</p></div>
     <div class="wctl">
       <button class="sec" data-wprev>← prev</button><div class="wdots"></div><button data-wnext>next →</button>
     </div>
   </div>
 </div>
 
-12) Rule card: one for each rule that the model checks. The class is breaks or
-holds; the chips say what TLC found and whether the path ran on the real code:
+12) Breakdown card (.rulecard): one for each rule that fails in the model. Keep
+"rule card", raw spec operator names, and run folder paths out of visible headings
+and body prose; use plain status words in the chips (.chip.breaks, .chip.may,
+.chip.holds, .chip.repro, .chip.model):
 <div class="rulecard breaks" id="rule-name">
-  <div class="rchead"><h3>RuleName</h3><span class="chip breaks">breaks</span>
-    <span class="chip repro">reproduced</span></div>          (or chip model: model only)
-  <p class="rcrule">The rule, in the reader's words.</p>
-  <div class="codewrap"><div class="codehead"><span>Model.tla</span></div>
-  <pre><code class="language-plaintext">RuleName == ...</code></pre></div>
-  <h4>What breaks it</h4> ...a chart walker over the shortest path...
+  <div class="rchead"><h3>Outputs only appear when the run succeeds</h3><span class="chip breaks">fails in model</span>
+    <span class="chip repro">match</span></div>              (or chip model: differ)
+  <p class="rcrule">The rule, in one plain sentence for the reader.</p>
+  <details><summary>Model rule (spec text)</summary><div class="body">
+    <p>One-sentence plain paraphrase of what the formal rule checks.</p>
+    <div class="codewrap"><div class="codehead"><span>Model.tla</span></div>
+    <pre><code class="language-plaintext">RuleName == ...</code></pre></div>
+  </div></details>
+  <h4>What breaks it</h4> ...story with concrete numbers, then a chart walker over the shortest path...
   <h4>Why</h4> ...the one step where the rule fails, and the code that takes it...
   <h4>How likely, and what it costs</h4> ...
   <h4>Fixes</h4> ...a before/after toggle with one pane for each fix:
   <div class="batabs" data-tabs="fix-name">
     <button class="on" data-p="fix-name-a">Proposed: ...</button><button data-p="fix-name-b">Alternative: ...</button></div>
-  <div class="bapane on" data-pane="fix-name-a"><span class="chip holds">TLC: every rule holds</span> ...</div>
-  <div class="bapane" data-pane="fix-name-b"><span class="chip may">TLC: RuleName still breaks</span> ...</div>
+  <div class="bapane on" data-pane="fix-name-a"><span class="chip holds">passes in model</span> ...</div>
+  <div class="bapane" data-pane="fix-name-b"><span class="chip may">fails on some paths</span> ...</div>
 </div>
 
-13) Design comparison: a before/after toggle with one statechart for each design,
-each followed by a table of its numbers from report.md (states, steps, chart
-states, arrows, the rules that hold).
+13) Design comparison: put the bottom line above a one-axis table (rows are code
+versions, columns are plain questions; move any identical column into a sentence
+under the table), paired with a before/after statechart toggle carrying each
+design's counts from its report.
 -->
 </main>
 <script>
@@ -534,25 +560,33 @@ states, arrows, the rules that hold).
       a.href = href; a.textContent = text; a.title = title; a.target = "_blank"; a.rel = "noopener";
       return a;
     };
-    var shaOf = function (host) { return host.getAttribute("data-ref") === "base" ? source.base : source.head; };
+    var shaOf = function (host) {
+      var ref = host.getAttribute("data-ref");
+      if (ref === "base") return source.base;
+      if (!ref || ref === "head") return source.head;
+      return (source.refs && source.refs[ref]) || null;
+    };
     // The commit, the diff side, and the first and last line that a block shows.
     var shownLines = function (host) {
       var code = host.querySelector("pre > code");
       if (!code) return null;
       var lines = Array.prototype.slice.call(code.querySelectorAll(":scope > .cl[data-n]"));
       var diff = code.hasAttribute("data-new-start");
-      var base = !diff && host.getAttribute("data-ref") === "base";
+      var ref = host.getAttribute("data-ref");
+      var custom = Boolean(ref && ref !== "base" && ref !== "head");
+      var base = !diff && ref === "base";
       var picked = lines.filter(function (cl) { return !diff || !cl.classList.contains("del"); });
       if (diff && !picked.length) { base = true; picked = lines; }
       var nums = picked.map(function (cl) { return parseInt(cl.getAttribute("data-n"), 10); })
         .filter(function (x) { return isFinite(x); });
       if (!nums.length) return null;
-      return { base: base, a: Math.min.apply(null, nums), b: Math.max.apply(null, nums) };
+      var sha = custom ? shaOf(host) : (base ? source.base : source.head);
+      return { base: base, custom: custom, sha: sha, a: Math.min.apply(null, nums), b: Math.max.apply(null, nums) };
     };
     document.querySelectorAll("[data-path]").forEach(function (host) {
       var path = host.getAttribute("data-path");
       var s = shownLines(host);
-      var sha = s && (s.base ? source.base : source.head);
+      var sha = s && s.sha;
       if (!sha) return;
       var head = host.querySelector(":scope > .codehead");
       if (!head) {
@@ -568,7 +602,7 @@ states, arrows, the rules that hold).
       box.appendChild(makeLink(blobUrl(sha, path, s.a, s.b), lineRange("L", s.a, s.b),
         "These lines of " + path + " at " + sha.slice(0, 7) + " on GitHub"));
       head.appendChild(box);
-      if (source.pr && changed[path]) {
+      if (!s.custom && source.pr && changed[path]) {
         sha256(path).then(function (hex) {
           var url = repo + "/pull/" + source.pr + "/files#diff-" + hex + lineRange(s.base ? "L" : "R", s.a, s.b);
           box.appendChild(makeLink(url, "PR #" + source.pr, "These lines in the Files changed view of PR #" + source.pr));
@@ -707,7 +741,13 @@ states, arrows, the rules that hold).
       var term = d.textContent.trim().toLowerCase();
       var hit = dts.filter(function (dt) {
         var t = dt.textContent.trim().toLowerCase();
-        return t === term || t.indexOf(term) === 0 || term.indexOf(t) === 0;
+        var plain = t.replace(/\s*\([^)]*\)\s*$/, "").trim();
+        var m = /\(([^)]+)\)\s*$/.exec(t);
+        var code = m ? m[1].trim() : "";
+        return t === term || (plain && plain === term) || (code && code === term);
+      })[0] || dts.filter(function (dt) {
+        var plain = dt.textContent.trim().toLowerCase().replace(/\s*\([^)]*\)\s*$/, "").trim();
+        return !!(plain && (plain.indexOf(term) === 0 || term.indexOf(plain) === 0));
       })[0];
       var el = hit || document.querySelector(".glos");
       if (el) {

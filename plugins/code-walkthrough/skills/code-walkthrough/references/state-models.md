@@ -10,7 +10,7 @@ When the code moves between states, the explainer shows two diagrams: a flowchar
 - [Fixes and alternatives](#fixes-and-alternatives)
 - [Simpler designs](#simpler-designs)
 - [The sections](#the-sections)
-- [Rule cards: make a break easy to understand](#rule-cards-make-a-break-easy-to-understand)
+- [Analysis cards: make a break easy to understand](#analysis-cards-make-a-break-easy-to-understand)
 - [Phase 5 checks](#phase-5-checks)
 
 ## When the subject has a state model
@@ -71,7 +71,7 @@ After the fixes, read the model and the chart for a design with less to go wrong
 - A window between two steps that must happen together: make them one step, or make the first step safe alone.
 - A rule that holds only because of timing: remove the timing assumption.
 
-For each proposal, model it as a design of its own ("Design B"), and check it with the same rules. Compare its numbers from `report.md` (states, steps, chart states, arrows, the rules that hold) with the current design's. Say what the code change is and what it costs. Propose only a design that keeps each rule that the current design keeps, or say which rule it gives up and why that is acceptable.
+For each proposal, model it as a design of its own, using its Version key name if listed there, and check it with the same rules. Put the bottom line above a one-axis comparison table whose rows are code versions or designs and whose columns are plain questions, carrying the numbers from `report.md` (states, steps, chart states, arrows, rules that pass); if every row shares the same value in a column, drop that column and state the shared fact in one sentence under the table. Say what the code change is and what it costs. Propose only a design that keeps each rule that the current design keeps, or say which rule it gives up and why that is acceptable.
 
 ## The sections
 
@@ -80,28 +80,30 @@ Place these after "End-to-end flows" and before "Scope boundaries":
 1. **Flow and states**: the flowchart, then the statechart, with the paragraph on their two jobs.
 2. **How to read the statechart**: one short list that uses this chart's own states and legend. A box is a state, named in the reader's words. An arrow is a step, named by what happens; text in brackets is the condition for the step. `[*]` marks where a run starts. A box inside a box is a state with parts. "At the same time" holds regions that change on their own. Then each mark: red (`breaks`), the state always breaks a rule; orange (`mayBreak`), only some model states behind it break it; blue border (`bugPath`), the state is on a shortest path to a bug; dashed purple border (`repeats`), a run can stay here forever, which breaks a rule about what must happen in the end. Also say what the chart does not draw: steps that stay in one state, and the steps that the view hides (name them).
 3. **A walk through one normal run**: a chart walker over a run that keeps every rule, from the start to an end state.
-4. **Rules**: a table with one row for each rule (the rule in the reader's words, TLC's verdict, reproduced or model only — plus any unprobed `Assume_*` guards or omitted writers beside `holds` verdicts). Then one rule card for each rule that breaks, in order of impact.
-5. **Simpler designs**: a design comparison, with the recommendation.
+4. **Rules**: open with two or three sentences of **method before evidence** — explain what a model check is, what a real-code replay and a refusal probe are, and how to read a `match` versus a `differ` or `refused` result before showing any verdict table. Then give a table with one row per rule (the rule in plain words linked to a concrete example, the model verdict in plain status words, and the code check result — plus any unprobed assumptions or omitted writers beside passing verdicts). Follow with one breakdown card (`.rulecard`) per rule that fails, in order of impact; keep internal labels such as "rule card" out of the visible page text.
+5. **Simpler designs**: a one-axis design comparison (rows = code versions or designs, columns = plain questions, bottom line above the table), with the recommendation.
 
 The 30-second version names each broken rule in one sentence, with its impact (bottom line up front). The reviewer checklist, or "Before you change it" in a code explainer, lists each rule and the code that keeps it.
 
-## Rule cards: make a break easy to understand
+## Analysis cards: make a break easy to understand
 
-A rule card (template pattern 12) has these parts, in this order:
+Each breakdown card (`.rulecard`, template pattern 12) uses plain-English headings and status words (never print "rule card", raw TLA+ operator names, or run folder names in visible headings or body prose) and has these parts, in this order:
 
-1. **The rule** in one sentence of the reader's words, then its TLA+ line. Use `language-plaintext`: highlight.js has no TLA+ grammar.
+1. **The rule** with a plain-English `<h3>` title and a one-sentence statement in the reader's words. Fold the raw TLA+ line into a closed `<details>` block with a one-sentence plain paraphrase (`language-plaintext`, since highlight.js has no TLA+ grammar), and keep run folder names and `Assume_*` operator names inside `<details>` or captions.
 2. **What breaks it.** Start with the story: a concrete run in plain words, such as "You pipe the output into `head`. The check passes, and the command still exits 2." Then a chart walker over the shortest path, in the report's numbering and words (`0. state`, then `1. step: state`). Each walker step names the code that takes the step, and links to it.
 3. **Why.** The one step where the rule fails, and what the code assumed there.
 4. **How likely, and what it costs.** When it happens, with a measured number when you have one (a window in milliseconds, a rate, a size), and what the reader loses.
-5. **Fixes.** A toggle with one pane for each fix. Each pane has its TLC verdict chip, the sketch, and the costs. The recommendation comes last.
+5. **Fixes.** A toggle with one pane for each fix. Each pane has its status chip, the sketch, and the costs. The recommendation comes last.
 
-The chips: `breaks` or `holds` from the report, and `reproduced` or `model only` from the replay.
+Use plain status wording inside the `.chip.*` elements so the reader never translates internal jargon: `.chip.breaks` (e.g., `fails in model`), `.chip.may` (`fails on some paths`), `.chip.holds` (`passes in model` or `refused`), `.chip.repro` (`match`), and `.chip.model` (`differ`).
 
 ## Phase 5 checks
 
 - The text of each `.mermaid[data-statechart]` equals its `chart.mmd` byte for byte (after HTML unescape).
 - Each statechart renders with no error graphic. The SVG's own style has no `.breaks>*` or `.mayBreak>*` rule (the template dropped the chart's `classDef` lines).
 - Each chart walker step's `data-node` is a state in its chart (`g[id^="state-<id>-"]`). Step through each walker, in both themes and at 390 px: the current state is inside the chart pane at every step.
-- Each path in a rule card matches `report.md`: the same numbering, the same step labels, the same states.
-- Each verdict chip has its report in `model/`. Each `reproduced` chip names a test or a command whose output is kept.
+- Each path in a breakdown card matches `report.md`: the same numbering, the same step labels, the same states.
+- Each rules or replay table opens with a short method-before-evidence explanation, and each rule row links to a concrete example.
+- Raw TLA+ expressions, run folder paths, and spec operator names sit inside `<details>` or captions (not body prose), each `.rulecard` has a plain-English `<h3>`, and every status chip uses plain words (`match`, `differ`, `refused`, `passes in model`, `fails in model`) backed by its report in `model/` (with every `match` naming the test or command output kept).
+- Any design comparison table uses one axis (rows = versions, columns = plain questions, no identical column) with its bottom line above it.
 - The page names every hidden step that the report counts ("The view hides N steps").
