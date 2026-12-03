@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.2] - 2026-12-02
+
+### Added
+- Cross-link from `## Hand off` in `SKILL.md` to `abstraction-discovery` for verification-guided redesign beyond local fixes.
+
 ## [1.5.1] - 2026-12-02
 
 ### Changed

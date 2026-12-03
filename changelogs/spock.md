@@ -4,6 +4,11 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.1] - 2026-12-02
+
+### Added
+- Cross-link in `SKILL.md` under `## When to use spock vs statechart` to `abstraction-discovery` for designing, proving, and enforcing deeper abstractions while deleting displaced code.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added

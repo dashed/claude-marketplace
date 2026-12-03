@@ -1,0 +1,35 @@
+{
+  "name": "abstraction-discovery",
+  "version": "1.0.0+codex.82ae87131573",
+  "description": "Orchestrate `statechart` and `spock` to discover, verify, and enforce higher-level abstractions that eliminate entire classes of bugs rather than adding piecemeal guards. Use when multiple bugs share state/lifecycle coupling, multiple writers or cleanup paths contend on one resource, callers repeatedly enforce protocol invariants, parallel implementations drift, or the user asks for verification-guided redesign. Defaults to propose-and-verify before editing code.",
+  "author": {
+    "name": "Alberto Leal"
+  },
+  "license": "MIT",
+  "keywords": [
+    "abstraction",
+    "formal-methods",
+    "verification",
+    "refinement",
+    "statechart",
+    "spock",
+    "tla+",
+    "architecture",
+    "correctness-by-construction"
+  ],
+  "interface": {
+    "displayName": "Abstraction Discovery",
+    "shortDescription": "Orchestrate `statechart` and `spock` to discover, verify, and enforce higher-level abstractions that eliminate entire classes of bugs rather than adding piecemeal guards. Use...",
+    "longDescription": "Orchestrate `statechart` and `spock` to discover, verify, and enforce higher-level abstractions that eliminate entire classes of bugs rather than adding piecemeal guards. Use when multiple bugs share state/lifecycle coupling, multiple writers or cleanup paths contend on one resource, callers repeatedly enforce protocol invariants, parallel implementations drift, or the user asks for verification-guided redesign. Defaults to propose-and-verify before editing code.",
+    "developerName": "Alberto Leal",
+    "category": "Productivity",
+    "capabilities": [
+      "Skills"
+    ],
+    "defaultPrompt": [
+      "Use $abstraction-discovery for this task."
+    ]
+  },
+  "repository": "https://github.com/dashed/claude-marketplace/tree/master/plugins/abstraction-discovery",
+  "skills": "./skills/"
+}

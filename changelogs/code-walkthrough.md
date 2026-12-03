@@ -4,6 +4,11 @@ All notable changes to the code-walkthrough skill in this marketplace will be do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.2] - 2026-12-02
+
+### Added
+- Cross-link in `references/state-models.md` (`## Simpler designs`) to `abstraction-discovery` when moving from a read-only explainer to verified implementation.
+
 ## [1.7.1] - 2026-12-02
 
 ### Changed

@@ -1,6 +1,6 @@
 {
   "name": "spock",
-  "version": "1.2.0+codex.5571f8542f08",
+  "version": "1.2.1+codex.ef37e0f9a9d1",
   "description": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
   "author": {
     "name": "Leo Ostera"

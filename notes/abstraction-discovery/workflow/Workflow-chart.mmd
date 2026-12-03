@@ -1,0 +1,45 @@
+---
+title: "abstraction-discovery: 4-stage gated workflow"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Discovery
+    lg1: Design
+    lg2: Verification
+    lg3: Approval
+    lg4: Enforcement
+    lg5: Done
+  }
+  class lg0 blue
+  class lg1 purple
+  class lg2 orange
+  class lg3 yellow
+  class lg4 teal
+  class lg5 tan
+  s0: The agent diagnoses symptoms and models baseline behavior
+  s1: A local fix finishes without adding an abstraction
+  s2: The agent specifies the contract and displacement ledger
+  s3: The agent verifies candidates and runs mutation checks
+  s4: The agent waits for user approval before editing code
+  s5: The agent implements the abstraction and removes old code
+  s6: The verified proposal ends without editing code
+  s7: Old machinery is deleted and guarantees are bound
+  [*] --> s0
+  s0 --> s1: a local fix beats a new abstraction
+  s0 --> s2: recurring symptoms justify an abstraction
+  s2 --> s3: the agent pairs a candidate with deletions
+  s3 --> s2: a counterexample or live mutant forces redesign
+  s3 --> s4: checks and mutations pass before editing code
+  s3 --> s5: checks pass with end-to-end mode enabled
+  s4 --> s6: you accept the verified proposal without edits
+  s4 --> s5: you approve implementing the verified abstraction
+  s5 --> s2: an enforcement blocker invalidates approval for redesign
+  s5 --> s7: old paths are removed and guarantees are bound
+  class s0 blue
+  class s1 tan
+  class s2 purple
+  class s3 orange
+  class s4 yellow
+  class s5 teal
+  class s6 tan
+  class s7 tan

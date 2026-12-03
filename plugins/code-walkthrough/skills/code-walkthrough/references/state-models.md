@@ -73,6 +73,8 @@ After the fixes, read the model and the chart for a design with less to go wrong
 
 For each proposal, model it as a design of its own, using its Version key name if listed there, and check it with the same rules. Put the bottom line above a one-axis comparison table whose rows are code versions or designs and whose columns are plain questions, carrying the numbers from `report.md` (states, steps, chart states, arrows, rules that pass); if every row shares the same value in a column, drop that column and state the shared fact in one sentence under the table. Say what the code change is and what it costs. Propose only a design that keeps each rule that the current design keeps, or say which rule it gives up and why that is acceptable.
 
+When moving from a read-only explainer to designing, formally verifying (`statechart` + `spock` refinement/proofs), and implementing a simpler abstraction in production code, hand off to `abstraction-discovery`.
+
 ## The sections
 
 Place these after "End-to-end flows" and before "Scope boundaries":

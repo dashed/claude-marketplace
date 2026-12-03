@@ -1,0 +1,322 @@
+// Verification-guided redesign workflow model (`abstraction-discovery`):
+// Proves revision-scoped verification/approval invariants across arbitrary Candidate sets
+// (`unbounded_proof`), checks step monotonicity and terminal reachability (`bounded_check`),
+// and catches stale approval reuse across rework loops (`bug_stale_approval`).
+
+type Candidate;
+
+const RESET_ON_REVISE: Bool;
+
+type Stage =
+    | Diagnose
+    | Specify
+    | Verify
+    | AwaitApproval
+    | Enforce
+    | DoneLocalFix
+    | DoneProposal
+    | DoneEnforced
+
+struct State {
+    stage: Stage,
+    auto_implement: Bool,
+    symptom_warrants: Bool,
+    displaces_old: Bool,
+    verified: Bool,
+    mutation_ok: Bool,
+    approved_flag: Bool,
+    deleted_old: Bool,
+    bound_and_documented: Bool,
+    revision: Int,
+    verified_rev: Int,
+    approved_rev: Int,
+    candidate: Option<Candidate>,
+    verified_candidate: Option<Candidate>,
+    approved_candidate: Option<Candidate>,
+}
+
+impl State {
+    action init() -> State {
+        let auto = one_of({false, true});
+        State {
+            stage: Diagnose,
+            auto_implement: auto,
+            symptom_warrants: false,
+            displaces_old: false,
+            verified: false,
+            mutation_ok: false,
+            approved_flag: false,
+            deleted_old: false,
+            bound_and_documented: false,
+            revision: 0,
+            verified_rev: -1,
+            approved_rev: -1,
+            candidate: None,
+            verified_candidate: None,
+            approved_candidate: None,
+        }
+    }
+
+    action diagnose_needs_abstraction(self) -> State {
+        require self.stage == Diagnose;
+        Self { ..self, stage: Specify, symptom_warrants: true }
+    }
+
+    action diagnose_local_fix(self) -> State {
+        require self.stage == Diagnose;
+        Self { ..self, stage: DoneLocalFix }
+    }
+
+    action specify_candidate(self, c: Candidate) -> State {
+        require self.stage == Specify && self.symptom_warrants;
+        Self {
+            ..self,
+            stage: Verify,
+            displaces_old: true,
+            revision: self.revision + 1,
+            candidate: Some(c),
+        }
+    }
+
+    action verify_pass_to_approval(self) -> State {
+        require self.stage == Verify && !self.auto_implement && !self.approved_flag && self.displaces_old;
+        require let Some(c) = self.candidate;
+        Self {
+            ..self,
+            stage: AwaitApproval,
+            verified: true,
+            mutation_ok: true,
+            verified_rev: self.revision,
+            verified_candidate: Some(c),
+        }
+    }
+
+    action verify_pass_skip_stale_approval(self) -> State {
+        require self.stage == Verify && !self.auto_implement && self.approved_flag && self.displaces_old;
+        require let Some(c) = self.candidate;
+        Self {
+            ..self,
+            stage: Enforce,
+            verified: true,
+            mutation_ok: true,
+            verified_rev: self.revision,
+            verified_candidate: Some(c),
+        }
+    }
+
+    action verify_pass_auto_implement(self) -> State {
+        require self.stage == Verify && self.auto_implement && self.displaces_old;
+        require let Some(c) = self.candidate;
+        Self {
+            ..self,
+            stage: Enforce,
+            verified: true,
+            mutation_ok: true,
+            verified_rev: self.revision,
+            verified_candidate: Some(c),
+        }
+    }
+
+    action verify_fail_revise(self) -> State {
+        require self.stage == Verify;
+        Self {
+            ..self,
+            stage: Specify,
+            displaces_old: false,
+            verified: false,
+            mutation_ok: false,
+            verified_rev: -1,
+            candidate: None,
+            verified_candidate: None,
+        }
+    }
+
+    action user_approves(self) -> State {
+        require self.stage == AwaitApproval && self.verified && self.mutation_ok;
+        require let Some(c) = self.candidate;
+        Self {
+            ..self,
+            stage: Enforce,
+            approved_flag: true,
+            approved_rev: self.revision,
+            approved_candidate: Some(c),
+        }
+    }
+
+    action user_stops_at_proposal(self) -> State {
+        require self.stage == AwaitApproval;
+        Self { ..self, stage: DoneProposal }
+    }
+
+    action enforce_blocked_revise(self) -> State {
+        require self.stage == Enforce;
+        if RESET_ON_REVISE {
+            Self {
+                ..self,
+                stage: Specify,
+                displaces_old: false,
+                verified: false,
+                mutation_ok: false,
+                approved_flag: false,
+                verified_rev: -1,
+                approved_rev: -1,
+                candidate: None,
+                verified_candidate: None,
+                approved_candidate: None,
+            }
+        } else {
+            Self {
+                ..self,
+                stage: Specify,
+                displaces_old: false,
+                verified: false,
+                mutation_ok: false,
+                verified_rev: -1,
+                candidate: None,
+                verified_candidate: None,
+            }
+        }
+    }
+
+    action enforce_delete_and_bind(self) -> State {
+        require self.stage == Enforce && self.verified && self.mutation_ok;
+        require self.auto_implement || self.approved_flag;
+        Self {
+            ..self,
+            stage: DoneEnforced,
+            deleted_old: true,
+            bound_and_documented: true,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.diagnose_needs_abstraction(),
+            self.diagnose_local_fix(),
+            any c: Candidate { self.specify_candidate(c) },
+            self.verify_pass_to_approval(),
+            self.verify_pass_skip_stale_approval(),
+            self.verify_pass_auto_implement(),
+            self.verify_fail_revise(),
+            self.user_approves(),
+            self.user_stops_at_proposal(),
+            self.enforce_blocked_revise(),
+            self.enforce_delete_and_bind(),
+        }
+    }
+
+    fn is_done(self) -> Bool {
+        self.stage == DoneLocalFix || self.stage == DoneProposal || self.stage == DoneEnforced
+    }
+
+    fn rev_bound(self) -> Bool {
+        self.revision <= 2
+    }
+
+    fn no_wrapper_accretion(self) -> Bool {
+        (self.stage == Verify
+            || self.stage == AwaitApproval
+            || self.stage == Enforce
+            || self.stage == DoneProposal
+            || self.stage == DoneEnforced)
+            ==> (self.displaces_old && self.candidate != None)
+    }
+
+    fn no_unverified_enforce(self) -> Bool {
+        (self.stage == Enforce || self.stage == DoneEnforced)
+            ==> (self.verified
+                && self.mutation_ok
+                && self.verified_rev == self.revision
+                && self.verified_candidate == self.candidate
+                && self.candidate != None)
+    }
+
+    fn fresh_approval_in_default_mode(self) -> Bool {
+        (!self.auto_implement && (self.stage == Enforce || self.stage == DoneEnforced))
+            ==> (self.approved_flag
+                && self.approved_rev == self.revision
+                && self.approved_candidate == self.candidate
+                && self.candidate != None)
+    }
+
+    fn enforced_means_deleted_and_bound(self) -> Bool {
+        (self.stage == DoneEnforced) ==> (self.deleted_old && self.bound_and_documented)
+    }
+
+    fn revision_monotonic(self, next: State) -> Bool {
+        next.revision >= self.revision
+    }
+
+    fn rev_tags_consistent(self) -> Bool {
+        self.revision >= 0
+            && self.verified_rev >= -1
+            && self.verified_rev <= self.revision
+            && self.approved_rev >= -1
+            && self.approved_rev <= self.revision
+            && (self.verified == self.mutation_ok)
+            && (self.verified ==> (self.verified_rev == self.revision && self.verified_candidate == self.candidate && self.candidate != None))
+            && (!self.verified ==> (self.verified_rev == -1 && self.verified_candidate == None))
+            && (self.approved_flag ==> (RESET_ON_REVISE && !self.auto_implement && self.approved_rev == self.revision && self.approved_candidate == self.candidate && self.candidate != None && self.verified && self.mutation_ok))
+            && (!self.approved_flag ==> (self.approved_rev == -1 && self.approved_candidate == None))
+    }
+
+    fn stage_shape(self) -> Bool {
+        match self.stage {
+            Diagnose => !self.symptom_warrants && !self.displaces_old && !self.verified && !self.approved_flag && !self.deleted_old && !self.bound_and_documented && self.revision == 0 && self.candidate == None,
+            DoneLocalFix => !self.symptom_warrants && !self.displaces_old && !self.verified && !self.approved_flag && !self.deleted_old && !self.bound_and_documented && self.revision == 0 && self.candidate == None,
+            Specify => self.symptom_warrants && !self.displaces_old && !self.verified && !self.approved_flag && !self.deleted_old && !self.bound_and_documented && self.candidate == None,
+            Verify => self.symptom_warrants && self.displaces_old && self.revision >= 1 && self.candidate != None && !self.verified && !self.approved_flag && !self.deleted_old && !self.bound_and_documented,
+            AwaitApproval => self.symptom_warrants && !self.auto_implement && self.displaces_old && self.revision >= 1 && self.candidate != None && self.verified && !self.approved_flag && !self.deleted_old && !self.bound_and_documented,
+            DoneProposal => self.symptom_warrants && !self.auto_implement && self.displaces_old && self.revision >= 1 && self.candidate != None && self.verified && !self.approved_flag && !self.deleted_old && !self.bound_and_documented,
+            Enforce => self.symptom_warrants && self.displaces_old && self.revision >= 1 && self.candidate != None && self.verified && (!self.auto_implement ==> self.approved_flag) && !self.deleted_old && !self.bound_and_documented,
+            DoneEnforced => self.symptom_warrants && self.displaces_old && self.revision >= 1 && self.candidate != None && self.verified && (!self.auto_implement ==> self.approved_flag) && self.deleted_old && self.bound_and_documented,
+        }
+    }
+
+    fn ind_inv(self) -> Bool {
+        self.no_wrapper_accretion()
+            && self.no_unverified_enforce()
+            && self.fresh_approval_in_default_mode()
+            && self.enforced_means_deleted_and_bound()
+            && self.rev_tags_consistent()
+            && self.stage_shape()
+    }
+}
+
+model bounded_check {
+    type Candidate = {c1, c2};
+    const RESET_ON_REVISE = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::no_wrapper_accretion,
+        State::no_unverified_enforce,
+        State::fresh_approval_in_default_mode,
+        State::enforced_means_deleted_and_bound,
+    ];
+    step_properties = [State::revision_monotonic];
+    constraints = [State::rev_bound];
+    terminal = State::is_done;
+    deadlock = true;
+}
+
+model unbounded_proof {
+    const RESET_ON_REVISE = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::no_wrapper_accretion,
+        State::no_unverified_enforce,
+        State::fresh_approval_in_default_mode,
+        State::enforced_means_deleted_and_bound,
+    ];
+    inductive = [State::ind_inv];
+    step_properties = [State::revision_monotonic];
+    deadlock = false;
+}
+
+model bug_stale_approval {
+    ..bounded_check;
+    const RESET_ON_REVISE = false;
+    expect = invariant(State::fresh_approval_in_default_mode);
+}

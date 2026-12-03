@@ -1,0 +1,197 @@
+// Scoped permit pool implementation model ("after" design):
+// Replaces distributed `in_use` counters and caller-managed release protocols with
+// single-owner pool bookkeeping (`pool_free`, `active`, `draining`) plus explicit
+// async drain teardown on cancellation.
+//
+// Proves:
+//   - `finite_refines`: symmetric refinement of `abstract_pool::main`
+//   - `finite_liveness`: canceled permits always finish draining (`leads_to`)
+//   - `unbounded_proof`: inductive proof for arbitrary Workers and Permits (pure EPR)
+//   - `mutation_naive_drop`: naive Drop freeing a permit before drain completes breaks
+//     `no_premature_reuse`
+
+type Worker;
+type Permit;
+
+use abstract_pool { type Worker = Worker; type Permit = Permit; }
+
+const NAIVE_DROP: Bool;
+
+struct State {
+    pool_free: Set<Permit>,
+    active: Set<(Worker, Permit)>,
+    draining: Set<(Worker, Permit)>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            pool_free: { p for p: Permit },
+            active: {},
+            draining: {},
+        }
+    }
+
+    // Caller acquires an exclusive permit handle: permit must be free in the pool and the
+    // worker must not already hold an active or draining permit.
+    action acquire(self, w: Worker, p: Permit) -> State {
+        require p in self.pool_free;
+        require all p2: Permit { !((w, p2) in self.active) && !((w, p2) in self.draining) };
+        Self {
+            ..self,
+            pool_free: self.pool_free - {p},
+            active: self.active | {(w, p)},
+        }
+    }
+
+    // Normal completion: permit returns to `pool_free` cleanly.
+    action release(self, w: Worker, p: Permit) -> State {
+        require (w, p) in self.active;
+        Self {
+            ..self,
+            pool_free: self.pool_free | {p},
+            active: self.active - {(w, p)},
+        }
+    }
+
+    // Task cancellation:
+    // - Safe design (`!NAIVE_DROP`): moves `(w, p)` to `draining` while withholding `p` from
+    //   `pool_free` until explicit async teardown completes.
+    // - Bug mutant (`NAIVE_DROP`): Drop puts `p` back into `pool_free` immediately while
+    //   `(w, p)` is still draining.
+    action cancel(self, w: Worker, p: Permit) -> State {
+        require (w, p) in self.active;
+        if NAIVE_DROP {
+            Self {
+                pool_free: self.pool_free | {p},
+                active: self.active - {(w, p)},
+                draining: self.draining | {(w, p)},
+            }
+        } else {
+            Self {
+                ..self,
+                active: self.active - {(w, p)},
+                draining: self.draining | {(w, p)},
+            }
+        }
+    }
+
+    // Explicit async drain finishes teardown before returning permit to `pool_free`.
+    action finish_drain(self, w: Worker, p: Permit) -> State {
+        require (w, p) in self.draining;
+        Self {
+            ..self,
+            pool_free: self.pool_free | {p},
+            draining: self.draining - {(w, p)},
+        }
+    }
+
+    action next(self) -> State {
+        any w: Worker, p: Permit {
+            any {
+                self.acquire(w, p),
+                self.release(w, p),
+                self.cancel(w, p),
+                self.finish_drain(w, p),
+            }
+        }
+    }
+
+    // Refinement mapping to the intended caller-facing `abstract_pool::main` contract.
+    fn as_abstract(self) -> abstract_pool::State {
+        abstract_pool::State { held: self.active | self.draining }
+    }
+
+    // No permit can belong to two distinct workers simultaneously.
+    fn exclusive_ownership(self) -> Bool {
+        all w1: Worker, w2: Worker, p: Permit {
+            (((w1, p) in self.active || (w1, p) in self.draining)
+                && ((w2, p) in self.active || (w2, p) in self.draining))
+                ==> w1 == w2
+        }
+    }
+
+    // A pool-free permit cannot still be held or draining by any worker.
+    fn no_premature_reuse(self) -> Bool {
+        all w: Worker, p: Permit {
+            (p in self.pool_free) ==> (!((w, p) in self.active) && !((w, p) in self.draining))
+        }
+    }
+
+    // Each worker holds at most one active or draining permit.
+    fn one_per_worker(self) -> Bool {
+        all w: Worker, p1: Permit, p2: Permit {
+            (((w, p1) in self.active || (w, p1) in self.draining)
+                && ((w, p2) in self.active || (w, p2) in self.draining))
+                ==> p1 == p2
+        }
+    }
+
+    // Active and draining states are disjoint per `(Worker, Permit)`.
+    fn phases_disjoint(self) -> Bool {
+        all w: Worker, p: Permit {
+            !((w, p) in self.active && (w, p) in self.draining)
+        }
+    }
+
+    fn ind_inv(self) -> Bool {
+        !NAIVE_DROP
+            && self.phases_disjoint()
+            && self.exclusive_ownership()
+            && self.one_per_worker()
+            && self.no_premature_reuse()
+    }
+
+    // Every canceled permit waiting in `draining` eventually finishes draining.
+    fn drains_complete() -> Temporal {
+        all w: Worker, p: Permit {
+            leads_to(
+                |s: State| (w, p) in s.draining,
+                |s: State| !((w, p) in s.draining),
+            )
+        }
+    }
+}
+
+model finite_refines {
+    type Worker = {w1, w2, w3};
+    type Permit = {p1, p2};
+    const NAIVE_DROP = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::exclusive_ownership, State::no_premature_reuse];
+    refines = [abstract_pool::main via State::as_abstract];
+    symmetry = [Worker, Permit];
+    deadlock = false;
+}
+
+model finite_liveness {
+    type Worker = {w1, w2};
+    type Permit = {p1};
+    const NAIVE_DROP = false;
+    init = State::init;
+    next = State::next;
+    properties = [State::drains_complete];
+    fairness = [all w: Worker, p: Permit { weakly_fair(|s: State| s.finish_drain(w, p)) }];
+    deadlock = false;
+}
+
+model unbounded_proof {
+    const NAIVE_DROP = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::exclusive_ownership, State::no_premature_reuse];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}
+
+model mutation_naive_drop {
+    type Worker = {w1, w2};
+    type Permit = {p1};
+    const NAIVE_DROP = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::exclusive_ownership, State::no_premature_reuse];
+    deadlock = false;
+    expect = invariant(State::no_premature_reuse);
+}

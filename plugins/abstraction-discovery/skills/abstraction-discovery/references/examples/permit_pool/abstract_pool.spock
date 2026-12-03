@@ -1,0 +1,65 @@
+// Intended caller-facing contract for an exclusive resource permit pool:
+// Each permit belongs to at most one worker, and each worker holds at most one permit.
+
+type Worker;
+type Permit;
+
+struct State {
+    held: Set<(Worker, Permit)>,
+}
+
+impl State {
+    action init() -> State {
+        State { held: {} }
+    }
+
+    action acquire(self, w: Worker, p: Permit) -> State {
+        require all w2: Worker { !((w2, p) in self.held) };
+        require all p2: Permit { !((w, p2) in self.held) };
+        Self { held: self.held | {(w, p)} }
+    }
+
+    action release(self, w: Worker, p: Permit) -> State {
+        require (w, p) in self.held;
+        Self { held: self.held - {(w, p)} }
+    }
+
+    action next(self) -> State {
+        any w: Worker, p: Permit {
+            any {
+                self.acquire(w, p),
+                self.release(w, p),
+            }
+        }
+    }
+
+    // Exclusive permit ownership: no two distinct workers can hold the same permit.
+    fn exclusive(self) -> Bool {
+        all w1: Worker, w2: Worker, p: Permit {
+            ((w1, p) in self.held && (w2, p) in self.held) ==> w1 == w2
+        }
+    }
+
+    // Functional worker limit: each worker holds at most one permit at a time.
+    fn one_per_worker(self) -> Bool {
+        all w: Worker, p1: Permit, p2: Permit {
+            ((w, p1) in self.held && (w, p2) in self.held) ==> p1 == p2
+        }
+    }
+
+    fn ind_inv(self) -> Bool {
+        self.exclusive() && self.one_per_worker()
+    }
+}
+
+spec main {
+    init = State::init;
+    next = State::next;
+}
+
+model unbounded {
+    spec = main;
+    invariants = [State::exclusive, State::one_per_worker];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}
