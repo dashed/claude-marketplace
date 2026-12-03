@@ -139,6 +139,27 @@ format-statechart: ## Format the statechart command and its tests with Ruff
 format-statechart-check: ## Check statechart formatting with Ruff
 	@$(UV_RUN) ruff format --check $(STATECHART_FILES)
 
+SPOCK_SCRIPTS := plugins/spock/skills/spock/scripts
+
+SPOCK_FILES := $(SPOCK_SCRIPTS) tests/test_spock_trace_to_mermaid.py
+
+.PHONY: test-spock lint-spock typecheck-spock format-spock format-spock-check
+
+test-spock: lint-spock typecheck-spock format-spock-check ## Check the spock trace-to-Mermaid helper and its tests offline
+	@$(UV_RUN) pytest tests/test_spock_trace_to_mermaid.py --no-cov
+
+lint-spock: ## Run Ruff on the spock helper script and its tests
+	@$(UV_RUN) ruff check $(SPOCK_FILES)
+
+typecheck-spock: ## Run ty on the spock helper script and its tests
+	@$(UV_RUN) ty check --extra-search-path $(SPOCK_SCRIPTS) $(SPOCK_FILES)
+
+format-spock: ## Format the spock helper script and its tests with Ruff
+	@$(UV_RUN) ruff format $(SPOCK_FILES)
+
+format-spock-check: ## Check spock formatting with Ruff
+	@$(UV_RUN) ruff format --check $(SPOCK_FILES)
+
 .PHONY: test-doc-quality lint-doc-quality typecheck-doc-quality format-doc-quality format-doc-quality-check
 
 test-doc-quality: lint-doc-quality typecheck-doc-quality format-doc-quality-check ## Verify Markdown review and preservation checks offline

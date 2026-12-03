@@ -1,11 +1,31 @@
 ---
 name: statechart
-description: "Check a TLA+ model of a system that moves between states, such as a product flow, a protocol, or a service, with the TLC model checker, and draw it as a Mermaid statechart in the words of the person who must decide whether the behavior is right. The report gives the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine, flow, or protocol with TLA+ or TLC, wants a statechart that marks the states where a rule breaks, or wants a bug shown as a path through states. Not for a Mermaid diagram that needs no model check (mermaid-cli, show-me) or for an explainer HTML file (code-walkthrough)."
+description: "Check a TLA+ model of a system that moves between states, such as a product flow, a protocol, or a service, with TLC or native everystate, and draw it as a Mermaid statechart in the words of the person who must decide whether the behavior is right. The report gives the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine, flow, or protocol with TLA+, wants a statechart marking where a rule breaks, or wants a bug shown as a path through states. Not for unbounded inductive proofs, symbolic integer checking, Rust spock_trace test conformance, or typed spec refinement (spock), plain Mermaid diagrams needing no model check (mermaid-cli, show-me), or interactive HTML explainers (code-walkthrough)."
 ---
 
 # Statechart
 
 The chart shows how a system moves between states, in the words of the person who reads it. That person, the reader, decides whether the behavior is right.
+
+## When to use `spock` instead
+
+Prefer the **`spock`** skill over TLA+ / `statechart` when you do not need a Mermaid statechart and any of these apply:
+
+- **Unbounded safety proofs (`spock prove`)**: bugs appear only beyond small finite constants (`N = 4+`, arbitrary items/workers/leases) and you want an inductive proof across all sizes rather than fixed-bound enumeration.
+- **Symbolic & 64-bit / extreme-integer arithmetic (`spock check --symbolic`)**: checking arithmetic wraparound, saturation, or large timeouts (such as `Duration::MAX`) that finite state enumeration must shrink away.
+- **Continuous Rust test conformance (`spock_trace` + `tracing::Layer` + coverage gates)**: asserting inside `cargo test` or simulation suites that runtime executions match a spec and cover every action and field (`--require-all-actions`, `--require-all-fields`, exit `16`).
+- **Typed refinement & CI spec suites (`refines`, `spock test`)**: ensuring two implementations refine one canonical spec and running fast natively compiled model + proof regression suites in CI.
+
+## References
+
+Read the reference guide that matches your task before writing specs or views:
+
+| Reference | Read when you need |
+|---|---|
+| [references/effective-tla-specs.md](references/effective-tla-specs.md) | Authoring accurate TLA+ specs from code: writer lists, guard provenance, non-atomic gaps, `Assume_*` refusal probes, mutation checks, safety vs liveness, and common TLA+ traps |
+| [references/large-models-and-views.md](references/large-models-and-views.md) | Over-budget strategies (two-config, `--chart-budget`/`--max-chart-states`, `--witness`, layered splits), writing readable Python `view.py` modules, parent lifting, parallel regions, and full-clause labels |
+| [references/everystate-and-conformance.md](references/everystate-and-conformance.md) | Engine selection (`--engine auto\|everystate\|tlc`), verified TLC parity differences, `everystate -simulate`, and `everystate conform -trace run.jsonl` schema/flags |
+| [references/render.md](references/render.md) | Rendering `.mmd` files to light/dark SVGs with `pele@1.9.0` and styling `breaks`, `mayBreak`, `bugPath`, and `repeats` |
 
 ## Run
 

@@ -4,6 +4,13 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.4.0] - 2026-12-02
+
+### Added
+- `references/` authoring guides (`effective-tla-specs.md`, `large-models-and-views.md`, `everystate-and-conformance.md`) alongside `render.md`, linked via `## References` in `SKILL.md`.
+- Curated `tlaplus/Examples` reference corpus section in `references/effective-tla-specs.md`.
+- `## When to use spock instead` and updated frontmatter triggers routing unbounded inductive proofs, symbolic integer bounds, Rust `spock_trace` conformance, and typed refinement checks to `spock`.
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

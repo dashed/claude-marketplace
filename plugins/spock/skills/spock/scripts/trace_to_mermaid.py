@@ -1,0 +1,661 @@
+#!/usr/bin/env python3
+"""Render a single spock JSON counterexample, CTI, or trace as Mermaid stateDiagram-v2."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+class TraceError(ValueError):
+    """Raised when an input trace cannot be parsed or rendered."""
+
+
+@dataclass(frozen=True)
+class TraceNode:
+    """One state box (or divergence marker) in the rendered trace diagram."""
+
+    node_id: str
+    header: str
+    state: dict[str, Any] | None
+    note: str | None = None
+    breaks: bool = False
+
+
+@dataclass(frozen=True)
+class TraceEdge:
+    """One transition arrow between nodes in the trace diagram."""
+
+    src: str
+    dst: str
+    label: str | None = None
+
+
+@dataclass(frozen=True)
+class TraceDiagram:
+    """Intermediate representation shared across spock JSON modes."""
+
+    nodes: list[TraceNode]
+    edges: list[TraceEdge]
+    starts_from_init: bool
+    comments: list[str]
+
+
+def _clean_text(text: str) -> str:
+    collapsed = " ".join(text.replace("\r", " ").replace("\n", " ").replace("\t", " ").split())
+    return collapsed.replace("::", ".")
+
+
+def _escape_state_piece(text: str) -> str:
+    return _clean_text(text).replace('"', "#quot;")
+
+
+def _sanitize_inline(text: str) -> str:
+    cleaned = _clean_text(text).replace('"', "'").replace(";", ",")
+    if cleaned.startswith("#"):
+        return f"'{cleaned}"
+    return cleaned
+
+
+def _strip_action_prefix(name: str) -> str:
+    stripped = name[len("State::") :] if name.startswith("State::") else name
+    return stripped.replace("::", ".")
+
+
+def format_value(value: Any) -> str:
+    """Format a spock JSON value into a compact single-line string."""
+    if value is None:
+        return "_"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict):
+        if len(value) == 1:
+            key, inner = next(iter(value.items()))
+            if isinstance(key, str) and key[:1].isupper():
+                if isinstance(inner, dict):
+                    fields = ", ".join(f"{k}={format_value(v)}" for k, v in inner.items())
+                    return f"{key}({fields})"
+                if isinstance(inner, list) and len(inner) > 1:
+                    items = ", ".join(format_value(v) for v in inner)
+                    return f"{key}({items})"
+                return f"{key}({format_value(inner)})"
+        pairs = ", ".join(f"{k}: {format_value(v)}" for k, v in value.items())
+        return f"{{{pairs}}}"
+    if isinstance(value, list):
+        if value and all(
+            isinstance(item, list) and len(item) == 2 and isinstance(item[0], (str, int, bool))
+            for item in value
+        ):
+            entries = ", ".join(f"{format_value(k)}: {format_value(v)}" for k, v in value)
+            return f"{{{entries}}}"
+        items = ", ".join(format_value(item) for item in value)
+        return f"[{items}]"
+    return str(value)
+
+
+def format_action(action: Any, args: Any = None, *, default: str = "step") -> str:
+    """Format an action name and optional arguments for a Mermaid edge label."""
+    if not isinstance(action, str) or not action:
+        base = default
+    else:
+        base = _strip_action_prefix(action)
+    if isinstance(args, list) and args:
+        rendered_args = ", ".join(format_value(arg) for arg in args)
+        return _sanitize_inline(f"{base}({rendered_args})")
+    return _sanitize_inline(base)
+
+
+def _extract_step(step: Any, label: str) -> tuple[dict[str, Any], str | None, Any, Any]:
+    if not isinstance(step, dict):
+        raise TraceError(f"{label} must be a JSON object")
+    raw_state = step.get("state")
+    if not isinstance(raw_state, dict):
+        raise TraceError(f"{label} is missing a 'state' object")
+    raw_action = step.get("action")
+    action = raw_action if isinstance(raw_action, str) else None
+    return dict(raw_state), action, step.get("args"), step.get("line")
+
+
+def _optional_step(step: Any) -> tuple[dict[str, Any], str | None, Any] | None:
+    if not isinstance(step, dict):
+        return None
+    raw_state = step.get("state")
+    if not isinstance(raw_state, dict):
+        return None
+    raw_action = step.get("action")
+    action = raw_action if isinstance(raw_action, str) else None
+    return dict(raw_state), action, step.get("args")
+
+
+def _format_violation_reason(outcome: dict[str, Any]) -> str:
+    kind = outcome.get("kind")
+    if kind == "invariant":
+        name = _strip_action_prefix(str(outcome.get("name") or "invariant"))
+        return f"breaks {name}"
+    if kind == "step_property":
+        name = _strip_action_prefix(str(outcome.get("name") or "step_property"))
+        return f"breaks step property {name}"
+    if kind == "property":
+        name = _strip_action_prefix(str(outcome.get("name") or "property"))
+        return f"breaks property {name}"
+    if kind == "deadlock":
+        return "deadlock: no enabled action"
+    if kind == "error":
+        message = str(outcome.get("message") or "error")
+        return f"error: {message}"
+    return f"outcome: {kind}"
+
+
+def _format_miss(misses: list[Any]) -> tuple[str, str | None]:
+    if not misses or not isinstance(misses[0], dict):
+        return ("no matching transition", None)
+    miss = misses[0]
+    why = miss.get("why")
+    if not isinstance(why, dict):
+        return ("no matching transition", None)
+    why_kind = why.get("kind")
+    if why_kind == "not_enabled":
+        edge = "not_enabled"
+    elif why_kind == "arguments":
+        edge = "wrong arguments"
+    elif why_kind == "differs":
+        diffs = why.get("differences")
+        if isinstance(diffs, list) and diffs and isinstance(diffs[0], dict):
+            d0 = diffs[0]
+            path = str(d0.get("path") or "state")
+            seen = format_value(d0.get("seen"))
+            spec = format_value(d0.get("spec"))
+            edge = f"{path}: seen {seen} != spec {spec}"
+        else:
+            edge = "state differs from spec"
+    else:
+        edge = str(why_kind or "diverges")
+
+    extra = f" (+{len(misses) - 1} other miss(es))" if len(misses) > 1 else ""
+    note = f"{why_kind}: {edge}{extra}" if why_kind else f"{edge}{extra}"
+    return (_sanitize_inline(edge), _sanitize_inline(note))
+
+
+def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
+    steps = data.get("trace")
+    outcome = data.get("outcome") or {}
+    kind = outcome.get("kind")
+    if not isinstance(steps, list) or not steps:
+        raise TraceError(f"no trace steps to render (outcome: {kind or 'unknown'})")
+
+    is_breaking = kind in {"invariant", "step_property", "property", "deadlock", "error"}
+    last_idx = len(steps) - 1
+    nodes: list[TraceNode] = []
+    edges: list[TraceEdge] = []
+
+    for idx, step in enumerate(steps):
+        state, action, args, _ = _extract_step(step, f"trace step {idx}")
+        header = "Init" if idx == 0 else f"Step {idx}"
+        note = _format_violation_reason(outcome) if (is_breaking and idx == last_idx) else None
+        nodes.append(
+            TraceNode(
+                node_id=f"S{idx}",
+                header=header,
+                state=state,
+                note=note,
+                breaks=is_breaking and idx == last_idx,
+            )
+        )
+        if idx > 0:
+            edges.append(
+                TraceEdge(
+                    src=f"S{idx - 1}",
+                    dst=f"S{idx}",
+                    label=format_action(action, args, default="step"),
+                )
+            )
+
+    back_to = data.get("back_to")
+    if isinstance(back_to, int) and 0 <= back_to < len(steps):
+        back_step = data.get("back_step")
+        if isinstance(back_step, dict):
+            loop_label = format_action(
+                back_step.get("action"),
+                back_step.get("args"),
+                default="stutter (loops forever)",
+            )
+        else:
+            loop_label = "stutter (loops forever)"
+        edges.append(TraceEdge(src=f"S{last_idx}", dst=f"S{back_to}", label=loop_label))
+
+    return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+
+
+def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
+    outcome = data.get("outcome") or {}
+    kind = outcome.get("kind")
+    failures = data.get("failures")
+    if not isinstance(failures, list) or not failures:
+        raise TraceError(f"no proof failures to render (outcome: {kind or 'unknown'})")
+    if failure_index < 0 or failure_index >= len(failures):
+        raise TraceError(f"--failure-index {failure_index} out of range (0..{len(failures) - 1})")
+
+    failure = failures[failure_index]
+    f_kind = str(failure.get("kind") or "failure")
+    target = str(failure.get("label") or failure.get("target") or f_kind)
+    reason = f"breaks {f_kind}: {_strip_action_prefix(target)}"
+    pre_step = _optional_step(failure.get("pre"))
+    post_step = _optional_step(failure.get("post"))
+    reach = failure.get("reachability")
+
+    nodes: list[TraceNode] = []
+    edges: list[TraceEdge] = []
+
+    if isinstance(reach, dict) and reach.get("kind") == "reachable" and reach.get("witness"):
+        witness = reach["witness"]
+        for idx, step in enumerate(witness):
+            state, action, args, _ = _extract_step(step, f"witness step {idx}")
+            is_last = (idx == len(witness) - 1) and (post_step is None)
+            nodes.append(
+                TraceNode(
+                    node_id=f"S{idx}",
+                    header="Init" if idx == 0 else f"Step {idx}",
+                    state=state,
+                    note=reason if is_last else None,
+                    breaks=is_last,
+                )
+            )
+            if idx > 0:
+                edges.append(
+                    TraceEdge(
+                        src=f"S{idx - 1}",
+                        dst=f"S{idx}",
+                        label=format_action(action, args, default="step"),
+                    )
+                )
+        if post_step is not None:
+            post_state, post_act, post_args = post_step
+            post_idx = len(witness)
+            nodes.append(
+                TraceNode(
+                    node_id=f"S{post_idx}",
+                    header=f"Step {post_idx}",
+                    state=post_state,
+                    note=reason,
+                    breaks=True,
+                )
+            )
+            edges.append(
+                TraceEdge(
+                    src=f"S{post_idx - 1}",
+                    dst=f"S{post_idx}",
+                    label=format_action(
+                        post_act or failure.get("action"), post_args, default="step"
+                    ),
+                )
+            )
+        return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+
+    unreached_depth = (
+        reach.get("depth")
+        if isinstance(reach, dict) and reach.get("kind") == "unreachable"
+        else None
+    )
+    pre_header = (
+        f"CTI pre-state (unreached within depth {unreached_depth})"
+        if unreached_depth is not None
+        else "CTI pre-state"
+    )
+
+    if pre_step is not None:
+        pre_state, _, _ = pre_step
+        nodes.append(
+            TraceNode(
+                node_id="S0",
+                header=pre_header,
+                state=pre_state,
+                note=None if post_step is not None else reason,
+                breaks=post_step is None,
+            )
+        )
+        if post_step is not None:
+            post_state, post_act, post_args = post_step
+            nodes.append(
+                TraceNode(
+                    node_id="S1",
+                    header="CTI post-state",
+                    state=post_state,
+                    note=reason,
+                    breaks=True,
+                )
+            )
+            edges.append(
+                TraceEdge(
+                    src="S0",
+                    dst="S1",
+                    label=format_action(
+                        post_act or failure.get("action"), post_args, default="step"
+                    ),
+                )
+            )
+    elif post_step is not None:
+        post_state, _, _ = post_step
+        nodes.append(
+            TraceNode(
+                node_id="S0",
+                header="CTI state",
+                state=post_state,
+                note=reason,
+                breaks=True,
+            )
+        )
+    else:
+        raise TraceError(f"proof failure {failure_index} contains neither pre nor post state")
+
+    return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=False, comments=[])
+
+
+def _from_trace(data: dict[str, Any]) -> TraceDiagram:
+    behavior = data.get("behavior")
+    outcome = data.get("outcome") or {}
+    kind = outcome.get("kind")
+    if not isinstance(behavior, list):
+        raise TraceError("trace JSON is missing a 'behavior' array")
+
+    comments: list[str] = []
+    if kind == "coverage":
+        errors = outcome.get("errors") or []
+        if errors:
+            comments.append(f"coverage gate failed: {'; '.join(str(e) for e in errors)}")
+
+    if not behavior and kind != "diverges":
+        raise TraceError(f"no behavior steps to render (outcome: {kind or 'unknown'})")
+
+    is_step_break = kind in {"invariant", "step_property", "error"}
+    last_idx = len(behavior) - 1
+    nodes: list[TraceNode] = []
+    edges: list[TraceEdge] = []
+
+    for idx, step in enumerate(behavior):
+        state, action, args, line = _extract_step(step, f"behavior step {idx}")
+        if isinstance(line, int):
+            header = f"Step {idx} (L{line})"
+        elif line is None and idx > 0:
+            header = f"Step {idx} (hidden)"
+        else:
+            header = f"Step {idx}"
+
+        break_here = is_step_break and idx == last_idx
+        nodes.append(
+            TraceNode(
+                node_id=f"S{idx}",
+                header=header,
+                state=state,
+                note=_format_violation_reason(outcome) if break_here else None,
+                breaks=break_here,
+            )
+        )
+        if idx > 0:
+            edges.append(
+                TraceEdge(
+                    src=f"S{idx - 1}",
+                    dst=f"S{idx}",
+                    label=format_action(action, args, default="stutter"),
+                )
+            )
+
+    if kind == "diverges":
+        div_line = outcome.get("line")
+        div_header = f"Line {div_line} diverges" if div_line is not None else "Trace diverges"
+        edge_label, note_text = _format_miss(outcome.get("misses") or [])
+        nodes.append(
+            TraceNode(
+                node_id="Diverge",
+                header=div_header,
+                state=None,
+                note=note_text,
+                breaks=True,
+            )
+        )
+        src = f"S{last_idx}" if behavior else "[*]"
+        edges.append(TraceEdge(src=src, dst="Diverge", label=edge_label))
+
+    return TraceDiagram(
+        nodes=nodes,
+        edges=edges,
+        starts_from_init=bool(behavior),
+        comments=comments,
+    )
+
+
+def _from_ndjson_steps(items: list[dict[str, Any]]) -> TraceDiagram:
+    if not items:
+        raise TraceError("empty trace input")
+    nodes: list[TraceNode] = []
+    edges: list[TraceEdge] = []
+    for idx, obj in enumerate(items):
+        if "state" in obj and isinstance(obj["state"], dict):
+            state = obj["state"]
+            action = obj.get("action")
+            args = obj.get("args")
+        else:
+            state = obj
+            action = None
+            args = None
+        nodes.append(TraceNode(node_id=f"S{idx}", header=f"Step {idx}", state=state))
+        if idx > 0:
+            edges.append(
+                TraceEdge(
+                    src=f"S{idx - 1}",
+                    dst=f"S{idx}",
+                    label=format_action(action, args, default="step"),
+                )
+            )
+    return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+
+
+def parse_input(raw_text: str, *, failure_index: int = 0) -> TraceDiagram:
+    """Parse spock JSON report or raw NDJSON trace lines into a TraceDiagram."""
+    stripped = raw_text.strip()
+    if not stripped:
+        raise TraceError("empty input")
+
+    try:
+        parsed = json.loads(stripped)
+    except json.JSONDecodeError:
+        steps: list[dict[str, Any]] = []
+        for lineno, line in enumerate(raw_text.splitlines(), start=1):
+            text = line.strip()
+            if not text:
+                continue
+            try:
+                obj = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise TraceError(f"invalid JSON on line {lineno}: {exc.msg}") from exc
+            if not isinstance(obj, dict):
+                raise TraceError(f"NDJSON line {lineno} must be a JSON object")
+            steps.append(obj)
+        return _from_ndjson_steps(steps)
+
+    if isinstance(parsed, list):
+        if not all(isinstance(item, dict) for item in parsed):
+            raise TraceError("JSON array input must contain objects")
+        return _from_ndjson_steps(parsed)
+
+    if not isinstance(parsed, dict):
+        raise TraceError("expected a JSON object or NDJSON lines")
+
+    if "behavior" in parsed:
+        return _from_trace(parsed)
+    if "obligations" in parsed or "failures" in parsed:
+        return _from_prove(parsed, failure_index=failure_index)
+    if "trace" in parsed and isinstance(parsed["trace"], list):
+        return _from_check_or_symbolic(parsed)
+    return _from_ndjson_steps([parsed])
+
+
+def _select_fields(
+    state: dict[str, Any],
+    prev_state: dict[str, Any] | None,
+    *,
+    fields_filter: Sequence[str] | None,
+    diff_only: bool,
+) -> list[str]:
+    keys = [k for k in fields_filter if k in state] if fields_filter else list(state.keys())
+    if not diff_only or prev_state is None:
+        lines = [f"{k} = {format_value(state[k])}" for k in keys]
+        return lines or ["(empty)"]
+
+    changed = [
+        f"{k} = {format_value(state[k])}"
+        for k in keys
+        if k not in prev_state or state[k] != prev_state[k]
+    ]
+    if not fields_filter:
+        for removed in prev_state:
+            if removed not in state:
+                changed.append(f"{removed} = (removed)")
+    return changed or ["(unchanged)"]
+
+
+def render_mermaid(
+    diagram: TraceDiagram,
+    *,
+    diff_only: bool = False,
+    fields: Sequence[str] | None = None,
+    direction: str = "TB",
+    title: str | None = None,
+) -> str:
+    """Render a TraceDiagram as Mermaid stateDiagram-v2 text."""
+    lines: list[str] = ["stateDiagram-v2"]
+    if title:
+        lines.append(f"  %% {_sanitize_inline(title)}")
+    for comment in diagram.comments:
+        lines.append(f"  %% {_sanitize_inline(comment)}")
+    lines.append(f"  direction {direction}")
+
+    prev_state: dict[str, Any] | None = None
+    break_nodes: list[str] = []
+    notes: list[tuple[str, str]] = []
+
+    for node in diagram.nodes:
+        pieces = [_escape_state_piece(node.header)]
+        if node.state is not None:
+            field_lines = _select_fields(
+                node.state,
+                prev_state,
+                fields_filter=fields,
+                diff_only=diff_only,
+            )
+            pieces.extend(_escape_state_piece(entry) for entry in field_lines)
+            prev_state = node.state
+        label = "<br/>".join(pieces)
+        lines.append(f'  state "{label}" as {node.node_id}')
+        if node.note:
+            notes.append((node.node_id, _sanitize_inline(node.note)))
+        if node.breaks:
+            break_nodes.append(node.node_id)
+
+    if diagram.starts_from_init and diagram.nodes:
+        lines.append(f"  [*] --> {diagram.nodes[0].node_id}")
+
+    for edge in diagram.edges:
+        suffix = f" : {edge.label}" if edge.label else ""
+        lines.append(f"  {edge.src} --> {edge.dst}{suffix}")
+
+    for node_id, note_text in notes:
+        lines.append(f"  note right of {node_id} : {note_text}")
+
+    if break_nodes:
+        lines.append("  classDef breaks fill:#fee2e2,stroke:#dc2626,color:#7f1d1d")
+        for node_id in break_nodes:
+            lines.append(f"  class {node_id} breaks")
+
+    return "\n".join(lines) + "\n"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build CLI argument parser."""
+    parser = argparse.ArgumentParser(
+        description=(
+            "Convert a single spock check/prove/trace --json report (or raw NDJSON lines) "
+            "into a Mermaid stateDiagram-v2."
+        )
+    )
+    parser.add_argument(
+        "input",
+        nargs="?",
+        default="-",
+        help="Path to spock --json output or .jsonl trace (default: stdin '-')",
+    )
+    parser.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        default=None,
+        help="Write Mermaid output to this file instead of stdout",
+    )
+    parser.add_argument(
+        "--diff-only",
+        action="store_true",
+        help="After the first state, show only fields that changed from the previous state",
+    )
+    parser.add_argument(
+        "--fields",
+        default=None,
+        help="Comma-separated list of State fields to display in order",
+    )
+    parser.add_argument(
+        "--failure-index",
+        type=int,
+        default=0,
+        help="Failure index to render from spock prove --json failures[] (default: 0)",
+    )
+    parser.add_argument(
+        "--direction",
+        choices=("TB", "LR"),
+        default="TB",
+        help="Mermaid layout direction (default: TB)",
+    )
+    parser.add_argument(
+        "--title",
+        default=None,
+        help="Optional comment title emitted inside the diagram",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point."""
+    args = build_parser().parse_args(argv)
+    try:
+        if args.input == "-":
+            raw_text = sys.stdin.read()
+        else:
+            raw_text = Path(args.input).read_text(encoding="utf-8")
+        diagram = parse_input(raw_text, failure_index=args.failure_index)
+        fields = [f.strip() for f in args.fields.split(",") if f.strip()] if args.fields else None
+        rendered = render_mermaid(
+            diagram,
+            diff_only=args.diff_only,
+            fields=fields,
+            direction=args.direction,
+            title=args.title,
+        )
+    except (OSError, TraceError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.out is not None:
+        args.out.write_text(rendered, encoding="utf-8")
+    else:
+        sys.stdout.write(rendered)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

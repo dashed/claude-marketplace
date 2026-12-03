@@ -16,9 +16,24 @@ run against the spec and its invariants.
 
 ## When to use spock vs statechart
 
-- **Use `spock`** when you want a statically typed `.spock` specification, native compiled model checking (`spock check`), unbounded inductive proofs (`spock prove`), bounded SMT symbolic checking (`spock check --symbolic --depth N`), spec refinement (`refines`), `expect`-driven regression test suites (`spock test`), or runtime Rust/`spock_trace` trace validation without needing a diagram.
-- **Use `statechart`** when you want to check a **TLA+** model (with TLC or `everystate`) and generate a **Mermaid statechart** in plain reader words (with Python views, `breaks`/`mayBreak` marks, `--chart-budget`/`--witness`, `Assume_*` sensitivity reruns, or embedding into an interactive `code-walkthrough` explainer).
+- **Use `spock`** when you want a statically typed `.spock` specification, native compiled model checking (`spock check`), unbounded inductive proofs (`spock prove`), bounded SMT symbolic checking (`spock check --symbolic --depth N`), spec refinement (`refines`), `expect`-driven regression test suites (`spock test`), or runtime Rust/`spock_trace` trace validation without needing a full-graph diagram.
+- **Diagram boundary (`spock v0.10.0`)**: `spock` emits only single counterexample, temporal lasso, CTI, or execution traces (human-readable text or `--json`); it does not dump the full reachable state graph or generate Mermaid statecharts. To render a single failing path or execution trace as a Mermaid `stateDiagram-v2`, pipe `--json` (or `.jsonl`) into [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) (e.g., `spock check --json spec.spock | python3 scripts/trace_to_mermaid.py --diff-only`).
+- **Use `statechart`** when you want to check a **TLA+** model (with TLC or `everystate`) and generate a **full reachable Mermaid statechart** in plain reader words (with Python views, `breaks`/`mayBreak` marks, `--chart-budget`/`--witness`, `Assume_*` sensitivity reruns, or embedding into an interactive `code-walkthrough` explainer).
 - Use `code-walkthrough` when the deliverable is an interactive HTML explainer page.
+
+## References
+
+Read the reference file that fits what you are authoring or debugging:
+
+| Reference | Read when you need |
+|---|---|
+| [references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md) | Modeling discipline (writers, atomicity, over-approximation), mutation checks, writing inductive invariants from CTIs, and avoiding solver `unknown`s |
+| [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
+| [references/cli-and-json.md](references/cli-and-json.md) | All CLI options (`check`, `prove`, `trace`, `test`, `skill`), environment variables, exit codes (`0`–`150`), and exact `--json` schemas |
+| [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and `spock 0.10.0` SMT boundaries |
+| [references/trace-validation.md](references/trace-validation.md) | NDJSON partial/hidden traces, coverage gates (`exit 16`), `spock_trace` Rust API (`tracing::Layer`, `log::Logger`, JSON/OTel adapters, `CoverageSuite`) |
+| [references/refinement-and-liveness.md](references/refinement-and-liveness.md) | Multi-file `use`, `spec` & typed `refines`, temporal/fairness rules (`leads_to`, `weakly_fair`, `strongly_fair`), lassos, and `symmetry` traps |
+| [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) | Render a single `spock check`/`prove`/`trace` `--json` report (or raw `.jsonl` trace) as a Mermaid `stateDiagram-v2` |
 
 ## Install
 
@@ -452,4 +467,4 @@ and engine, depend on `spock_trace` with `default-features = false`.
 
 ## Credits
 
-Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`. Added cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.
+Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`. Added the `references/` suite (agent spec/proof-writing playbook, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.
