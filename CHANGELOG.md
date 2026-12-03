@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-02
+
 ### Added
 - spock 1.2.0 & statechart 1.5.0: bundle locally verified runnable reference specs under `references/examples/` (`11` `.spock` specs / `18` models passing `spock test --no-cache` including `tcommit_unbounded.spock`, and `11` `tlaplus/Examples` TLA+ models passing both `everystate` and `statechart.py --engine everystate`)
 - spock 1.1.2: adds `references/language-guide.md` (RFD0001 `#guide-level-explanation` walkthrough, `lost_update.spock`, and Spock ↔ TLA+ translation table)
@@ -875,7 +877,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/dashed/claude-marketplace/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/dashed/claude-marketplace/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/dashed/claude-marketplace/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/dashed/claude-marketplace/compare/v0.58.1...v0.59.0
