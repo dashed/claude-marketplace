@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-03
+
 ### Added
 - implementation-simplification 1.0.0: subtractive engineering skill uniting `statechart` (`Assume_*`, `--witness`) and `spock` (3-Part Redundancy Proof: reachability witness, guard-implication / `refines` / `--symbolic` proof, and Boundary & Fault Provenance Audit, plus negative controls), dogfooded in `notes/implementation-simplification/` (`5/5` models, `169/169` unbounded obligations proved) with runnable `redundant_guards` example (`7/7` Spock models + `BeforeDispatch.tla` `14` states) and cross-links from `abstraction-discovery` 1.0.1, `spock` 1.2.2, & `statechart` 1.5.4
 - abstraction-discovery 1.0.0: orchestrator skill uniting `statechart` and `spock` for verification-guided redesign (trigger threshold + early local-fix exit, propose-and-verify default mode, 4-stage gated workflow dogfooded in `notes/abstraction-discovery/`, hazard-aware abstraction catalog + Rust Enforcement Appendix, Displacement & 3-Tier Guarantee Ledgers, and verified `permit_pool` before/after example)
@@ -890,7 +892,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/dashed/claude-marketplace/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/dashed/claude-marketplace/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/dashed/claude-marketplace/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/dashed/claude-marketplace/compare/v0.59.0...v0.60.0
