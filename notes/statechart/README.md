@@ -69,3 +69,9 @@ To check the models again (with `TLA2TOOLS` or mise for TLC):
 - `uv run --no-config --quiet --script plugins/statechart/skills/statechart/scripts/statechart.py notes/statechart/lifecycle/CommandRunFixed.tla --view notes/statechart/lifecycle/view.py --out /tmp/chart-fixed`
 - `uv run --no-config --quiet --script plugins/statechart/skills/statechart/scripts/statechart.py notes/statechart/lifecycle/CommandRunAudited.tla --view notes/statechart/lifecycle/view.py --out /tmp/chart-audited`
 - `uv run --no-config --quiet --script plugins/statechart/skills/statechart/scripts/statechart.py notes/statechart/assumptions/AssumeCheck.tla --view notes/statechart/assumptions/view.py --out /tmp/chart-assumptions`
+
+## Companion Spock Verification Suite
+
+[`spock/README.md`](spock/README.md) extends these TLA+ models in `.spock` with unbounded EPR proofs (`336/336` obligations for `Assume_*` sensitivity, `22/22` for streaming 2-bucket group color detection), exhaustive engine/fallback routing checks (`24,577` states), lifecycle parity checks, and regression bug detection (`SC-1`):
+
+- `spock test --no-cache notes/statechart/spock` (`12/12` models passing)

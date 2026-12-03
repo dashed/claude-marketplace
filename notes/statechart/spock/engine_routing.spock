@@ -1,0 +1,239 @@
+// Exhaustive contract model for `statechart` engine selection (`run.py:_find_runner`)
+// and chart/fallback routing (`run.py` + `pipeline.py:compile_result`).
+
+const PREFER_EVERYSTATE_IN_AUTO: Bool;
+
+type EngineMode = | ModeAuto | ModeEverystate | ModeTlc
+type SelectedEngine =
+    | SelEverystateEnv
+    | SelEverystatePath
+    | SelTlcJar
+    | SelTlcMise
+    | SelErrMissingEverystate
+    | SelErrMiseFailed
+
+type ChartMode =
+    | ChartNone
+    | ChartFull
+    | ChartProjected
+    | ChartPathOnly
+
+struct State {
+    evaluated: Bool,
+    mode: EngineMode,
+    has_es_env: Bool,
+    es_env_works: Bool,
+    has_es_path: Bool,
+    es_path_works: Bool,
+    has_jar: Bool,
+    mise_ok: Bool,
+    selected: SelectedEngine,
+
+    base_exit: 0..=2,
+    judged_in_budget: Bool,
+    drawn_in_budget: Bool,
+    effective_max_set: Bool,
+    stream_overflow: Bool,
+    has_bugs: Bool,
+    has_witness_found: Bool,
+    has_undrawn_broken_rule: Bool,
+    chart_mode: ChartMode,
+    writes_chart_mmd: Bool,
+    writes_tlc_rule_out: Bool,
+    output_exit: 0..=2,
+}
+
+fn select_engine(
+    mode: EngineMode,
+    has_es_env: Bool,
+    es_env_works: Bool,
+    has_es_path: Bool,
+    es_path_works: Bool,
+    has_jar: Bool,
+    mise_ok: Bool,
+) -> SelectedEngine {
+    let es_env_ok = has_es_env && es_env_works;
+    // Note: `EVERYSTATE or shutil.which("everystate")` means non-empty `EVERYSTATE` shadows `PATH`.
+    let es_path_ok = !has_es_env && has_es_path && es_path_works;
+    match mode {
+        ModeTlc => if has_jar { SelTlcJar } else if mise_ok { SelTlcMise } else { SelErrMiseFailed },
+        ModeEverystate => if es_env_ok { SelEverystateEnv } else if es_path_ok { SelEverystatePath } else { SelErrMissingEverystate },
+        ModeAuto => if PREFER_EVERYSTATE_IN_AUTO {
+            if es_env_ok { SelEverystateEnv }
+            else if es_path_ok { SelEverystatePath }
+            else if has_jar { SelTlcJar }
+            else if mise_ok { SelTlcMise }
+            else { SelErrMiseFailed }
+        } else {
+            if has_jar { SelTlcJar }
+            else if es_env_ok { SelEverystateEnv }
+            else if es_path_ok { SelEverystatePath }
+            else if mise_ok { SelTlcMise }
+            else { SelErrMiseFailed }
+        },
+    }
+}
+
+impl State {
+    action init() -> State {
+        State {
+            evaluated: false,
+            mode: ModeAuto,
+            has_es_env: false,
+            es_env_works: false,
+            has_es_path: false,
+            es_path_works: false,
+            has_jar: false,
+            mise_ok: false,
+            selected: SelErrMiseFailed,
+            base_exit: 0,
+            judged_in_budget: true,
+            drawn_in_budget: true,
+            effective_max_set: false,
+            stream_overflow: false,
+            has_bugs: false,
+            has_witness_found: false,
+            has_undrawn_broken_rule: false,
+            chart_mode: ChartNone,
+            writes_chart_mmd: false,
+            writes_tlc_rule_out: false,
+            output_exit: 0,
+        }
+    }
+
+    action evaluate(self) -> State {
+        require !self.evaluated;
+        let mode = one_of({ModeAuto, ModeEverystate, ModeTlc});
+        let has_es_env = one_of({false, true});
+        let es_env_works = one_of({false, true});
+        let has_es_path = one_of({false, true});
+        let es_path_works = one_of({false, true});
+        let has_jar = one_of({false, true});
+        let mise_ok = one_of({false, true});
+        let sel = select_engine(mode, has_es_env, es_env_works, has_es_path, es_path_works, has_jar, mise_ok);
+
+        let base_exit = one_of({0, 1, 2});
+        let judged_in_budget = one_of({false, true});
+        let drawn_in_budget = one_of({false, true});
+        let effective_max_set = one_of({false, true});
+        let stream_overflow = one_of({false, true});
+        let has_bugs = base_exit == 1;
+        let has_witness_found = one_of({false, true});
+        let pick_undrawn = one_of({false, true});
+        let has_undrawn = has_bugs && pick_undrawn;
+
+        let c_mode = if base_exit == 2 {
+            ChartNone
+        } else if judged_in_budget && drawn_in_budget {
+            if effective_max_set {
+                if stream_overflow { ChartPathOnly } else { ChartProjected }
+            } else {
+                ChartFull
+            }
+        } else {
+            ChartPathOnly
+        };
+
+        let writes_mmd = base_exit != 2
+            && (c_mode == ChartFull || c_mode == ChartProjected || has_bugs || has_witness_found);
+
+        Self {
+            evaluated: true,
+            mode,
+            has_es_env,
+            es_env_works,
+            has_es_path,
+            es_path_works,
+            has_jar,
+            mise_ok,
+            selected: sel,
+            base_exit,
+            judged_in_budget,
+            drawn_in_budget,
+            effective_max_set,
+            stream_overflow,
+            has_bugs,
+            has_witness_found,
+            has_undrawn_broken_rule: has_undrawn,
+            chart_mode: c_mode,
+            writes_chart_mmd: writes_mmd,
+            writes_tlc_rule_out: base_exit != 2 && has_undrawn,
+            output_exit: base_exit,
+        }
+    }
+
+    action next(self) -> State {
+        self.evaluate()
+    }
+
+    fn is_done(self) -> Bool {
+        self.evaluated
+    }
+
+    fn auto_prefers_working_everystate(self) -> Bool {
+        let es_avail = (self.has_es_env && self.es_env_works)
+            || (!self.has_es_env && self.has_es_path && self.es_path_works);
+        (self.evaluated && self.mode == ModeAuto && es_avail)
+            ==> (self.selected == SelEverystateEnv || self.selected == SelEverystatePath)
+    }
+
+    fn env_overrides_path(self) -> Bool {
+        (self.evaluated && self.mode != ModeTlc && self.has_es_env && !self.es_env_works)
+            ==> (self.selected != SelEverystatePath && self.selected != SelEverystateEnv)
+    }
+
+    fn tlc_never_uses_everystate(self) -> Bool {
+        (self.evaluated && self.mode == ModeTlc)
+            ==> (self.selected != SelEverystateEnv && self.selected != SelEverystatePath)
+    }
+
+    fn everystate_never_falls_back_to_tlc(self) -> Bool {
+        (self.evaluated && self.mode == ModeEverystate)
+            ==> (self.selected == SelEverystateEnv
+                || self.selected == SelEverystatePath
+                || self.selected == SelErrMissingEverystate)
+    }
+
+    fn no_chart_only_when_over_budget_clean_no_witness(self) -> Bool {
+        (self.evaluated && self.base_exit != 2 && !self.writes_chart_mmd)
+            ==> (self.chart_mode == ChartPathOnly && !self.has_bugs && !self.has_witness_found)
+    }
+
+    fn overflow_forces_path_fallback(self) -> Bool {
+        (self.evaluated && self.base_exit != 2 && self.judged_in_budget && self.drawn_in_budget && self.effective_max_set && self.stream_overflow)
+            ==> self.chart_mode == ChartPathOnly
+    }
+
+    fn full_or_projected_never_drops_chart(self) -> Bool {
+        (self.evaluated && (self.chart_mode == ChartFull || self.chart_mode == ChartProjected))
+            ==> self.writes_chart_mmd
+    }
+
+    fn exit_matches_base(self) -> Bool {
+        self.evaluated ==> self.output_exit == self.base_exit
+    }
+}
+
+model exhaustive_contract {
+    const PREFER_EVERYSTATE_IN_AUTO = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::auto_prefers_working_everystate,
+        State::env_overrides_path,
+        State::tlc_never_uses_everystate,
+        State::everystate_never_falls_back_to_tlc,
+        State::no_chart_only_when_over_budget_clean_no_witness,
+        State::overflow_forces_path_fallback,
+        State::full_or_projected_never_drops_chart,
+        State::exit_matches_base,
+    ];
+    terminal = State::is_done;
+    deadlock = true;
+}
+
+model bug_auto_jar_first {
+    ..exhaustive_contract;
+    const PREFER_EVERYSTATE_IN_AUTO = false;
+    expect = invariant(State::auto_prefers_working_everystate);
+}

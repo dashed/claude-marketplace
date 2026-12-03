@@ -1,0 +1,93 @@
+// Streaming quotient group-bucket model extracted from `passes/stream.py` lines 214-231:
+// Records at most 2 distinct group values per quotient chart state (`b0`, `b1`) so the backend
+// detects color disagreement (`len(buckets) == 2`) without retaining all raw groups in RAM.
+//
+// Proves inductively across unbounded `type Group;` that `count == 1` iff every seen group
+// equals `b0`, and `count == 2` iff two distinct groups have been observed.
+
+type Group;
+
+const MAX_BUCKETS: Int;
+
+struct State {
+    seen: Set<Group>,
+    b0: Option<Group>,
+    b1: Option<Group>,
+    count: 0..=2,
+}
+
+impl State {
+    action init() -> State {
+        State { seen: {}, b0: None, b1: None, count: 0 }
+    }
+
+    action observe(self, g: Group) -> State {
+        if self.b0 == Some(g) || self.b1 == Some(g) {
+            Self { ..self, seen: self.seen | {g} }
+        } else if self.count < MAX_BUCKETS && self.b0 == None {
+            Self { seen: self.seen | {g}, b0: Some(g), b1: None, count: 1 }
+        } else if self.count < MAX_BUCKETS && self.b1 == None {
+            Self { ..self, seen: self.seen | {g}, b1: Some(g), count: 2 }
+        } else {
+            Self { ..self, seen: self.seen | {g} }
+        }
+    }
+
+    action next(self) -> State {
+        any g: Group { self.observe(g) }
+    }
+
+    // Two distinct groups in `seen` imply conflict detection (`count == 2` in 2-bucket model).
+    fn conflict_detected(self) -> Bool {
+        all g1: Group, g2: Group {
+            (g1 in self.seen && g2 in self.seen && g1 != g2) ==> self.count == 2
+        }
+    }
+
+    // `count == 1` means a single homogeneous group color (`b0`) covers all seen raw states.
+    fn single_bucket_homogeneous(self) -> Bool {
+        self.count == 1 ==> (self.b0 != None && all g: Group { g in self.seen ==> self.b0 == Some(g) })
+    }
+
+    fn buckets_in_seen(self) -> Bool {
+        (match self.b0 { None => true, Some(g) => g in self.seen })
+            && (match self.b1 { None => true, Some(g) => g in self.seen })
+            && (self.count == 0 ==> (self.seen.is_empty() && self.b0 == None && self.b1 == None))
+            && (self.count == 1 ==> (self.b0 != None && self.b1 == None && all g: Group { g in self.seen ==> self.b0 == Some(g) }))
+            && (self.count == 2 ==> (self.b0 != None && self.b1 != None && self.b0 != self.b1))
+    }
+
+    fn ind_inv(self) -> Bool {
+        self.conflict_detected()
+            && self.single_bucket_homogeneous()
+            && self.buckets_in_seen()
+    }
+}
+
+model finite_check {
+    type Group = {g1, g2, g3};
+    const MAX_BUCKETS = 2;
+    init = State::init;
+    next = State::next;
+    invariants = [State::conflict_detected, State::single_bucket_homogeneous, State::buckets_in_seen];
+    deadlock = false;
+}
+
+model unbounded_proof {
+    const MAX_BUCKETS = 2;
+    init = State::init;
+    next = State::next;
+    invariants = [State::conflict_detected, State::single_bucket_homogeneous];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}
+
+model bug_single_bucket {
+    type Group = {g1, g2};
+    const MAX_BUCKETS = 1;
+    init = State::init;
+    next = State::next;
+    invariants = [State::conflict_detected];
+    deadlock = false;
+    expect = invariant(State::conflict_detected);
+}

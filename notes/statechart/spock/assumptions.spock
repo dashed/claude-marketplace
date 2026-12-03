@@ -1,0 +1,338 @@
+// Assumption-relaxation sensitivity model for statechart (`run.py` eliminate() +
+// check_assumptions(), `backends/report.py` ## Assumptions rendering).
+//
+// Pure relational EPR encoding across unbounded `type Rule;` and `type Assumption;`:
+//   - `current_code_core_invariants`: verifies the core AssumeCheck invariants on {r1, r2} x {a1, a2}
+//   - `bug_false_together_claim`: catches SC-1 in `run.py:631-632`, where filtering only
+//     `not in broken_single` allows a rule that was `not_checked` (100k cut/stop) in a
+//     single-assumption run to claim "r holds only under a1 and a2 together" (`report.py:284`)
+//   - `fixed_unbounded_proof`: proves all 6 invariants inductively across ANY unbounded sets
+//     of rules and assumptions once `REQUIRE_ALL_SINGLE_HELD = true`.
+
+type Rule;
+type Assumption;
+
+const REQUIRE_ALL_SINGLE_HELD: Bool;
+
+type Phase = | Base | SingleAssume | CombinedAssume | Done
+type BaseExit = | ExitNone | Exit0 | Exit1 | Exit2
+type Outcome3 = | Holds | Broken | Unchecked
+
+struct State {
+    phase: Phase,
+    base_exit: BaseExit,
+    exit_code: BaseExit,
+    base_held: Set<Rule>,
+    base_broken: Set<Rule>,
+    base_unchecked: Set<Rule>,
+    base_has_held: Bool,
+    base_has_broken: Bool,
+    single_held: Set<(Assumption, Rule)>,
+    single_broken: Set<(Assumption, Rule)>,
+    single_unchecked: Set<(Assumption, Rule)>,
+    combined_checked: Set<Rule>,
+    combined_broken: Set<Rule>,
+    combined_unchecked: Set<Rule>,
+    ran_assumptions: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            phase: Base,
+            base_exit: ExitNone,
+            exit_code: ExitNone,
+            base_held: {},
+            base_broken: {},
+            base_unchecked: {},
+            base_has_held: false,
+            base_has_broken: false,
+            single_held: {},
+            single_broken: {},
+            single_unchecked: {},
+            combined_checked: {},
+            combined_broken: {},
+            combined_unchecked: {},
+            ran_assumptions: false,
+        }
+    }
+
+    // Base TLC stop error (exit 2) before checking rules -> no assumptions run.
+    action base_err(self) -> State {
+        require self.phase == Base && !self.base_has_held && !self.base_has_broken;
+        Self {
+            ..self,
+            phase: Done,
+            base_exit: Exit2,
+            exit_code: Exit2,
+        }
+    }
+
+    action base_mark_held(self, r: Rule) -> State {
+        require self.phase == Base
+            && !(r in self.base_held)
+            && !(r in self.base_broken)
+            && !(r in self.base_unchecked);
+        Self {
+            ..self,
+            base_held: self.base_held | {r},
+            base_has_held: true,
+        }
+    }
+
+    action base_mark_broken(self, r: Rule) -> State {
+        require self.phase == Base
+            && !(r in self.base_held)
+            && !(r in self.base_broken)
+            && !(r in self.base_unchecked);
+        Self {
+            ..self,
+            base_broken: self.base_broken | {r},
+            base_has_broken: true,
+        }
+    }
+
+    action base_mark_unchecked(self, r: Rule) -> State {
+        require self.phase == Base
+            && self.base_has_broken
+            && !(r in self.base_held)
+            && !(r in self.base_broken)
+            && !(r in self.base_unchecked);
+        Self {
+            ..self,
+            base_unchecked: self.base_unchecked | {r},
+        }
+    }
+
+    // Transition out of Base: if no rules held (and at least one broke), skip assumptions.
+    action finish_base_no_held(self) -> State {
+        require self.phase == Base && !self.base_has_held && self.base_has_broken;
+        Self {
+            ..self,
+            phase: Done,
+            base_exit: Exit1,
+            exit_code: Exit1,
+        }
+    }
+
+    action enter_single_assumptions(self) -> State {
+        require self.phase == Base && self.base_has_held;
+        let bx = if self.base_has_broken { Exit1 } else { Exit0 };
+        Self {
+            ..self,
+            phase: SingleAssume,
+            base_exit: bx,
+            exit_code: bx,
+        }
+    }
+
+    // Record result `(a, r)` from single-assumption relaxation `a` on held rule `r`.
+    action single_result(self, a: Assumption, r: Rule) -> State {
+        require self.phase == SingleAssume
+            && r in self.base_held
+            && !((a, r) in self.single_held)
+            && !((a, r) in self.single_broken)
+            && !((a, r) in self.single_unchecked);
+        let res = one_of({Holds, Broken, Unchecked});
+        match res {
+            Holds => Self {
+                ..self,
+                single_held: self.single_held | {(a, r)},
+                ran_assumptions: true,
+            },
+            Broken => Self {
+                ..self,
+                single_broken: self.single_broken | {(a, r)},
+                ran_assumptions: true,
+            },
+            Unchecked => Self {
+                ..self,
+                single_unchecked: self.single_unchecked | {(a, r)},
+                ran_assumptions: true,
+            },
+        }
+    }
+
+    action enter_combined(self) -> State {
+        require self.phase == SingleAssume;
+        require all a: Assumption, r: Rule {
+            r in self.base_held ==> ((a, r) in self.single_held || (a, r) in self.single_broken || (a, r) in self.single_unchecked)
+        };
+        Self {
+            ..self,
+            phase: CombinedAssume,
+            ran_assumptions: true,
+        }
+    }
+
+    // Current `run.py:631-632` (`REQUIRE_ALL_SINGLE_HELD = false`) vs fixed filter (`true`).
+    action combined_result(self, r: Rule) -> State {
+        require self.phase == CombinedAssume
+            && r in self.base_held
+            && !(r in self.combined_checked);
+        require if REQUIRE_ALL_SINGLE_HELD {
+            all a: Assumption { (a, r) in self.single_held }
+        } else {
+            all a: Assumption { !((a, r) in self.single_broken) }
+        };
+        let res = one_of({Holds, Broken, Unchecked});
+        match res {
+            Holds => Self {
+                ..self,
+                combined_checked: self.combined_checked | {r},
+                ran_assumptions: true,
+            },
+            Broken => Self {
+                ..self,
+                combined_checked: self.combined_checked | {r},
+                combined_broken: self.combined_broken | {r},
+                ran_assumptions: true,
+            },
+            Unchecked => Self {
+                ..self,
+                combined_checked: self.combined_checked | {r},
+                combined_unchecked: self.combined_unchecked | {r},
+                ran_assumptions: true,
+            },
+        }
+    }
+
+    action finish_combined(self) -> State {
+        require self.phase == CombinedAssume;
+        Self { ..self, phase: Done }
+    }
+
+    action next(self) -> State {
+        any {
+            self.base_err(),
+            any r: Rule {
+                any {
+                    self.base_mark_held(r),
+                    self.base_mark_broken(r),
+                    self.base_mark_unchecked(r),
+                    self.combined_result(r),
+                }
+            },
+            self.finish_base_no_held(),
+            self.enter_single_assumptions(),
+            any a: Assumption, r: Rule { self.single_result(a, r) },
+            self.enter_combined(),
+            self.finish_combined(),
+        }
+    }
+
+    fn is_done(self) -> Bool {
+        self.phase == Done
+    }
+
+    fn exit_matches_base(self) -> Bool {
+        self.phase == Done ==> self.exit_code == self.base_exit
+    }
+
+    fn no_assumptions_on_base_error(self) -> Bool {
+        self.base_exit == Exit2 ==> !self.ran_assumptions
+    }
+
+    fn no_assumptions_when_none_held(self) -> Bool {
+        (self.phase == Done && !self.base_has_held) ==> !self.ran_assumptions
+    }
+
+    fn no_redundant_combined_on_single_broken(self) -> Bool {
+        all r: Rule, a: Assumption {
+            !(r in self.combined_checked && (a, r) in self.single_broken)
+        }
+    }
+
+    fn combined_disjoint_outcomes(self) -> Bool {
+        all r: Rule { !(r in self.combined_broken && r in self.combined_unchecked) }
+            && all r: Rule { (r in self.combined_broken || r in self.combined_unchecked) ==> r in self.combined_checked }
+    }
+
+    // SC-1 correctness property: `report.py:284` emits "r holds only under a1 and a2 together"
+    // whenever `r` breaks in combined; this claim is only truthful if `r` actually held under
+    // every single assumption (never `not checked` due to 100k cut or error stop).
+    fn together_requires_all_single_held(self) -> Bool {
+        all r: Rule {
+            r in self.combined_broken ==> all a: Assumption { (a, r) in self.single_held }
+        }
+    }
+
+    fn inv_base_disjoint(self) -> Bool {
+        (all r: Rule { !(r in self.base_held && r in self.base_broken) })
+            && (all r: Rule { !(r in self.base_held && r in self.base_unchecked) })
+            && (all r: Rule { !(r in self.base_broken && r in self.base_unchecked) })
+            && (!self.base_has_held ==> all r: Rule { !(r in self.base_held) })
+            && (!self.base_has_broken ==> all r: Rule { !(r in self.base_broken) })
+    }
+
+    fn inv_single_disjoint(self) -> Bool {
+        (all a: Assumption, r: Rule { (a, r) in self.single_held ==> r in self.base_held })
+            && (all a: Assumption, r: Rule { (a, r) in self.single_broken ==> r in self.base_held })
+            && (all a: Assumption, r: Rule { (a, r) in self.single_unchecked ==> r in self.base_held })
+            && (all a: Assumption, r: Rule { !((a, r) in self.single_held && (a, r) in self.single_broken) })
+            && (all a: Assumption, r: Rule { !((a, r) in self.single_held && (a, r) in self.single_unchecked) })
+            && (all a: Assumption, r: Rule { !((a, r) in self.single_broken && (a, r) in self.single_unchecked) })
+    }
+
+    fn inv_phase_guards(self) -> Bool {
+        (self.phase == Base ==> (!self.ran_assumptions && self.base_exit == ExitNone && self.exit_code == ExitNone && all r: Rule { !(r in self.combined_checked) }))
+            && (self.phase == SingleAssume ==> (self.base_has_held && (self.base_exit == Exit0 || self.base_exit == Exit1) && self.exit_code == self.base_exit && all r: Rule { !(r in self.combined_checked) }))
+            && (self.phase == CombinedAssume ==> (self.base_has_held && (self.base_exit == Exit0 || self.base_exit == Exit1) && self.exit_code == self.base_exit))
+            && (REQUIRE_ALL_SINGLE_HELD ==> all r: Rule { r in self.combined_checked ==> (r in self.base_held && all a: Assumption { (a, r) in self.single_held }) })
+    }
+}
+
+model current_code_core_invariants {
+    type Rule = {r1, r2};
+    type Assumption = {a1, a2};
+    const REQUIRE_ALL_SINGLE_HELD = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::exit_matches_base,
+        State::no_assumptions_on_base_error,
+        State::no_assumptions_when_none_held,
+        State::no_redundant_combined_on_single_broken,
+        State::combined_disjoint_outcomes,
+    ];
+    terminal = State::is_done;
+    deadlock = true;
+}
+
+model bug_false_together_claim {
+    type Rule = {r1, r2};
+    type Assumption = {a1, a2};
+    const REQUIRE_ALL_SINGLE_HELD = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::together_requires_all_single_held];
+    terminal = State::is_done;
+    deadlock = true;
+    expect = invariant(State::together_requires_all_single_held);
+}
+
+model fixed_unbounded_proof {
+    const REQUIRE_ALL_SINGLE_HELD = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::exit_matches_base,
+        State::no_assumptions_on_base_error,
+        State::no_assumptions_when_none_held,
+        State::no_redundant_combined_on_single_broken,
+        State::combined_disjoint_outcomes,
+        State::together_requires_all_single_held,
+    ];
+    inductive = [
+        State::exit_matches_base,
+        State::no_assumptions_on_base_error,
+        State::no_assumptions_when_none_held,
+        State::no_redundant_combined_on_single_broken,
+        State::combined_disjoint_outcomes,
+        State::together_requires_all_single_held,
+        State::inv_base_disjoint,
+        State::inv_single_disjoint,
+        State::inv_phase_guards,
+    ];
+    deadlock = false;
+}

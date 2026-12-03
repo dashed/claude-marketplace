@@ -628,8 +628,8 @@ def check(
 
             out = [check_relaxed([a], a.name, held_rules) for a in spec.assumptions]
             if len(spec.assumptions) >= 2:
-                broken_single = {name for ac in out for name in ac.broken}
-                remaining = [r for r in held_rules if r.name not in broken_single]
+                unresolved_single = {name for ac in out for name in (*ac.broken, *ac.not_checked)}
+                remaining = [r for r in held_rules if r.name not in unresolved_single]
                 if remaining:
                     combined = check_relaxed(spec.assumptions, "all", remaining)
                     if combined.broken or combined.not_checked or combined.stop:

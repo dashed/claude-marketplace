@@ -1,0 +1,289 @@
+// Audited process-lifecycle model for statechart (`statechart.py`, `worker.py`, `janitor.py`).
+// Ports `notes/statechart/lifecycle/CommandRunAudited.tla` to Spock and checks:
+//   - `audited_safety`: OutputOnlyOnSuccess + settled deadlock check (even if janitor dies)
+//   - `audited_liveness`: TLCStopsAfterCommand & FoldersGoAfterCommand under Assume_NotBothKilled
+//   - `tlc_stops_even_if_both_killed`: TLCStopsAfterCommand holds even without Assume_NotBothKilled
+//   - `bug_read_after_rename_toctou`: reproduces pre-v1.2.0 read-after-rename TOCTOU bug
+
+const READ_BEFORE_RENAME: Bool;
+const ALLOW_BOTH_KILLED: Bool;
+
+type CmdPhase =
+    | StartJanitor
+    | MakeFolders
+    | StartCheck
+    | TellJanitor
+    | Wait
+    | Decide
+    | ReadReport
+    | Rename
+    | Print
+    | Cleanup
+    | Exited
+    | Killed
+
+type CheckState = | CheckNone | CheckRunning | CheckOk | CheckError | CheckKilled
+type JanitorState = | JanNone | JanWaiting | JanGone
+type OutState = | OutNone | OutWritten
+type ExitCode = | CodeNone | CodeVerdict | CodeExit2 | CodeExit130
+
+struct State {
+    cmd: CmdPhase,
+    check: CheckState,
+    janitor: JanitorState,
+    known: Bool,
+    folders: Bool,
+    out: OutState,
+    stopped: Bool,
+    code: ExitCode,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            cmd: StartJanitor,
+            check: CheckNone,
+            janitor: JanNone,
+            known: false,
+            folders: false,
+            out: OutNone,
+            stopped: false,
+            code: CodeNone,
+        }
+    }
+
+    fn is_gone(self) -> Bool {
+        self.cmd == Exited || self.cmd == Killed
+    }
+
+    action start_janitor(self) -> State {
+        require self.cmd == StartJanitor;
+        Self { ..self, cmd: MakeFolders, janitor: JanWaiting }
+    }
+
+    action start_janitor_fails(self) -> State {
+        require self.cmd == StartJanitor;
+        Self { ..self, cmd: Cleanup, code: CodeExit2 }
+    }
+
+    action make_folders(self) -> State {
+        require self.cmd == MakeFolders;
+        Self { ..self, cmd: StartCheck, folders: true }
+    }
+
+    action make_folders_fails(self) -> State {
+        require self.cmd == MakeFolders;
+        let partial = one_of({false, true});
+        Self { ..self, cmd: Cleanup, folders: partial, code: CodeExit2 }
+    }
+
+    action start_check(self) -> State {
+        require self.cmd == StartCheck;
+        Self { ..self, cmd: TellJanitor, check: CheckRunning }
+    }
+
+    action start_check_fails(self) -> State {
+        require self.cmd == StartCheck;
+        Self { ..self, cmd: Cleanup, code: CodeExit2 }
+    }
+
+    action tell_janitor(self) -> State {
+        require self.cmd == TellJanitor && self.janitor == JanWaiting;
+        Self { ..self, cmd: Wait, known: true }
+    }
+
+    action tell_janitor_fails(self) -> State {
+        require self.cmd == TellJanitor && self.janitor == JanGone;
+        Self { ..self, cmd: Cleanup, code: CodeExit2 }
+    }
+
+    action check_ends(self) -> State {
+        require self.check == CheckRunning;
+        let outcome = one_of({CheckOk, CheckError});
+        Self { ..self, check: outcome }
+    }
+
+    action check_killed(self) -> State {
+        require self.check == CheckRunning;
+        Self { ..self, check: CheckKilled }
+    }
+
+    action see_check_end(self) -> State {
+        require self.cmd == Wait && (self.check == CheckOk || self.check == CheckError || self.check == CheckKilled);
+        Self { ..self, cmd: Decide }
+    }
+
+    action see_stop(self) -> State {
+        require self.cmd == Wait && self.stopped;
+        let next_check = if self.check == CheckRunning { CheckKilled } else { self.check };
+        Self { ..self, cmd: Decide, check: next_check }
+    }
+
+    action decide(self) -> State {
+        require self.cmd == Decide;
+        if self.stopped {
+            Self { ..self, cmd: Cleanup, code: CodeExit130 }
+        } else if self.check == CheckOk {
+            if READ_BEFORE_RENAME {
+                Self { ..self, cmd: ReadReport }
+            } else {
+                Self { ..self, cmd: Rename }
+            }
+        } else {
+            Self { ..self, cmd: Cleanup, code: CodeExit2 }
+        }
+    }
+
+    action read_report(self) -> State {
+        require self.cmd == ReadReport;
+        if READ_BEFORE_RENAME {
+            Self { ..self, cmd: Rename }
+        } else {
+            Self { ..self, cmd: Print }
+        }
+    }
+
+    action read_report_fails(self) -> State {
+        require self.cmd == ReadReport;
+        Self { ..self, cmd: Cleanup, code: CodeExit2 }
+    }
+
+    action rename(self) -> State {
+        require self.cmd == Rename;
+        if READ_BEFORE_RENAME {
+            Self { ..self, cmd: Print, out: OutWritten }
+        } else {
+            Self { ..self, cmd: ReadReport, out: OutWritten }
+        }
+    }
+
+    action rename_fails(self) -> State {
+        require self.cmd == Rename;
+        Self { ..self, cmd: Cleanup, code: CodeExit2 }
+    }
+
+    // `_print` catches OSError and never changes exit code.
+    action print_report(self) -> State {
+        require self.cmd == Print;
+        Self { ..self, cmd: Cleanup, code: CodeVerdict }
+    }
+
+    action cleanup(self) -> State {
+        require self.cmd == Cleanup;
+        let next_check = if self.check == CheckRunning { CheckKilled } else { self.check };
+        let next_jan = if self.janitor == JanWaiting { JanGone } else { self.janitor };
+        Self { ..self, cmd: Exited, folders: false, check: next_check, janitor: next_jan }
+    }
+
+    action press_ctrl_c(self) -> State {
+        require !self.stopped && !self.is_gone();
+        Self { ..self, stopped: true }
+    }
+
+    action janitor_dies(self) -> State {
+        require self.janitor == JanWaiting && !self.is_gone();
+        Self { ..self, janitor: JanGone }
+    }
+
+    action command_killed(self) -> State {
+        require !self.is_gone();
+        require ALLOW_BOTH_KILLED || self.janitor != JanGone;
+        Self { ..self, cmd: Killed }
+    }
+
+    // worker._watch_command: pipe EOF kills worker process group when parent dies.
+    action worker_sees_command_gone(self) -> State {
+        require self.check == CheckRunning && self.cmd == Killed;
+        Self { ..self, check: CheckKilled }
+    }
+
+    // janitor.main: stdin EOF kills known worker (if running) and deletes folders.
+    action janitor_cleans_up(self) -> State {
+        require self.janitor == JanWaiting && self.cmd == Killed;
+        let next_check = if self.known && self.check == CheckRunning { CheckKilled } else { self.check };
+        Self { ..self, janitor: JanGone, folders: false, check: next_check }
+    }
+
+    action next(self) -> State {
+        any {
+            self.start_janitor(),
+            self.start_janitor_fails(),
+            self.make_folders(),
+            self.make_folders_fails(),
+            self.start_check(),
+            self.start_check_fails(),
+            self.tell_janitor(),
+            self.tell_janitor_fails(),
+            self.check_ends(),
+            self.check_killed(),
+            self.see_check_end(),
+            self.see_stop(),
+            self.decide(),
+            self.read_report(),
+            self.read_report_fails(),
+            self.rename(),
+            self.rename_fails(),
+            self.print_report(),
+            self.cleanup(),
+            self.press_ctrl_c(),
+            self.janitor_dies(),
+            self.command_killed(),
+            self.worker_sees_command_gone(),
+            self.janitor_cleans_up(),
+        }
+    }
+
+    fn is_settled(self) -> Bool {
+        self.is_gone() && self.janitor != JanWaiting && self.check != CheckRunning
+    }
+
+    fn output_only_on_success(self) -> Bool {
+        (self.cmd == Exited && (self.code == CodeExit2 || self.code == CodeExit130))
+            ==> self.out == OutNone
+    }
+
+    fn tlc_stops_after_command() -> Temporal {
+        leads_to(|s: State| s.is_gone(), |s: State| s.check != CheckRunning)
+    }
+
+    fn folders_go_after_command() -> Temporal {
+        leads_to(|s: State| s.is_gone(), |s: State| !s.folders)
+    }
+}
+
+model audited_safety {
+    const READ_BEFORE_RENAME = true;
+    const ALLOW_BOTH_KILLED = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::output_only_on_success];
+    terminal = State::is_settled;
+    deadlock = true;
+}
+
+model audited_liveness {
+    const READ_BEFORE_RENAME = true;
+    const ALLOW_BOTH_KILLED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::output_only_on_success];
+    properties = [State::tlc_stops_after_command, State::folders_go_after_command];
+    fairness = [
+        weakly_fair(|s: State| s.cleanup()),
+        weakly_fair(|s: State| s.janitor_cleans_up()),
+        weakly_fair(|s: State| s.worker_sees_command_gone()),
+    ];
+    deadlock = false;
+}
+
+model tlc_stops_even_if_both_killed {
+    ..audited_liveness;
+    const ALLOW_BOTH_KILLED = true;
+    properties = [State::tlc_stops_after_command];
+}
+
+model bug_read_after_rename_toctou {
+    ..audited_safety;
+    const READ_BEFORE_RENAME = false;
+    expect = invariant(State::output_only_on_success);
+}

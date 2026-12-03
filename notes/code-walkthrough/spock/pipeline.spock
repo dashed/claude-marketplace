@@ -1,0 +1,240 @@
+// End-to-end Phases 0-6 workflow model extracted from
+// `plugins/code-walkthrough/skills/code-walkthrough/SKILL.md` (lines 96-252) and
+// `references/state-models.md`.
+//
+// Proves inductively across unbounded commit refs (`type Ref;`) and unbounded rework
+// revisions that any delivered HTML explainer has a fresh pin matching PR head, fresh
+// Phase 2 verification, fresh Phase 2b state models (when applicable), fresh Phase 5
+// browser render & cold read on the latest build, and zero repo mutations.
+
+type Ref;
+
+const INITIAL_HEAD: Ref;
+const REVERIFY_AFTER_COLD_READ_FIX: Bool;
+
+struct State {
+    pr_head: Ref,
+    pinned_ref: Option<Ref>,
+    has_state_model: Bool,
+    pin_rev: Int,
+    extract_rev: Int,
+    verify_rev: Int,
+    model_rev: Int,
+    build_rev: Int,
+    browser_rev: Int,
+    cold_read_rev: Int,
+    browser_ok: Bool,
+    cold_read_ok: Bool,
+    repo_mutated: Bool,
+    delivered: Bool,
+}
+
+impl State {
+    action init() -> State {
+        let stateful = one_of({false, true});
+        State {
+            pr_head: INITIAL_HEAD,
+            pinned_ref: None,
+            has_state_model: stateful,
+            pin_rev: 0,
+            extract_rev: 0,
+            verify_rev: 0,
+            model_rev: 0,
+            build_rev: 0,
+            browser_rev: 0,
+            cold_read_rev: 0,
+            browser_ok: false,
+            cold_read_ok: false,
+            repo_mutated: false,
+            delivered: false,
+        }
+    }
+
+    // Phase 0: pin exact base/head commit SHAs.
+    action pin_head(self) -> State {
+        require !self.delivered;
+        Self {
+            ..self,
+            pinned_ref: Some(self.pr_head),
+            pin_rev: self.pin_rev + 1,
+            browser_ok: false,
+            cold_read_ok: false,
+        }
+    }
+
+    // External event: PR head advances while authoring.
+    action pr_moves(self, r: Ref) -> State {
+        require !self.delivered;
+        Self { ..self, pr_head: r }
+    }
+
+    // Phase 1: read-only extraction at the current pinned revision.
+    action extract_readonly(self) -> State {
+        require !self.delivered && self.pin_rev >= 1 && self.pinned_ref == Some(self.pr_head);
+        Self { ..self, extract_rev: self.pin_rev }
+    }
+
+    // Phase 2: independent verification of claims/counts at current pin.
+    action verify_claims(self) -> State {
+        require !self.delivered && self.extract_rev == self.pin_rev && self.pin_rev >= 1;
+        Self { ..self, verify_rev: self.pin_rev }
+    }
+
+    // Phase 2b: model state machine + replay paths in scratch dir (conditional on `has_state_model`).
+    action check_state_model(self) -> State {
+        require !self.delivered && self.has_state_model && self.extract_rev == self.pin_rev && self.pin_rev >= 1;
+        Self { ..self, model_rev: self.pin_rev }
+    }
+
+    // Phase 3+4: assemble self-contained HTML explainer from verified facts.
+    action build_html(self) -> State {
+        require !self.delivered && self.verify_rev == self.pin_rev && self.pin_rev >= 1;
+        require !self.has_state_model || self.model_rev == self.pin_rev;
+        Self {
+            ..self,
+            build_rev: self.build_rev + 1,
+            browser_ok: false,
+            cold_read_ok: false,
+        }
+    }
+
+    // Phase 5 step 1-3: browser render, light/dark screenshots, walker & link checks on current build.
+    action run_browser_checks(self) -> State {
+        require !self.delivered && self.build_rev >= 1;
+        require !self.has_state_model || self.model_rev == self.pin_rev;
+        Self {
+            ..self,
+            browser_rev: self.build_rev,
+            browser_ok: true,
+        }
+    }
+
+    // Phase 5 step 5: fresh-agent cold read on the built HTML passes clean.
+    action cold_read_passes(self) -> State {
+        require !self.delivered && self.browser_rev == self.build_rev && self.browser_ok && self.build_rev >= 1;
+        Self {
+            ..self,
+            cold_read_rev: self.build_rev,
+            cold_read_ok: true,
+        }
+    }
+
+    // Phase 5 step 5: cold read finds an unclear passage, forcing an HTML rebuild.
+    action cold_read_fix_rebuild(self) -> State {
+        require !self.delivered && self.build_rev >= 1 && self.verify_rev == self.pin_rev;
+        require !self.has_state_model || self.model_rev == self.pin_rev;
+        if REVERIFY_AFTER_COLD_READ_FIX {
+            Self {
+                ..self,
+                build_rev: self.build_rev + 1,
+                browser_ok: false,
+                cold_read_ok: false,
+            }
+        } else {
+            Self {
+                ..self,
+                build_rev: self.build_rev + 1,
+            }
+        }
+    }
+
+    // Phase 6: deliver HTML once pin matches PR head, verification is current, and Phase 5 passed.
+    action deliver(self) -> State {
+        require !self.delivered;
+        require self.pinned_ref == Some(self.pr_head);
+        require self.pin_rev >= 1 && self.verify_rev == self.pin_rev;
+        require !self.has_state_model || self.model_rev == self.pin_rev;
+        require self.build_rev >= 1 && self.browser_ok && self.cold_read_ok;
+        Self { ..self, delivered: true }
+    }
+
+    action next(self) -> State {
+        any {
+            self.pin_head(),
+            any r: Ref { self.pr_moves(r) },
+            self.extract_readonly(),
+            self.verify_claims(),
+            self.check_state_model(),
+            self.build_html(),
+            self.run_browser_checks(),
+            self.cold_read_passes(),
+            self.cold_read_fix_rebuild(),
+            self.deliver(),
+        }
+    }
+
+    fn is_done(self) -> Bool {
+        self.delivered
+    }
+
+    fn rev_bound(self) -> Bool {
+        self.pin_rev <= 2 && self.build_rev <= 2
+    }
+
+    fn delivered_fresh_checks(self) -> Bool {
+        self.delivered ==> (
+            !self.repo_mutated
+                && self.pinned_ref == Some(self.pr_head)
+                && self.pin_rev >= 1
+                && self.extract_rev == self.pin_rev
+                && self.verify_rev == self.pin_rev
+                && (!self.has_state_model || self.model_rev == self.pin_rev)
+                && self.build_rev >= 1
+                && self.browser_rev == self.build_rev
+                && self.cold_read_rev == self.build_rev
+        )
+    }
+
+    fn rev_invariants(self) -> Bool {
+        !self.repo_mutated
+            && self.pin_rev >= 0
+            && self.extract_rev >= 0
+            && self.verify_rev >= 0
+            && self.model_rev >= 0
+            && self.build_rev >= 0
+            && self.browser_rev >= 0
+            && self.cold_read_rev >= 0
+            && self.verify_rev <= self.extract_rev
+            && self.extract_rev <= self.pin_rev
+            && self.model_rev <= self.pin_rev
+            && self.browser_rev <= self.build_rev
+            && self.cold_read_rev <= self.build_rev
+            && (self.pin_rev == 0 ==> self.pinned_ref == None)
+            && (self.pin_rev >= 1 ==> self.pinned_ref != None)
+            && (self.browser_ok ==> (self.build_rev >= 1 && self.browser_rev == self.build_rev))
+            && (self.cold_read_ok ==> (self.build_rev >= 1 && self.cold_read_rev == self.build_rev && self.browser_rev == self.build_rev))
+    }
+
+    fn ind_inv(self) -> Bool {
+        REVERIFY_AFTER_COLD_READ_FIX
+            && self.delivered_fresh_checks()
+            && self.rev_invariants()
+    }
+}
+
+model bounded_check {
+    type Ref = {r1, r2};
+    const INITIAL_HEAD = r1;
+    const REVERIFY_AFTER_COLD_READ_FIX = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::delivered_fresh_checks];
+    constraints = [State::rev_bound];
+    terminal = State::is_done;
+    deadlock = true;
+}
+
+model unbounded_proof {
+    const REVERIFY_AFTER_COLD_READ_FIX = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::delivered_fresh_checks];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}
+
+model bug_stale_cold_read_after_fix {
+    ..bounded_check;
+    const REVERIFY_AFTER_COLD_READ_FIX = false;
+    expect = invariant(State::delivered_fresh_checks);
+}

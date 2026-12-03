@@ -1,0 +1,182 @@
+// Mermaid render queue + theme toggle + CDN fallback interaction extracted from
+// `plugins/code-walkthrough/skills/code-walkthrough/references/template-shell.html`
+// (lines 469-487 and 896-940).
+//
+// Models:
+//   - `bug_render_after_fallback` (CW-1): when `renderDiagrams` fails after `walkthrough:theme`
+//     listener is registered (or a queued toggle runs after `fallback()` replaces `.mermaid`
+//     elements with `<pre>`), future theme toggles still run `renderDiagrams` on detached DOM
+//     nodes.
+//   - `fixed_safety`: guarding listener/queued renders on `!fallback_active` eliminates
+//     detached renders and guarantees rendered SVGs match `data-theme` once settled.
+//   - `fixed_liveness`: queued theme renders eventually converge when Mermaid loads cleanly.
+
+const GUARD_FALLBACK: Bool;
+const ALWAYS_SUCCEED: Bool;
+
+type ImportState = | ImpLoading | ImpReady | ImpFailed
+type Theme = | Light | Dark
+
+struct State {
+    imp: ImportState,
+    page_theme: Theme,
+    listener_registered: Bool,
+    active_render: Option<Theme>,
+    pending_renders: 0..=2,
+    svg_theme: Option<Theme>,
+    fallback_active: Bool,
+    detached_render_happened: Bool,
+}
+
+impl State {
+    action init() -> State {
+        let initial_theme = one_of({Light, Dark});
+        State {
+            imp: ImpLoading,
+            page_theme: initial_theme,
+            listener_registered: false,
+            active_render: None,
+            pending_renders: 0,
+            svg_theme: None,
+            fallback_active: false,
+            detached_render_happened: false,
+        }
+    }
+
+    action import_succeeds(self) -> State {
+        require self.imp == ImpLoading;
+        // Register listener and kick off initial `var queue = renderDiagrams(mermaid);`
+        Self {
+            ..self,
+            imp: ImpReady,
+            listener_registered: true,
+            active_render: Some(self.page_theme),
+        }
+    }
+
+    action import_fails(self) -> State {
+        require self.imp == ImpLoading;
+        Self {
+            ..self,
+            imp: ImpFailed,
+            fallback_active: true,
+        }
+    }
+
+    action toggle_theme(self) -> State {
+        let next_theme = if self.page_theme == Light { Dark } else { Light };
+        if self.listener_registered && !(GUARD_FALLBACK && self.fallback_active) {
+            require self.pending_renders < 2;
+            Self {
+                ..self,
+                page_theme: next_theme,
+                pending_renders: self.pending_renders + 1,
+            }
+        } else {
+            Self {
+                ..self,
+                page_theme: next_theme,
+            }
+        }
+    }
+
+    action start_queued_render(self) -> State {
+        require self.imp == ImpReady && self.active_render == None && self.pending_renders > 0;
+        if GUARD_FALLBACK && self.fallback_active {
+            Self {
+                ..self,
+                pending_renders: 0,
+            }
+        } else {
+            Self {
+                ..self,
+                active_render: Some(self.page_theme),
+                pending_renders: self.pending_renders - 1,
+                detached_render_happened: self.detached_render_happened || self.fallback_active,
+            }
+        }
+    }
+
+    action render_succeeds(self) -> State {
+        require let Some(t) = self.active_render;
+        Self {
+            ..self,
+            active_render: None,
+            svg_theme: if self.fallback_active { self.svg_theme } else { Some(t) },
+            detached_render_happened: self.detached_render_happened || self.fallback_active,
+        }
+    }
+
+    action render_fails(self) -> State {
+        require !ALWAYS_SUCCEED && self.active_render != None;
+        Self {
+            ..self,
+            active_render: None,
+            fallback_active: true,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.import_succeeds(),
+            self.import_fails(),
+            self.toggle_theme(),
+            self.start_queued_render(),
+            self.render_succeeds(),
+            self.render_fails(),
+        }
+    }
+
+    fn no_render_after_fallback(self) -> Bool {
+        !self.detached_render_happened
+    }
+
+    fn settled_svg_matches_theme(self) -> Bool {
+        (self.imp == ImpReady
+            && self.active_render == None
+            && self.pending_renders == 0
+            && !self.fallback_active)
+            ==> self.svg_theme == Some(self.page_theme)
+    }
+
+    fn every_render_finishes() -> Temporal {
+        leads_to(|s: State| s.active_render != None, |s: State| s.active_render == None)
+    }
+
+    fn initial_render_completes() -> Temporal {
+        leads_to(|s: State| s.imp == ImpReady && s.svg_theme == None, |s: State| s.svg_theme != None)
+    }
+}
+
+model bug_render_after_fallback {
+    const GUARD_FALLBACK = false;
+    const ALWAYS_SUCCEED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::no_render_after_fallback, State::settled_svg_matches_theme];
+    deadlock = false;
+    expect = invariant(State::no_render_after_fallback);
+}
+
+model fixed_safety {
+    const GUARD_FALLBACK = true;
+    const ALWAYS_SUCCEED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::no_render_after_fallback, State::settled_svg_matches_theme];
+    deadlock = false;
+}
+
+model fixed_liveness {
+    const GUARD_FALLBACK = true;
+    const ALWAYS_SUCCEED = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::no_render_after_fallback, State::settled_svg_matches_theme];
+    properties = [State::every_render_finishes, State::initial_render_completes];
+    fairness = [
+        weakly_fair(|s: State| s.start_queued_render()),
+        weakly_fair(|s: State| s.render_succeeds()),
+    ];
+    deadlock = false;
+}

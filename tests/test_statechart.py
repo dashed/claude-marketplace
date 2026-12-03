@@ -576,6 +576,58 @@ def test_assume_combined_interaction_bound_and_stop_offline(tmp_path: Path) -> N
     assert "Attempted to evaluate an undefined operator." in report_c
 
 
+def test_assume_combined_skips_rules_unchecked_in_single_run(tmp_path: Path) -> None:
+    cases = [
+        (
+            "bound",
+            _tlc_hold_out(100_000),
+            None,
+            "- Without Assume_A, TLC reached the 100,000-state bound before checking Safe.",
+        ),
+        (
+            "stop",
+            _tlc_stop_out("Attempted to evaluate an undefined operator."),
+            "255",
+            "- Without Assume_A, TLC stopped with exit 255 before checking Safe.",
+        ),
+    ]
+    for label, a_out, a_exit, expected_line in cases:
+        case = tmp_path / label
+        case.mkdir()
+        (case / "Mix.tla").write_text("---- MODULE Mix ----\n====\n", encoding="utf-8")
+        (case / "Mix.cfg").write_text(
+            "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n",
+            encoding="utf-8",
+        )
+        (case / "sany.out").write_text(
+            _sany_xml("Mix", ["x"], [("Assume_A", 0, None), ("Assume_B", 0, None)]),
+            encoding="utf-8",
+        )
+        (case / "verdict-1.out").write_text(_tlc_hold_out(1), encoding="utf-8")
+        (case / "ChartRun.out").write_text(_tlc_hold_out(1), encoding="utf-8")
+        (case / "graph.dot").write_text(
+            'strict digraph DiskGraph {\nsubgraph cluster_graph {\n1 [label="x = 0",style = filled]\n}\n}\n',
+            encoding="utf-8",
+        )
+        (case / "assume-Assume_A-1.out").write_text(a_out, encoding="utf-8")
+        if a_exit is not None:
+            (case / "assume-Assume_A-1.exit").write_text(a_exit, encoding="utf-8")
+        (case / "assume-Assume_B-1.out").write_text(_tlc_hold_out(2), encoding="utf-8")
+        # If the combined run were erroneously invoked, it would falsely report "together".
+        (case / "assume-all-1.out").write_text(_tlc_break_out("Safe", "x", "1"), encoding="utf-8")
+        (case / "assume-all-1.exit").write_text("12", encoding="utf-8")
+
+        out = tmp_path / f"out_{label}"
+        log = tmp_path / f"runs_{label}.log"
+        r = run(str(case / "Mix.tla"), "--out", str(out), env=replay(case, log))
+        assert r.returncode == 0
+        report = read(out / "report.md")
+        assert expected_line in report
+        assert "- Every holding rule still holds without Assume_B." in report
+        assert "together" not in report
+        assert not any("Assume_A" in line and "Assume_B" in line for line in read(log).splitlines())
+
+
 @pytest.mark.skipif(not os.environ.get("TLA2TOOLS"), reason="set TLA2TOOLS to run TLC")
 def test_assume_sensitivity_with_real_tlc(tmp_path: Path) -> None:
     case = tmp_path / "sub"

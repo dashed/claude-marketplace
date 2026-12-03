@@ -458,8 +458,12 @@ design's counts from its report.
   var root = document.documentElement;
   var themeBtn = document.getElementById("themeBtn");
   var KEY = "walkthrough-theme";
+  var userPickedTheme = false;
   function savedTheme() {
-    try { return localStorage.getItem(KEY); } catch (e) { return null; }
+    try {
+      var t = localStorage.getItem(KEY);
+      return t === "light" || t === "dark" ? t : null;
+    } catch (e) { return null; }
   }
   function labelButton() {
     var dark = root.getAttribute("data-theme") === "dark";
@@ -475,6 +479,7 @@ design's counts from its report.
   labelButton();
   themeBtn.addEventListener("click", function () {
     var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    userPickedTheme = true;
     try { localStorage.setItem(KEY, next); } catch (e) {}
     setTheme(next);
   });
@@ -482,7 +487,7 @@ design's counts from its report.
   var mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   if (mq && mq.addEventListener) {
     mq.addEventListener("change", function (ev) {
-      if (!savedTheme()) setTheme(ev.matches ? "dark" : "light");
+      if (!userPickedTheme && !savedTheme()) setTheme(ev.matches ? "dark" : "light");
     });
   }
   /* ---------- before/after tabs ---------- */
@@ -619,7 +624,8 @@ design's counts from its report.
         if (sib.hasAttribute("data-path")) host = sib;
         else if (sib.querySelector("pre")) break;
       }
-      var sha = host && shaOf(host);
+      var s = host && shownLines(host);
+      var sha = s ? s.sha : (host && shaOf(host));
       if (!sha) return;
       var path = host.getAttribute("data-path");
       var a = parseInt(m[1], 10), b = m[2] ? parseInt(m[2], 10) : a;
@@ -651,6 +657,11 @@ design's counts from its report.
     var lines = Array.prototype.slice.call(walker.querySelectorAll(".cl[data-l]"));
     var prev = walker.querySelector("[data-wprev]");
     var next = walker.querySelector("[data-wnext]");
+    if (!steps.length) {
+      if (prev) prev.disabled = true;
+      if (next) next.disabled = true;
+      return;
+    }
     var dotsBox = walker.querySelector(".wdots");
     var idx = 0;
     steps.forEach(function (_, i) {
@@ -688,6 +699,11 @@ design's counts from its report.
     var steps = Array.prototype.slice.call(walker.querySelectorAll(".wstep"));
     var prev = walker.querySelector("[data-wprev]");
     var next = walker.querySelector("[data-wnext]");
+    if (!steps.length) {
+      if (prev) prev.disabled = true;
+      if (next) next.disabled = true;
+      return;
+    }
     var dotsBox = walker.querySelector(".wdots");
     var idx = 0;
     steps.forEach(function () { dotsBox.appendChild(document.createElement("i")); });
@@ -791,7 +807,7 @@ design's counts from its report.
       }
       return "";
     });
-    lines.push(cur);
+    lines.push(cur + "</span>".repeat(open.length));
     return lines;
   }
   async function highlightCode() {
@@ -856,6 +872,7 @@ design's counts from its report.
   var sources = diagrams.map(function (el) {
     return el.hasAttribute("data-statechart") ? statechartSource(el.innerHTML) : el.innerHTML;
   });
+  var fallbackTexts = diagrams.map(function (el) { return el.textContent; });
   function cssVar(name) { return getComputedStyle(root).getPropertyValue(name).trim(); }
   // The "base" theme is the only mermaid theme that takes themeVariables, and
   // it needs real colours, not var() references: read them from the page.
@@ -893,7 +910,10 @@ design's counts from its report.
   // Render off-screen, then swap each SVG in. The visible diagram never shows
   // its source mid-render, and diagrams in a hidden tab or a closed <details>
   // still get a real layout.
+  var fallenBack = false;
+  var onTheme = null;
   async function renderDiagrams(mermaid) {
+    if (fallenBack) return;
     mermaid.initialize(mermaidConfig());
     var stage = document.createElement("div");
     stage.setAttribute("aria-hidden", "true");
@@ -909,19 +929,26 @@ design's counts from its report.
     });
     try {
       await mermaid.run({ nodes: clones, suppressErrors: true });
+      if (fallenBack) return;
       diagrams.forEach(function (el, i) {
-        if (clones[i].querySelector("svg")) el.replaceChildren.apply(el, Array.prototype.slice.call(clones[i].childNodes));
+        if (el.isConnected && clones[i].querySelector("svg")) {
+          el.replaceChildren.apply(el, Array.prototype.slice.call(clones[i].childNodes));
+        }
       });
     } finally {
       stage.remove();
     }
-    document.dispatchEvent(new Event("walkthrough:diagrams"));
+    if (!fallenBack) document.dispatchEvent(new Event("walkthrough:diagrams"));
   }
   function fallback() {
-    diagrams.forEach(function (el) {
+    if (fallenBack) return;
+    fallenBack = true;
+    if (onTheme) document.removeEventListener("walkthrough:theme", onTheme);
+    diagrams.forEach(function (el, i) {
+      if (!el.isConnected) return;
       var pre = document.createElement("pre");
       pre.className = "mermaid-fallback";
-      pre.textContent = el.textContent;
+      pre.textContent = fallbackTexts[i];
       el.replaceWith(pre);
     });
   }
@@ -930,9 +957,13 @@ design's counts from its report.
       var mermaid = (await import(MERMAID)).default;
       // One render at a time: a toggle during a render queues the next one.
       var queue = renderDiagrams(mermaid);
-      document.addEventListener("walkthrough:theme", function () {
-        queue = queue.catch(function () {}).then(function () { return renderDiagrams(mermaid); });
-      });
+      onTheme = function () {
+        if (fallenBack) return;
+        queue = queue.catch(function () {}).then(function () {
+          if (!fallenBack) return renderDiagrams(mermaid);
+        }).catch(fallback);
+      };
+      document.addEventListener("walkthrough:theme", onTheme);
       await queue;
     } catch (e) {
       fallback();

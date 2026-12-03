@@ -1,0 +1,130 @@
+// Source-link SHA consistency model extracted from
+// `plugins/code-walkthrough/skills/code-walkthrough/references/template-shell.html`
+// (lines 563-629: `shaOf`, `shownLines`, `[data-path]`, and `.ln`).
+//
+// Catches CW-3: a delete-only unified diff (`is_diff && !has_non_del_lines`) links the code
+// block header via `shownLines` (`base = true -> ShaBase`), while `.ln` notes under that same
+// block only call `shaOf(host)` (ignoring delete-only diff fallback) and link old line
+// numbers against `ShaHead`.
+
+const LN_USES_SHOWN_BASE: Bool;
+
+type RefAttr = | RefNone | RefBase | RefHead | RefCustom
+type ShaTarget = | ShaNull | ShaBase | ShaHead | ShaCustom
+
+fn compute_sha_of(ref_attr: RefAttr, has_base: Bool, has_custom: Bool) -> ShaTarget {
+    match ref_attr {
+        RefBase => if has_base { ShaBase } else { ShaNull },
+        RefNone => ShaHead,
+        RefHead => ShaHead,
+        RefCustom => if has_custom { ShaCustom } else { ShaNull },
+    }
+}
+
+fn compute_block_sha(
+    is_diff: Bool,
+    ref_attr: RefAttr,
+    has_non_del_lines: Bool,
+    has_base: Bool,
+    has_custom: Bool,
+) -> ShaTarget {
+    let custom = ref_attr == RefCustom;
+    let base_from_ref = !is_diff && ref_attr == RefBase;
+    let delete_only_diff = is_diff && !has_non_del_lines;
+    let use_base = base_from_ref || delete_only_diff;
+    if custom {
+        if has_custom { ShaCustom } else { ShaNull }
+    } else if use_base {
+        if has_base { ShaBase } else { ShaNull }
+    } else {
+        ShaHead
+    }
+}
+
+struct State {
+    evaluated: Bool,
+    is_diff: Bool,
+    ref_attr: RefAttr,
+    has_non_del_lines: Bool,
+    has_base: Bool,
+    has_custom: Bool,
+    block_sha: ShaTarget,
+    ln_sha: ShaTarget,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            evaluated: false,
+            is_diff: false,
+            ref_attr: RefNone,
+            has_non_del_lines: true,
+            has_base: true,
+            has_custom: true,
+            block_sha: ShaNull,
+            ln_sha: ShaNull,
+        }
+    }
+
+    action evaluate(self) -> State {
+        require !self.evaluated;
+        let is_diff = one_of({false, true});
+        let ref_attr = one_of({RefNone, RefBase, RefHead, RefCustom});
+        let has_non_del_lines = one_of({false, true});
+        let has_base = one_of({false, true});
+        let has_custom = one_of({false, true});
+        // Unified diff blocks omit `data-ref="base"` per Phase 4 contract unless comparing Before pane.
+        require !(is_diff && ref_attr == RefBase);
+        // Non-empty blocks have at least one line; delete-only diffs have `!has_non_del_lines`.
+        require is_diff || has_non_del_lines;
+
+        let b_sha = compute_block_sha(is_diff, ref_attr, has_non_del_lines, has_base, has_custom);
+        let l_sha = if LN_USES_SHOWN_BASE && is_diff && !has_non_del_lines && ref_attr != RefCustom {
+            if has_base { ShaBase } else { ShaNull }
+        } else {
+            compute_sha_of(ref_attr, has_base, has_custom)
+        };
+
+        Self {
+            evaluated: true,
+            is_diff,
+            ref_attr,
+            has_non_del_lines,
+            has_base,
+            has_custom,
+            block_sha: b_sha,
+            ln_sha: l_sha,
+        }
+    }
+
+    action next(self) -> State {
+        self.evaluate()
+    }
+
+    fn is_done(self) -> Bool {
+        self.evaluated
+    }
+
+    fn ln_matches_block_sha(self) -> Bool {
+        self.evaluated ==> self.ln_sha == self.block_sha
+    }
+}
+
+model bug_delete_only_ln_mismatch {
+    const LN_USES_SHOWN_BASE = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::ln_matches_block_sha];
+    terminal = State::is_done;
+    deadlock = true;
+    expect = invariant(State::ln_matches_block_sha);
+}
+
+model fixed_source_links {
+    const LN_USES_SHOWN_BASE = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::ln_matches_block_sha];
+    terminal = State::is_done;
+    deadlock = true;
+}

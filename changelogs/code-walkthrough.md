@@ -4,6 +4,11 @@ All notable changes to the code-walkthrough skill in this marketplace will be do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.3] - 2026-12-03
+
+### Fixed
+- `references/template-shell.html`: remove the `walkthrough:theme` listener and skip queued/in-flight SVG swaps once `fallback()` runs; track manual theme picks even when `localStorage.setItem` throws and ignore invalid stored strings in `savedTheme()`; resolve `.ln` source SHAs via `shownLines(host)` so delete-only diffs match block headers; guard empty `.wstep` lists in `[data-walker]` and `[data-chartwalk]`; and close open highlighter `<span>` tags at EOF in `splitLines()` (found via `notes/code-walkthrough/spock/`).
+
 ## [1.7.2] - 2026-12-02
 
 ### Added

@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.3] - 2026-12-03
+
+### Fixed
+- `scripts/run.py` (`check_assumptions`): exclude rules in `ac.not_checked` (100,000-state bound or TLC stop) alongside `ac.broken` when selecting `remaining` rules for the combined `all` relaxation run, preventing false `"<rule> holds only under ... together"` reports (found via `notes/statechart/spock/assumptions.spock`, regression-tested in `tests/test_statechart.py`).
+
 ## [1.5.2] - 2026-12-02
 
 ### Added

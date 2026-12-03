@@ -1,0 +1,137 @@
+// Streaming `splitLines(html)` span-balance model extracted from
+// `plugins/code-walkthrough/skills/code-walkthrough/references/template-shell.html` (lines 780-796).
+//
+// Proves inductively (`spock prove`, unbounded lengths and tag depths via unbound `type Tag;`):
+//   - On well-balanced input (`ALLOW_UNCLOSED_EOF = false`), every emitted line preserves HTML
+//     `<span>...</span>` balance and `emitted == newlines + 1`.
+//   - On truncated/unbalanced input (`ALLOW_UNCLOSED_EOF = true`), closing remaining `open_tags`
+//     at EOF (`CLOSE_AT_EOF = true`) restores balance (`bug_unclosed_eof` catches the bug when
+//     `CLOSE_AT_EOF = false`).
+
+type Tag;
+
+const ALLOW_UNCLOSED_EOF: Bool;
+const CLOSE_AT_EOF: Bool;
+const MAX_STEPS: Int;
+
+struct State {
+    open_tags: Int,
+    newlines: Int,
+    emitted: Int,
+    unclosed_lines: Int,
+    finished: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            open_tags: 0,
+            newlines: 0,
+            emitted: 0,
+            unclosed_lines: 0,
+            finished: false,
+        }
+    }
+
+    action open_span(self, _t: Tag) -> State {
+        require !self.finished;
+        Self { ..self, open_tags: self.open_tags + 1 }
+    }
+
+    action close_span(self, _t: Tag) -> State {
+        require !self.finished && self.open_tags > 0;
+        Self { ..self, open_tags: self.open_tags - 1 }
+    }
+
+    // At `\n`: closes all `open_tags`, emits line, and reopens `open_tags` on the new line,
+    // leaving every non-final emitted line balanced (net 0 open tags per emitted line).
+    action newline(self) -> State {
+        require !self.finished;
+        Self {
+            ..self,
+            newlines: self.newlines + 1,
+            emitted: self.emitted + 1,
+        }
+    }
+
+    action finish(self) -> State {
+        require !self.finished;
+        require ALLOW_UNCLOSED_EOF || self.open_tags == 0;
+        let bad_last = if !CLOSE_AT_EOF && self.open_tags > 0 { 1 } else { 0 };
+        Self {
+            ..self,
+            emitted: self.emitted + 1,
+            unclosed_lines: self.unclosed_lines + bad_last,
+            finished: true,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any t: Tag {
+                any {
+                    self.open_span(t),
+                    self.close_span(t),
+                }
+            },
+            self.newline(),
+            self.finish(),
+        }
+    }
+
+    fn finished_line_count(self) -> Bool {
+        self.finished ==> self.emitted == self.newlines + 1
+    }
+
+    fn finished_lines_balanced(self) -> Bool {
+        self.finished ==> self.unclosed_lines == 0
+    }
+
+    fn ind_inv(self) -> Bool {
+        self.open_tags >= 0
+            && self.newlines >= 0
+            && self.unclosed_lines >= 0
+            && (!self.finished ==> (self.emitted == self.newlines && self.unclosed_lines == 0))
+            && (self.finished ==> (self.emitted == self.newlines + 1
+                && ((CLOSE_AT_EOF || !ALLOW_UNCLOSED_EOF) ==> self.unclosed_lines == 0)))
+    }
+
+    fn finite_bound(self) -> Bool {
+        self.open_tags <= MAX_STEPS && self.newlines <= MAX_STEPS
+    }
+}
+
+model unbounded_balanced_input {
+    const ALLOW_UNCLOSED_EOF = false;
+    const CLOSE_AT_EOF = false;
+    const MAX_STEPS = 0;
+    init = State::init;
+    next = State::next;
+    invariants = [State::finished_line_count, State::finished_lines_balanced];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}
+
+model unbounded_close_at_eof {
+    const ALLOW_UNCLOSED_EOF = true;
+    const CLOSE_AT_EOF = true;
+    const MAX_STEPS = 0;
+    init = State::init;
+    next = State::next;
+    invariants = [State::finished_line_count, State::finished_lines_balanced];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}
+
+model bug_unclosed_eof {
+    type Tag = {t1};
+    const ALLOW_UNCLOSED_EOF = true;
+    const CLOSE_AT_EOF = false;
+    const MAX_STEPS = 2;
+    init = State::init;
+    next = State::next;
+    invariants = [State::finished_lines_balanced];
+    constraints = [State::finite_bound];
+    deadlock = false;
+    expect = invariant(State::finished_lines_balanced);
+}

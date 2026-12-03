@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - abstraction-discovery 1.0.0: orchestrator skill uniting `statechart` and `spock` for verification-guided redesign (trigger threshold + early local-fix exit, propose-and-verify default mode, 4-stage gated workflow dogfooded in `notes/abstraction-discovery/`, hazard-aware abstraction catalog + Rust Enforcement Appendix, Displacement & 3-Tier Guarantee Ledgers, and verified `permit_pool` before/after example)
 - statechart 1.5.2, spock 1.2.1, & code-walkthrough 1.7.2: cross-links routing architectural simplification requests to `abstraction-discovery`
 
+### Fixed
+- statechart 1.5.3: formally verified in `notes/statechart/spock/` (`12/12` models) and fixed `check_assumptions()` so rules left unchecked (`not_checked`) in single-assumption runs never enter the combined `all` relaxation run or trigger false `"together"` reports
+- code-walkthrough 1.7.3: formally verified in `notes/code-walkthrough/spock/` (`14/14` models) and fixed `references/template-shell.html` fallback listener detachment, `localStorage` throw/corrupt-value handling in theme switching, delete-only diff `.ln` SHA resolution, empty-step walker guards, and `splitLines()` EOF span closure
+
 ## [0.62.0] - 2026-12-02
 
 ### Added

@@ -1,0 +1,131 @@
+// Theme persistence + OS `matchMedia` listener model extracted from
+// `plugins/code-walkthrough/skills/code-walkthrough/references/template-shell.html`
+// (lines 9-16 and 461-487).
+//
+// Models two real edge-case bugs in `template-shell.html`:
+//   - `bug_storage_throw_clobber` (CW-2a): when `localStorage.setItem` throws, OS theme
+//     changes overwrite an explicit user button click because `savedTheme()` still reads null.
+//   - `bug_corrupt_saved_stops_os` (CW-2b): when `localStorage` holds a non-"light"/"dark"
+//     string, head script follows OS while `matchMedia` sees truthy `savedTheme()` and freezes.
+//   - `fixed_theme_prefs`: tracking in-memory button picks + validating `"light"`/`"dark"` fixes both.
+
+const TRACK_MEM_PICK: Bool;
+const VALIDATE_SAVED: Bool;
+
+type Theme = | Light | Dark
+type StorageVal = | StEmpty | StLight | StDark | StCorrupt
+
+fn valid_stored(st: StorageVal) -> Bool {
+    st == StLight || st == StDark
+}
+
+fn truthy_saved(st: StorageVal) -> Bool {
+    if VALIDATE_SAVED { valid_stored(st) } else { st != StEmpty }
+}
+
+struct State {
+    storage: StorageVal,
+    storage_writable: Bool,
+    os_theme: Theme,
+    active_theme: Theme,
+    user_picked_theme: Option<Theme>,
+}
+
+impl State {
+    action init() -> State {
+        let st = one_of({StEmpty, StLight, StDark, StCorrupt});
+        let writable = one_of({false, true});
+        let os = one_of({Light, Dark});
+        let initial = match st {
+            StLight => Light,
+            StDark => Dark,
+            StEmpty => os,
+            StCorrupt => os,
+        };
+        State {
+            storage: st,
+            storage_writable: writable,
+            os_theme: os,
+            active_theme: initial,
+            user_picked_theme: None,
+        }
+    }
+
+    action click_theme_btn(self) -> State {
+        let next_t = if self.active_theme == Light { Dark } else { Light };
+        let next_storage = if self.storage_writable {
+            if next_t == Light { StLight } else { StDark }
+        } else {
+            self.storage
+        };
+        Self {
+            ..self,
+            storage: next_storage,
+            active_theme: next_t,
+            user_picked_theme: Some(next_t),
+        }
+    }
+
+    action os_theme_changes(self) -> State {
+        let next_os = if self.os_theme == Light { Dark } else { Light };
+        let picked_mem = TRACK_MEM_PICK && self.user_picked_theme != None;
+        let blocked = truthy_saved(self.storage) || picked_mem;
+        Self {
+            ..self,
+            os_theme: next_os,
+            active_theme: if blocked { self.active_theme } else { next_os },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.click_theme_btn(),
+            self.os_theme_changes(),
+        }
+    }
+
+    // Once the reader explicitly clicks the theme button in this session, OS theme events
+    // must never override their chosen theme.
+    fn os_respects_user_pick(self) -> Bool {
+        match self.user_picked_theme {
+            None => true,
+            Some(t) => self.active_theme == t,
+        }
+    }
+
+    // Until a valid stored preference ("light"|"dark") or an in-session click exists,
+    // the page must keep tracking OS color-scheme changes.
+    fn os_followed_until_valid_pick(self) -> Bool {
+        (self.user_picked_theme == None && !valid_stored(self.storage))
+            ==> self.active_theme == self.os_theme
+    }
+}
+
+model bug_storage_throw_clobber {
+    const TRACK_MEM_PICK = false;
+    const VALIDATE_SAVED = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::os_respects_user_pick, State::os_followed_until_valid_pick];
+    deadlock = false;
+    expect = invariant(State::os_respects_user_pick);
+}
+
+model bug_corrupt_saved_stops_os {
+    const TRACK_MEM_PICK = true;
+    const VALIDATE_SAVED = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::os_respects_user_pick, State::os_followed_until_valid_pick];
+    deadlock = false;
+    expect = invariant(State::os_followed_until_valid_pick);
+}
+
+model fixed_theme_prefs {
+    const TRACK_MEM_PICK = true;
+    const VALIDATE_SAVED = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::os_respects_user_pick, State::os_followed_until_valid_pick];
+    deadlock = false;
+}
