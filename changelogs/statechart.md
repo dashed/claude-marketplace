@@ -4,6 +4,14 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.5] - 2026-12-03
+
+### Fixed
+- `report.md` names the engine that checked: `everystate reached …`, `everystate's counterexample is in …`, and `## everystate stopped` when everystate ran, in place of sentences that said TLC. Reports from TLC are unchanged.
+
+### Changed
+- `references/everystate-and-conformance.md` lists counterexamples for rules that must hold in the end as a known difference from TLC: the engines can pick different runs, as on `notes/statechart/lifecycle/CommandRun.tla`.
+
 ## [1.5.4] - 2026-12-03
 
 ### Added

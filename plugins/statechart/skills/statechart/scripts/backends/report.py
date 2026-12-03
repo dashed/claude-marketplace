@@ -52,16 +52,16 @@ def _states(n: int) -> str:
     return f"{n:,}"
 
 
-def _unchecked_tail(ac: AssumptionCheck, target: str) -> str:
+def _unchecked_tail(ac: AssumptionCheck, target: str, who: str) -> str:
     names = list_text(ac.not_checked)
     if ac.cut:
         return (
-            f"Without {target}, TLC reached the {_states(RERUN_STATES)}-state bound "
+            f"Without {target}, {who} reached the {_states(RERUN_STATES)}-state bound "
             f"before checking {names}."
         )
     if ac.stop:
         return (
-            f"Without {target}, TLC stopped with exit {js.string(ac.stop.status)} "
+            f"Without {target}, {who} stopped with exit {js.string(ac.stop.status)} "
             f"before checking {names}."
         )
     return f"Without {target}, {names} could not be checked."
@@ -75,6 +75,7 @@ def report(
     witness_story: list[StoryStep] | None = None,
 ) -> str:
     spec = result.spec
+    who = result.checker
     graph = result.graph
     paths = result.paths
     states = result.states
@@ -125,7 +126,7 @@ def report(
             drawn = "the command wrote no chart.mmd"
         if result.projected_overflow is not None:
             summary = (
-                f"TLC reached {_states(states.distinct)} states, and the view produced more than "
+                f"{who} reached {_states(states.distinct)} states, and the view produced more than "
                 f"the projected chart limit of {_states(result.projected_overflow)} states, so "
                 f"{drawn}."
             )
@@ -135,24 +136,24 @@ def report(
                 if states.complete and not states.cut and states.distinct > budget
                 else "more states than"
             )
-            summary = f"TLC reached {reached} the chart budget of {_states(budget)}, so {drawn}."
+            summary = f"{who} reached {reached} the chart budget of {_states(budget)}, so {drawn}."
     else:
         summary = (
-            f"TLC reached {reached_states} states and "
+            f"{who} reached {reached_states} states and "
             f"{reached_steps} steps. The chart draws {size} states and "
             f"{arrows} arrows."
         )
     out = [f"# {spec.module}", "", summary]
     if drawing:
         out.append(
-            f"TLC stopped the drawing run with exit {js.string(drawing.status)}, so the chart draws only "
+            f"{who} stopped the drawing run with exit {js.string(drawing.status)}, so the chart draws only "
             "the states that it reached before it stopped."
         )
     if paths is None and not drawing and reached_states == 0:
         out.append(
-            "Every initial state is outside the constraints, so TLC explores none of them."
+            f"Every initial state is outside the constraints, so {who} explores none of them."
             if states.initial
-            else "TLC found no state that satisfies Init, so no state can break a rule."
+            else f"{who} found no state that satisfies Init, so no state can break a rule."
         )
     if past:
         ends = (
@@ -161,7 +162,7 @@ def report(
             else f"{past} states outside the constraints each end"
         )
         out.append(
-            f"{ends} a rule's path{includes(past)}. TLC checks the rules in a state outside the "
+            f"{ends} a rule's path{includes(past)}. {who} checks the rules in a state outside the "
             "constraints, but it does not explore past it."
         )
     if excluded:
@@ -171,7 +172,7 @@ def report(
             else f"{excluded} steps that the constraints exclude each end"
         )
         out.append(
-            f"{ends} a rule's path{includes(excluded)}. TLC checks the rules after such a step, "
+            f"{ends} a rule's path{includes(excluded)}. {who} checks the rules after such a step, "
             "but it does not take the step."
         )
     if chart and chart.inside:
@@ -186,12 +187,12 @@ def report(
             and (drawing or has_section(spec, "CONSTRAINT", "ACTION_CONSTRAINT"))
         ):
             out.append(
-                "The chart marks only the deadlock that TLC reports, because the drawing run "
+                f"The chart marks only the deadlock that {who} reports, because the drawing run "
                 "stopped before it reached every state."
                 if drawing
-                else "The chart marks only the deadlock that TLC reports. Under a CONSTRAINT or an "
+                else f"The chart marks only the deadlock that {who} reports. Under a CONSTRAINT or an "
                 "ACTION_CONSTRAINT, a state with no step in the chart can still have steps that "
-                "the constraints leave out, and TLC does not count it as a deadlock."
+                f"the constraints leave out, and {who} does not count it as a deadlock."
             )
     if chart and chart.lie:
         out.append(f"{chart.lie} So the chart draws parent states in place of regions.")
@@ -199,7 +200,7 @@ def report(
     merged = [k for k in ("VIEW", "SYMMETRY") if has_section(spec, k)]
     if chart and merged:
         out.append(
-            f"With {list_text(merged)}, TLC keeps one representative for each group of states "
+            f"With {list_text(merged)}, {who} keeps one representative for each group of states "
             "that it counts as the same. An arrow can lead to the representative rather than to "
             "the state that the step reaches."
         )
@@ -207,7 +208,7 @@ def report(
         steps = f"{len(bug.path)} step{'' if len(bug.path) == 1 else 's'}"
         out.extend(["", f"## {bug.rule.name} breaks"])
         out.append(
-            f"TLC's counterexample is in tlc-{bug.rule.name}.out. It has {steps}:"
+            f"{who}'s counterexample is in tlc-{bug.rule.name}.out. It has {steps}:"
             if bug.rule.kind == "property"
             else f"The shortest path has {steps}:"
         )
@@ -229,7 +230,7 @@ def report(
                 [
                     "",
                     f"## {v.rule.name} breaks",
-                    f"TLC found a counterexample. It is in tlc-{v.rule.name}.out.",
+                    f"{who} found a counterexample. It is in tlc-{v.rule.name}.out.",
                 ]
             )
     if holds:
@@ -239,20 +240,24 @@ def report(
     these = "this rule" if len(unchecked) == 1 else "these rules"
     if unchecked and states.cut:
         out.append(
-            f"After the first break, each TLC run stops at {_states(RERUN_STATES)} distinct "
+            f"After the first break, each {who} run stops at {_states(RERUN_STATES)} distinct "
             f"states. A run reached that bound before it checked {these} in every state."
         )
     stop = result.stop
     if stop:
         if unchecked:
-            out.append(f"TLC stopped with exit {js.string(stop.status)} before it checked {these}:")
+            out.append(
+                f"{who} stopped with exit {js.string(stop.status)} before it checked {these}:"
+            )
         else:
-            out.extend(["", "## TLC stopped", f"TLC stopped with exit {js.string(stop.status)}:"])
+            out.extend(
+                ["", f"## {who} stopped", f"{who} stopped with exit {js.string(stop.status)}:"]
+            )
         out.append(_fenced(stop.message))
     for p in result.properties:
         if p.outcome == "holds" and p.initial_only:
             out.append(
-                f"TLC checked {p.rule.name} only in the initial states, because it has no [], "
+                f"{who} checked {p.rule.name} only in the initial states, because it has no [], "
                 "<>, or ~>. List it as an INVARIANT to check every state."
             )
     if result.witness:
@@ -266,13 +271,13 @@ def report(
                 out.append(f"{i}. {f'{p.step}: ' if p.step else ''}{p.state}")
         elif w.status == "cut":
             out.append(
-                f"TLC reached the {_states(RERUN_STATES)}-state bound before reaching {w.name}."
+                f"{who} reached the {_states(RERUN_STATES)}-state bound before reaching {w.name}."
             )
         elif w.status == "unreachable":
             out.append(f"No reachable state satisfies {w.name}.")
         elif w.stop:
             out.append(
-                f"TLC stopped with exit {js.string(w.stop.status)} while searching for {w.name}:"
+                f"{who} stopped with exit {js.string(w.stop.status)} while searching for {w.name}:"
             )
             out.append(_fenced(w.stop.message))
     if result.assumptions:
@@ -283,10 +288,10 @@ def report(
                 verb = "holds" if len(ac.broken) == 1 else "hold"
                 line = f"- {list_text(ac.broken)} {verb} only under {target}."
                 if ac.not_checked:
-                    line += f" {_unchecked_tail(ac, target)}"
+                    line += f" {_unchecked_tail(ac, target, who)}"
                 out.append(line)
             elif ac.not_checked:
-                out.append(f"- {_unchecked_tail(ac, target)}")
+                out.append(f"- {_unchecked_tail(ac, target, who)}")
             else:
                 out.append(f"- Every holding rule still holds without {target}.")
             if ac.stop:

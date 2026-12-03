@@ -14,9 +14,10 @@ Reference for running `statechart` with native `everystate`, random simulation o
 
 ## 2. Verified Parity & Known Differences vs Java TLC
 
-The native Rust engine (`everystate 0.4.6`) passes **33 of 33** `statechart` corpus charts & reports byte-for-byte, **122 of 122** `tlaplus/Examples` <= 5s specs, and **389 of 414** TLC `test-model` specs. Known differences when comparing raw tool output:
+The native Rust engine (`everystate 0.4.6`) passes **33 of 33** `statechart` corpus charts & reports byte-for-byte (apart from the report naming `everystate` where it would say `TLC`), **122 of 122** `tlaplus/Examples` <= 5s specs, and **389 of 414** TLC `test-model` specs. Known differences when comparing raw tool output:
 
 - **Periodic liveness intervals**: under default `-lncheck default`, TLC checks periodically by wall-clock timers while `everystate` checks at 65,536 states and every 4x growth (pass `-lncheck final` to both if comparing exact violation traces/counts on partial liveness runs).
+- **Counterexamples for rules that must hold in the end** (`~>`, `<>`): both engines report a run that ends in a loop, but they can pick a different loop, so the path, its length, and the states the chart marks as repeating can differ. Both runs break the rule. On `notes/statechart/lifecycle/CommandRun.tla`, TLC's paths have 4 and 6 steps and everystate's have 3 and 5, and the everystate chart has one more self-loop arrow. The report names the engine that checked (`TLC reached …` or `everystate reached …`), so compare reports only when they name the same one.
 - **Liveness message phrasing**: `everystate` prints `"Temporal properties were violated."` (TLC 2.19 style) rather than listing property names inline.
 - **`RandomElement` / `Randomization`**: uses a different PRNG than Java TLC.
 - **`TLCExt!Trace` in primes/constraints & `POSTCONDITION FALSE`**: minor edge differences (see `CONFORMANCE.md`); avoid constant `POSTCONDITION FALSE`.

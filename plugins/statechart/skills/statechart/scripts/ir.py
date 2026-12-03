@@ -375,6 +375,7 @@ class CheckResult:
     witness: WitnessResult | None = None
     witness_path: WitnessPath | None = None
     projected: ProjectedData | None = None
+    checker: str = "TLC"
 
 
 @dataclass(eq=False)

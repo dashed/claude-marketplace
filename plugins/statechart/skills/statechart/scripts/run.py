@@ -700,6 +700,7 @@ def check(
                 witness=witness_result,
                 witness_path=witness_path,
                 projected=projected,
+                checker="everystate" if tlc.engine == "everystate" else "TLC",
             )
 
         effective_max = (

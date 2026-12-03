@@ -54,6 +54,10 @@ def replay(case: Path, log: Path | None = None) -> dict[str, str]:
     return env
 
 
+def as_everystate(report: str) -> str:
+    return report.replace("TLC", "everystate")
+
+
 def expected_exit(case: Path) -> int:
     first = case / "verdict-1.exit"
     plain = int(first.read_text()) if first.exists() else 0
@@ -854,6 +858,7 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
     assert r_explicit.returncode == 0
     assert explicit_marker.exists()
     assert read(out_explicit / "chart.mmd") == read(case / "chart.mmd")
+    assert "everystate reached 4 states" in read(out_explicit / "report.md")
 
     # 2. --engine auto uses EVERYSTATE when TLA2TOOLS is unset.
     out_auto = tmp_path / "out-auto"
@@ -868,7 +873,7 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
     assert r_auto.stderr == ""
     assert r_auto.returncode == 0
     assert auto_marker.exists()
-    assert read(out_auto / "report.md") == read(case / "report.md")
+    assert read(out_auto / "report.md") == as_everystate(read(case / "report.md"))
 
     # 3. --engine auto prefers working EVERYSTATE over TLA2TOOLS when both are set.
     out_prefer = tmp_path / "out-prefer"
@@ -934,6 +939,7 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
     assert r_tlc.stderr == ""
     assert r_tlc.returncode == 0
     assert not tlc_marker.exists()
+    assert read(out_tlc / "report.md") == read(case / "report.md")
 
     # 7. --engine everystate fails cleanly when binary does not support `java -version`.
     out_fail = tmp_path / "out-fail"
@@ -947,6 +953,26 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
     )
     assert r_fail.returncode == 2
     assert "Cannot find a native everystate binary" in r_fail.stderr
+
+
+def test_report_names_everystate_when_it_checks(tmp_path: Path) -> None:
+    case = CORPUS / "CounterLoop"
+    everystate = tmp_path / "everystate"
+    _make_fake_everystate(everystate, works=True)
+    out = tmp_path / "out"
+    r = _run_clean_env(
+        str(case / "CounterLoop.tla"),
+        "--engine",
+        "everystate",
+        "--out",
+        str(out),
+        env={"EVERYSTATE": str(everystate), "STATECHART_REPLAY": str(case)},
+    )
+    assert r.stderr == ""
+    assert r.returncode == expected_exit(case)
+    report = read(out / "report.md")
+    assert "everystate's counterexample is in tlc-ReachesThree.out." in report
+    assert report == as_everystate(read(case / "report.md"))
 
 
 @pytest.mark.parametrize(
@@ -1269,7 +1295,7 @@ def test_over_budget_model_and_witness_live(tmp_path: Path) -> None:
     assert r_proj.returncode == 0
     assert (out_proj / "chart.mmd").is_file()
     report_p = read(out_proj / "report.md")
-    assert "TLC reached 1000 states" in report_p
+    assert "TLC reached 1000 states" in report_p or "everystate reached 1000 states" in report_p
     assert "The chart draws 4 states and 3 arrows." in report_p
 
 
@@ -1291,7 +1317,7 @@ def test_everystate_live_corpus_cases(name: str, tmp_path: Path) -> None:
     )
     assert r.stderr == ""
     assert r.returncode == expected_exit(case)
-    assert read(out / "report.md") == read(case / "report.md")
+    assert read(out / "report.md") == as_everystate(read(case / "report.md"))
     if (case / "chart.mmd").exists():
         assert read(out / "chart.mmd") == read(case / "chart.mmd")
 
