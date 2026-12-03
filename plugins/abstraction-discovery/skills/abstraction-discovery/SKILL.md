@@ -78,6 +78,7 @@ Carry out implementation incrementally once approved (avoid big-bang rewrites):
 
 ## Cross-Routing
 
+- **Only deleting redundant guards, derived state, dead branches, excessive locks, or premature abstractions** (without designing a new ownership abstraction): hand off to **`implementation-simplification`**.
 - **Only diagnosing / visualizing a TLA+ system** (without redesigning an abstraction): hand off to **`statechart`**.
 - **Only authoring/proving `.spock` specs or checking runtime traces**: hand off to **`spock`**.
 - **Documenting the verified before/after redesign for reviewers**: hand off to **`code-walkthrough`**.

@@ -1,0 +1,262 @@
+// Subtractive verification for the bounded job dispatcher (`implementation-simplification` example):
+//
+// Proves the 3-Part Redundancy Proof before deleting `active_jobs`, `G1: !(j in done)`,
+// and `G2: j in active_jobs`:
+//   1. `witness_complete_reachable`: `complete` fires cleanly (`never_completed` violated).
+//   2. `implication_unbounded_proof`: `g1_implied_at_complete` and `g2_implied_at_complete` hold
+//      inductively across arbitrary Worker and Job sets.
+//   3. `simplified_refines_contract` + `simplified_liveness` + `simplified_unbounded_proof`:
+//      deleting `active_jobs`, `G1`, and `G2` (`KEEP_* = false`) refines `dispatch_contract::main`,
+//      preserves termination (`queued_jobs_finish`), and holds inductively unboundedly.
+//   4. `negative_control_unsafe_delete_g3`: deleting load-bearing `G3` (`worker_idle`) immediately
+//      breaks `one_job_per_worker`.
+
+type Worker;
+type Job;
+
+use dispatch_contract { type Worker = Worker; type Job = Job; }
+
+const KEEP_SHADOW: Bool;
+const KEEP_G1: Bool;
+const KEEP_G2: Bool;
+const KEEP_G3: Bool;
+
+struct State {
+    queued: Set<Job>,
+    running: Set<(Worker, Job)>,
+    done: Set<Job>,
+    active_jobs: Set<Job>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            queued: { j for j: Job },
+            running: {},
+            done: {},
+            active_jobs: {},
+        }
+    }
+
+    action assign(self, w: Worker, j: Job) -> State {
+        require j in self.queued;
+        require !KEEP_G3 || all j2: Job { !((w, j2) in self.running) };
+        Self {
+            queued: self.queued - {j},
+            running: self.running | {(w, j)},
+            done: self.done,
+            active_jobs: if KEEP_SHADOW { self.active_jobs | {j} } else { self.active_jobs },
+        }
+    }
+
+    action complete(self, w: Worker, j: Job) -> State {
+        require (w, j) in self.running;
+        require !KEEP_G1 || !(j in self.done);
+        require !KEEP_G2 || (j in self.active_jobs);
+        Self {
+            queued: self.queued,
+            running: self.running - {(w, j)},
+            done: self.done | {j},
+            active_jobs: if KEEP_SHADOW { self.active_jobs - {j} } else { self.active_jobs },
+        }
+    }
+
+    action finish(self) -> State {
+        require self.queued == {} && self.running == {};
+        self
+    }
+
+    action next(self) -> State {
+        any {
+            any w: Worker, j: Job {
+                any {
+                    self.assign(w, j),
+                    self.complete(w, j),
+                }
+            },
+            self.finish(),
+        }
+    }
+
+    fn as_contract(self) -> dispatch_contract::State {
+        dispatch_contract::State {
+            queued: self.queued,
+            running: self.running,
+            done: self.done,
+        }
+    }
+
+    // Part 1: non-vacuity reachability witness helper (violated once any job finishes).
+    fn never_completed(self) -> Bool {
+        self.done == {}
+    }
+
+    // Part 2a: reaching `complete(w, j)` already implies `!(j in self.done)` (G1).
+    fn g1_implied_at_complete(self) -> Bool {
+        all w: Worker, j: Job {
+            ((w, j) in self.running) ==> !(j in self.done)
+        }
+    }
+
+    // Part 2b: reaching `complete(w, j)` already implies `j in self.active_jobs` (G2) when shadow is maintained.
+    fn g2_implied_at_complete(self) -> Bool {
+        all w: Worker, j: Job {
+            ((w, j) in self.running) ==> (j in self.active_jobs)
+        }
+    }
+
+    fn shadow_matches_running(self) -> Bool {
+        all j: Job {
+            (j in self.active_jobs) == (any w: Worker { (w, j) in self.running })
+        }
+    }
+
+    fn phases_disjoint(self) -> Bool {
+        all w: Worker, j: Job {
+            !((j in self.queued) && ((w, j) in self.running))
+                && !((j in self.queued) && (j in self.done))
+                && !(((w, j) in self.running) && (j in self.done))
+        }
+    }
+
+    fn one_job_per_worker(self) -> Bool {
+        all w: Worker, j1: Job, j2: Job {
+            (((w, j1) in self.running) && ((w, j2) in self.running)) ==> j1 == j2
+        }
+    }
+
+    fn one_worker_per_job(self) -> Bool {
+        all w1: Worker, w2: Worker, j: Job {
+            (((w1, j) in self.running) && ((w2, j) in self.running)) ==> w1 == w2
+        }
+    }
+
+    fn ind_inv_before(self) -> Bool {
+        KEEP_SHADOW
+            && KEEP_G3
+            && self.phases_disjoint()
+            && self.one_job_per_worker()
+            && self.one_worker_per_job()
+            && self.g1_implied_at_complete()
+            && self.g2_implied_at_complete()
+    }
+
+    fn ind_inv_simplified(self) -> Bool {
+        !KEEP_SHADOW
+            && !KEEP_G1
+            && !KEEP_G2
+            && KEEP_G3
+            && self.active_jobs == {}
+            && self.phases_disjoint()
+            && self.one_job_per_worker()
+            && self.one_worker_per_job()
+    }
+
+    fn queued_jobs_finish() -> Temporal {
+        all j: Job {
+            leads_to(|s: State| j in s.queued, |s: State| j in s.done)
+        }
+    }
+}
+
+model witness_complete_reachable {
+    type Worker = {w1, w2};
+    type Job = {j1, j2};
+    const KEEP_SHADOW = true;
+    const KEEP_G1 = true;
+    const KEEP_G2 = true;
+    const KEEP_G3 = true;
+    init = State::init;
+    next = State::next;
+    invariants = [State::never_completed];
+    deadlock = true;
+    expect = invariant(State::never_completed);
+}
+
+model implication_unbounded_proof {
+    const KEEP_SHADOW = true;
+    const KEEP_G1 = true;
+    const KEEP_G2 = true;
+    const KEEP_G3 = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::phases_disjoint,
+        State::one_job_per_worker,
+        State::one_worker_per_job,
+        State::g1_implied_at_complete,
+        State::g2_implied_at_complete,
+    ];
+    inductive = [State::ind_inv_before];
+    deadlock = false;
+}
+
+model simplified_refines_contract {
+    type Worker = {w1, w2, w3};
+    type Job = {j1, j2};
+    const KEEP_SHADOW = false;
+    const KEEP_G1 = false;
+    const KEEP_G2 = false;
+    const KEEP_G3 = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::phases_disjoint,
+        State::one_job_per_worker,
+        State::one_worker_per_job,
+    ];
+    refines = [dispatch_contract::main via State::as_contract];
+    symmetry = [Worker, Job];
+    deadlock = true;
+}
+
+model simplified_liveness {
+    type Worker = {w1, w2};
+    type Job = {j1, j2};
+    const KEEP_SHADOW = false;
+    const KEEP_G1 = false;
+    const KEEP_G2 = false;
+    const KEEP_G3 = true;
+    init = State::init;
+    next = State::next;
+    properties = [State::queued_jobs_finish];
+    fairness = [
+        all w: Worker, j: Job { weakly_fair(|s: State| s.assign(w, j)) },
+        all w: Worker, j: Job { weakly_fair(|s: State| s.complete(w, j)) },
+    ];
+    deadlock = true;
+}
+
+model simplified_unbounded_proof {
+    const KEEP_SHADOW = false;
+    const KEEP_G1 = false;
+    const KEEP_G2 = false;
+    const KEEP_G3 = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::phases_disjoint,
+        State::one_job_per_worker,
+        State::one_worker_per_job,
+    ];
+    inductive = [State::ind_inv_simplified];
+    deadlock = false;
+}
+
+model negative_control_unsafe_delete_g3 {
+    type Worker = {w1, w2};
+    type Job = {j1, j2};
+    const KEEP_SHADOW = false;
+    const KEEP_G1 = false;
+    const KEEP_G2 = false;
+    const KEEP_G3 = false;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::phases_disjoint,
+        State::one_job_per_worker,
+        State::one_worker_per_job,
+    ];
+    deadlock = true;
+    expect = invariant(State::one_job_per_worker);
+}

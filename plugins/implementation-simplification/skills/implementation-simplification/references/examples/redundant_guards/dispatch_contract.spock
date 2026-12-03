@@ -1,0 +1,100 @@
+// Intended observable contract for the bounded job dispatcher:
+// Jobs move strictly queued -> running -> done; each worker runs at most one job at a time,
+// and each job belongs to at most one worker. Shadow state (`active_jobs`) is omitted.
+
+type Worker;
+type Job;
+
+struct State {
+    queued: Set<Job>,
+    running: Set<(Worker, Job)>,
+    done: Set<Job>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            queued: { j for j: Job },
+            running: {},
+            done: {},
+        }
+    }
+
+    action assign(self, w: Worker, j: Job) -> State {
+        require j in self.queued;
+        require all j2: Job { !((w, j2) in self.running) };
+        Self {
+            ..self,
+            queued: self.queued - {j},
+            running: self.running | {(w, j)},
+        }
+    }
+
+    action complete(self, w: Worker, j: Job) -> State {
+        require (w, j) in self.running;
+        Self {
+            ..self,
+            running: self.running - {(w, j)},
+            done: self.done | {j},
+        }
+    }
+
+    action finish(self) -> State {
+        require self.queued == {} && self.running == {};
+        self
+    }
+
+    action next(self) -> State {
+        any {
+            any w: Worker, j: Job {
+                any {
+                    self.assign(w, j),
+                    self.complete(w, j),
+                }
+            },
+            self.finish(),
+        }
+    }
+
+    fn phases_disjoint(self) -> Bool {
+        all w: Worker, j: Job {
+            !((j in self.queued) && ((w, j) in self.running))
+                && !((j in self.queued) && (j in self.done))
+                && !(((w, j) in self.running) && (j in self.done))
+        }
+    }
+
+    fn one_job_per_worker(self) -> Bool {
+        all w: Worker, j1: Job, j2: Job {
+            (((w, j1) in self.running) && ((w, j2) in self.running)) ==> j1 == j2
+        }
+    }
+
+    fn one_worker_per_job(self) -> Bool {
+        all w1: Worker, w2: Worker, j: Job {
+            (((w1, j) in self.running) && ((w2, j) in self.running)) ==> w1 == w2
+        }
+    }
+
+    fn ind_inv(self) -> Bool {
+        self.phases_disjoint()
+            && self.one_job_per_worker()
+            && self.one_worker_per_job()
+    }
+}
+
+spec main {
+    init = State::init;
+    next = State::next;
+}
+
+model unbounded {
+    spec = main;
+    invariants = [
+        State::phases_disjoint,
+        State::one_job_per_worker,
+        State::one_worker_per_job,
+    ];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}

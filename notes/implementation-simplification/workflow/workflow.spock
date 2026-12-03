@@ -1,0 +1,414 @@
+// Implementation Simplification workflow model (`notes/implementation-simplification/workflow`):
+// Proves revision-scoped verification, reachability-witness, boundary-audit, and fresh-approval
+// invariants across arbitrary Target sets (`unbounded_proof`), checks step monotonicity and terminal
+// reachability (`bounded_check`), and catches three negative controls:
+//   - `bug_vacuous_delete`: deleting without a non-vacuity reachability witness
+//   - `bug_unmodeled_boundary_delete`: deleting without auditing unmodeled FFI/caller boundaries
+//   - `bug_stale_approval`: reusing stale revision-1 approval across Stage 4 rework
+
+type Target;
+
+const REQUIRE_WITNESS: Bool;
+const REQUIRE_BOUNDARY_AUDIT: Bool;
+const RESET_ON_REVISE: Bool;
+
+type Stage =
+    | Inventory
+    | Contract
+    | Challenge
+    | Verify
+    | AwaitApproval
+    | Delete
+    | DoneLocalExit
+    | DoneEscalated
+    | DoneProposal
+    | DoneDeleted
+
+struct State {
+    stage: Stage,
+    auto_implement: Bool,
+    needs_formal: Bool,
+    ledger_has_deletions: Bool,
+    has_witness: Bool,
+    implication_or_refines_ok: Bool,
+    negative_control_ok: Bool,
+    boundary_audit_ok: Bool,
+    approved_flag: Bool,
+    deleted_and_measured: Bool,
+    revision: Int,
+    verified_rev: Int,
+    approved_rev: Int,
+    target: Option<Target>,
+    verified_target: Option<Target>,
+    approved_target: Option<Target>,
+}
+
+impl State {
+    action init() -> State {
+        let auto = one_of({false, true});
+        State {
+            stage: Inventory,
+            auto_implement: auto,
+            needs_formal: false,
+            ledger_has_deletions: false,
+            has_witness: false,
+            implication_or_refines_ok: false,
+            negative_control_ok: false,
+            boundary_audit_ok: false,
+            approved_flag: false,
+            deleted_and_measured: false,
+            revision: 0,
+            verified_rev: -1,
+            approved_rev: -1,
+            target: None,
+            verified_target: None,
+            approved_target: None,
+        }
+    }
+
+    action inventory_local_exit(self) -> State {
+        require self.stage == Inventory;
+        Self { ..self, stage: DoneLocalExit }
+    }
+
+    action inventory_escalate_abstraction(self) -> State {
+        require self.stage == Inventory;
+        Self { ..self, stage: DoneEscalated }
+    }
+
+    action inventory_needs_formal(self) -> State {
+        require self.stage == Inventory;
+        Self { ..self, stage: Contract, needs_formal: true }
+    }
+
+    action specify_contract_and_ledger(self, t: Target) -> State {
+        require self.stage == Contract && self.needs_formal;
+        Self {
+            ..self,
+            stage: Challenge,
+            ledger_has_deletions: true,
+            revision: self.revision + 1,
+            target: Some(t),
+        }
+    }
+
+    action challenge_ready_for_verify(self) -> State {
+        require self.stage == Challenge && self.ledger_has_deletions;
+        Self { ..self, stage: Verify }
+    }
+
+    action verify_pass_to_approval(self) -> State {
+        require self.stage == Verify && !self.auto_implement && !self.approved_flag && self.ledger_has_deletions;
+        require let Some(t) = self.target;
+        let witness = one_of({false, true});
+        let audited = one_of({false, true});
+        require !REQUIRE_WITNESS || witness;
+        require !REQUIRE_BOUNDARY_AUDIT || audited;
+        Self {
+            ..self,
+            stage: AwaitApproval,
+            has_witness: witness,
+            implication_or_refines_ok: true,
+            negative_control_ok: true,
+            boundary_audit_ok: audited,
+            verified_rev: self.revision,
+            verified_target: Some(t),
+        }
+    }
+
+    action verify_pass_skip_stale_approval(self) -> State {
+        require self.stage == Verify && !self.auto_implement && self.approved_flag && self.ledger_has_deletions;
+        require let Some(t) = self.target;
+        let witness = one_of({false, true});
+        let audited = one_of({false, true});
+        require !REQUIRE_WITNESS || witness;
+        require !REQUIRE_BOUNDARY_AUDIT || audited;
+        Self {
+            ..self,
+            stage: Delete,
+            has_witness: witness,
+            implication_or_refines_ok: true,
+            negative_control_ok: true,
+            boundary_audit_ok: audited,
+            verified_rev: self.revision,
+            verified_target: Some(t),
+        }
+    }
+
+    action verify_pass_auto_implement(self) -> State {
+        require self.stage == Verify && self.auto_implement && self.ledger_has_deletions;
+        require let Some(t) = self.target;
+        let witness = one_of({false, true});
+        let audited = one_of({false, true});
+        require !REQUIRE_WITNESS || witness;
+        require !REQUIRE_BOUNDARY_AUDIT || audited;
+        Self {
+            ..self,
+            stage: Delete,
+            has_witness: witness,
+            implication_or_refines_ok: true,
+            negative_control_ok: true,
+            boundary_audit_ok: audited,
+            verified_rev: self.revision,
+            verified_target: Some(t),
+        }
+    }
+
+    action verify_fail_revise(self) -> State {
+        require self.stage == Verify;
+        Self {
+            ..self,
+            stage: Contract,
+            ledger_has_deletions: false,
+            has_witness: false,
+            implication_or_refines_ok: false,
+            negative_control_ok: false,
+            boundary_audit_ok: false,
+            verified_rev: -1,
+            target: None,
+            verified_target: None,
+        }
+    }
+
+    action user_approves(self) -> State {
+        require self.stage == AwaitApproval && self.implication_or_refines_ok && self.negative_control_ok;
+        require let Some(t) = self.target;
+        Self {
+            ..self,
+            stage: Delete,
+            approved_flag: true,
+            approved_rev: self.revision,
+            approved_target: Some(t),
+        }
+    }
+
+    action user_stops_at_proposal(self) -> State {
+        require self.stage == AwaitApproval;
+        Self { ..self, stage: DoneProposal }
+    }
+
+    action delete_blocked_revise(self) -> State {
+        require self.stage == Delete;
+        if RESET_ON_REVISE {
+            Self {
+                ..self,
+                stage: Contract,
+                ledger_has_deletions: false,
+                has_witness: false,
+                implication_or_refines_ok: false,
+                negative_control_ok: false,
+                boundary_audit_ok: false,
+                approved_flag: false,
+                verified_rev: -1,
+                approved_rev: -1,
+                target: None,
+                verified_target: None,
+                approved_target: None,
+            }
+        } else {
+            Self {
+                ..self,
+                stage: Contract,
+                ledger_has_deletions: false,
+                has_witness: false,
+                implication_or_refines_ok: false,
+                negative_control_ok: false,
+                boundary_audit_ok: false,
+                verified_rev: -1,
+                target: None,
+                verified_target: None,
+            }
+        }
+    }
+
+    action delete_measure_and_bind(self) -> State {
+        require self.stage == Delete && self.implication_or_refines_ok && self.negative_control_ok;
+        require self.auto_implement || self.approved_flag;
+        Self {
+            ..self,
+            stage: DoneDeleted,
+            deleted_and_measured: true,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.inventory_local_exit(),
+            self.inventory_escalate_abstraction(),
+            self.inventory_needs_formal(),
+            any t: Target { self.specify_contract_and_ledger(t) },
+            self.challenge_ready_for_verify(),
+            self.verify_pass_to_approval(),
+            self.verify_pass_skip_stale_approval(),
+            self.verify_pass_auto_implement(),
+            self.verify_fail_revise(),
+            self.user_approves(),
+            self.user_stops_at_proposal(),
+            self.delete_blocked_revise(),
+            self.delete_measure_and_bind(),
+        }
+    }
+
+    fn is_done(self) -> Bool {
+        self.stage == DoneLocalExit
+            || self.stage == DoneEscalated
+            || self.stage == DoneProposal
+            || self.stage == DoneDeleted
+    }
+
+    fn rev_bound(self) -> Bool {
+        self.revision <= 2
+    }
+
+    fn no_vacuous_deletion(self) -> Bool {
+        (self.needs_formal && (self.stage == Delete || self.stage == DoneDeleted))
+            ==> self.has_witness
+    }
+
+    fn no_unverified_deletion(self) -> Bool {
+        (self.stage == Delete || self.stage == DoneDeleted)
+            ==> (self.ledger_has_deletions
+                && self.implication_or_refines_ok
+                && self.negative_control_ok
+                && self.verified_rev == self.revision
+                && self.verified_target == self.target
+                && self.target != None)
+    }
+
+    fn no_unmodeled_boundary_deletion(self) -> Bool {
+        (self.stage == Delete || self.stage == DoneDeleted) ==> self.boundary_audit_ok
+    }
+
+    fn fresh_approval_in_default_mode(self) -> Bool {
+        (!self.auto_implement && (self.stage == Delete || self.stage == DoneDeleted))
+            ==> (self.approved_flag
+                && self.approved_rev == self.revision
+                && self.approved_target == self.target
+                && self.target != None)
+    }
+
+    fn deleted_means_measured(self) -> Bool {
+        (self.stage == DoneDeleted) ==> self.deleted_and_measured
+    }
+
+    fn revision_monotonic(self, next: State) -> Bool {
+        next.revision >= self.revision
+    }
+
+    fn rev_tags_consistent(self) -> Bool {
+        self.revision >= 0
+            && self.verified_rev >= -1
+            && self.verified_rev <= self.revision
+            && self.approved_rev >= -1
+            && self.approved_rev <= self.revision
+            && (self.implication_or_refines_ok == self.negative_control_ok)
+            && (self.implication_or_refines_ok ==> (
+                REQUIRE_WITNESS
+                    && REQUIRE_BOUNDARY_AUDIT
+                    && self.has_witness
+                    && self.boundary_audit_ok
+                    && self.verified_rev == self.revision
+                    && self.verified_target == self.target
+                    && self.target != None
+            ))
+            && (!self.implication_or_refines_ok ==> (
+                !self.has_witness
+                    && !self.boundary_audit_ok
+                    && self.verified_rev == -1
+                    && self.verified_target == None
+            ))
+            && (self.approved_flag ==> (
+                RESET_ON_REVISE
+                    && !self.auto_implement
+                    && self.approved_rev == self.revision
+                    && self.approved_target == self.target
+                    && self.target != None
+                    && self.implication_or_refines_ok
+            ))
+            && (!self.approved_flag ==> (self.approved_rev == -1 && self.approved_target == None))
+    }
+
+    fn stage_shape(self) -> Bool {
+        match self.stage {
+            Inventory => !self.needs_formal && !self.ledger_has_deletions && !self.has_witness && !self.implication_or_refines_ok && !self.negative_control_ok && !self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured && self.revision == 0 && self.target == None,
+            DoneLocalExit => !self.needs_formal && !self.ledger_has_deletions && !self.has_witness && !self.implication_or_refines_ok && !self.negative_control_ok && !self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured && self.revision == 0 && self.target == None,
+            DoneEscalated => !self.needs_formal && !self.ledger_has_deletions && !self.has_witness && !self.implication_or_refines_ok && !self.negative_control_ok && !self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured && self.revision == 0 && self.target == None,
+            Contract => self.needs_formal && !self.ledger_has_deletions && !self.has_witness && !self.implication_or_refines_ok && !self.negative_control_ok && !self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured && self.target == None,
+            Challenge => self.needs_formal && self.ledger_has_deletions && self.revision >= 1 && self.target != None && !self.has_witness && !self.implication_or_refines_ok && !self.negative_control_ok && !self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured,
+            Verify => self.needs_formal && self.ledger_has_deletions && self.revision >= 1 && self.target != None && !self.has_witness && !self.implication_or_refines_ok && !self.negative_control_ok && !self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured,
+            AwaitApproval => self.needs_formal && !self.auto_implement && self.ledger_has_deletions && self.revision >= 1 && self.target != None && self.has_witness && self.implication_or_refines_ok && self.negative_control_ok && self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured,
+            DoneProposal => self.needs_formal && !self.auto_implement && self.ledger_has_deletions && self.revision >= 1 && self.target != None && self.has_witness && self.implication_or_refines_ok && self.negative_control_ok && self.boundary_audit_ok && !self.approved_flag && !self.deleted_and_measured,
+            Delete => self.needs_formal && self.ledger_has_deletions && self.revision >= 1 && self.target != None && self.has_witness && self.implication_or_refines_ok && self.negative_control_ok && self.boundary_audit_ok && (!self.auto_implement ==> self.approved_flag) && !self.deleted_and_measured,
+            DoneDeleted => self.needs_formal && self.ledger_has_deletions && self.revision >= 1 && self.target != None && self.has_witness && self.implication_or_refines_ok && self.negative_control_ok && self.boundary_audit_ok && (!self.auto_implement ==> self.approved_flag) && self.deleted_and_measured,
+        }
+    }
+
+    fn ind_inv(self) -> Bool {
+        REQUIRE_WITNESS
+            && REQUIRE_BOUNDARY_AUDIT
+            && RESET_ON_REVISE
+            && self.no_vacuous_deletion()
+            && self.no_unverified_deletion()
+            && self.no_unmodeled_boundary_deletion()
+            && self.fresh_approval_in_default_mode()
+            && self.deleted_means_measured()
+            && self.rev_tags_consistent()
+            && self.stage_shape()
+    }
+}
+
+model bounded_check {
+    type Target = {t1, t2};
+    const REQUIRE_WITNESS = true;
+    const REQUIRE_BOUNDARY_AUDIT = true;
+    const RESET_ON_REVISE = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::no_vacuous_deletion,
+        State::no_unverified_deletion,
+        State::no_unmodeled_boundary_deletion,
+        State::fresh_approval_in_default_mode,
+        State::deleted_means_measured,
+    ];
+    step_properties = [State::revision_monotonic];
+    constraints = [State::rev_bound];
+    terminal = State::is_done;
+    deadlock = true;
+}
+
+model unbounded_proof {
+    const REQUIRE_WITNESS = true;
+    const REQUIRE_BOUNDARY_AUDIT = true;
+    const RESET_ON_REVISE = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::no_vacuous_deletion,
+        State::no_unverified_deletion,
+        State::no_unmodeled_boundary_deletion,
+        State::fresh_approval_in_default_mode,
+        State::deleted_means_measured,
+    ];
+    inductive = [State::ind_inv];
+    step_properties = [State::revision_monotonic];
+    deadlock = false;
+}
+
+model bug_vacuous_delete {
+    ..bounded_check;
+    const REQUIRE_WITNESS = false;
+    expect = invariant(State::no_vacuous_deletion);
+}
+
+model bug_unmodeled_boundary_delete {
+    ..bounded_check;
+    const REQUIRE_BOUNDARY_AUDIT = false;
+    expect = invariant(State::no_unmodeled_boundary_deletion);
+}
+
+model bug_stale_approval {
+    ..bounded_check;
+    const RESET_ON_REVISE = false;
+    expect = invariant(State::fresh_approval_in_default_mode);
+}

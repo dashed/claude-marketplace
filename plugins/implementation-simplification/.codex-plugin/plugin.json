@@ -1,0 +1,36 @@
+{
+  "name": "implementation-simplification",
+  "version": "1.0.0+codex.df490c70efa0",
+  "description": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate states, shallow wrappers, and premature abstractions using subtractive verification with `statechart` and `spock` (falling back to compiler/tests only for trivial local dead code). Defaults to propose-and-verify with a Deletion Ledger before editing code.",
+  "author": {
+    "name": "Alberto Leal"
+  },
+  "license": "MIT",
+  "keywords": [
+    "simplification",
+    "subtractive-verification",
+    "formal-methods",
+    "verification",
+    "refinement",
+    "statechart",
+    "spock",
+    "tla+",
+    "dead-code",
+    "refactoring"
+  ],
+  "interface": {
+    "displayName": "Implementation Simplification",
+    "shortDescription": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate...",
+    "longDescription": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate states, shallow wrappers, and premature abstractions using subtractive verification with `statechart` and `spock` (falling back to compiler/tests only for trivial local dead code). Defaults to propose-and-verify with a Deletion Ledger before editing code.",
+    "developerName": "Alberto Leal",
+    "category": "Productivity",
+    "capabilities": [
+      "Skills"
+    ],
+    "defaultPrompt": [
+      "Use $implementation-simplification for this task."
+    ]
+  },
+  "repository": "https://github.com/dashed/claude-marketplace/tree/master/plugins/implementation-simplification",
+  "skills": "./skills/"
+}

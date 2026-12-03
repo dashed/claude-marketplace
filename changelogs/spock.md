@@ -4,6 +4,11 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.2] - 2026-12-03
+
+### Added
+- Cross-link in `SKILL.md` under `## When to use spock vs statechart` to `implementation-simplification` for subtractive verification of redundant guards, shadow state, locks, or premature abstractions.
+
 ## [1.2.1] - 2026-12-02
 
 ### Added

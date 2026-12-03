@@ -1,0 +1,13 @@
+# Changelog - implementation-simplification
+
+All notable changes to the implementation-simplification skill in this marketplace will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+
+## [1.0.0] - 2026-12-03
+
+### Added
+- `implementation-simplification` skill (`SKILL.md`) uniting `statechart` (`Assume_*` sensitivity, `--witness` discovery) and `spock` (3-Part Redundancy Proof: reachability witness, guard-implication / `refines` / `--symbolic` proof, and Boundary & Fault Provenance Audit, plus mandatory negative controls) for subtractive simplification across any language, defaulting to propose-and-verify with Trivial Local Exit (Level 0–1) and escalation to `abstraction-discovery` when callers still hold raw mutable state.
+- `references/simplification-catalog.md` (11 complexity signals → subtractive deletions paired with hazards and Anti-False-Simplification Filter), `references/subtractive-verification.md` (4-level verification ladder, `statechart` discovery, Spock 3-Part Redundancy Proof, 4-outcome CTI triage, machine-int bounds, and trace conformance binding), and `references/evaluation-and-handoff.md` (Before/After Simplification Scorecard, Deletion Ledger, 3-Tier Guarantee Ledger, hand-off checklist, and reusable prompt).
+- Runnable worked example under `references/examples/redundant_guards/` (`BeforeDispatch.tla` `14` states / `25` steps probing `Assume_GuardNotDone`, `Assume_GuardActiveShadow`, and `Assume_GuardWorkerIdle`; `dispatch_contract.spock` proving `15/15` obligations; `dispatch_simplify.spock` passing `6/6` models including `implication_unbounded_proof` `33/33`, `simplified_refines_contract`, `simplified_liveness`, `simplified_unbounded_proof` `35/35`, `witness_complete_reachable`, and `negative_control_unsafe_delete_g3`).
+- Dogfooded workflow verification in `notes/implementation-simplification/` (`workflow.spock` passing `5/5` models including `bounded_check` `52` distinct, `unbounded_proof` `169/169` obligations, `bug_vacuous_delete`, `bug_unmodeled_boundary_delete`, and `bug_stale_approval`).

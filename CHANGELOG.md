@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- implementation-simplification 1.0.0: subtractive engineering skill uniting `statechart` (`Assume_*`, `--witness`) and `spock` (3-Part Redundancy Proof: reachability witness, guard-implication / `refines` / `--symbolic` proof, and Boundary & Fault Provenance Audit, plus negative controls), dogfooded in `notes/implementation-simplification/` (`5/5` models, `169/169` unbounded obligations proved) with runnable `redundant_guards` example (`7/7` Spock models + `BeforeDispatch.tla` `14` states) and cross-links from `abstraction-discovery` 1.0.1, `spock` 1.2.2, & `statechart` 1.5.4
 - abstraction-discovery 1.0.0: orchestrator skill uniting `statechart` and `spock` for verification-guided redesign (trigger threshold + early local-fix exit, propose-and-verify default mode, 4-stage gated workflow dogfooded in `notes/abstraction-discovery/`, hazard-aware abstraction catalog + Rust Enforcement Appendix, Displacement & 3-Tier Guarantee Ledgers, and verified `permit_pool` before/after example)
 - statechart 1.5.2, spock 1.2.1, & code-walkthrough 1.7.2: cross-links routing architectural simplification requests to `abstraction-discovery`
 

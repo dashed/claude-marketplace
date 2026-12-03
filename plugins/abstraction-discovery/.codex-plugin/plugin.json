@@ -1,6 +1,6 @@
 {
   "name": "abstraction-discovery",
-  "version": "1.0.0+codex.82ae87131573",
+  "version": "1.0.1+codex.cc4673fd26c5",
   "description": "Orchestrate `statechart` and `spock` to discover, verify, and enforce higher-level abstractions that eliminate entire classes of bugs rather than adding piecemeal guards. Use when multiple bugs share state/lifecycle coupling, multiple writers or cleanup paths contend on one resource, callers repeatedly enforce protocol invariants, parallel implementations drift, or the user asks for verification-guided redesign. Defaults to propose-and-verify before editing code.",
   "author": {
     "name": "Alberto Leal"

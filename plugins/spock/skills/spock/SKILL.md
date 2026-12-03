@@ -20,6 +20,7 @@ run against the spec and its invariants.
 - **Diagram boundary (`spock v0.10.0`)**: `spock` emits only single counterexample, temporal lasso, CTI, or execution traces (human-readable text or `--json`); it does not dump the full reachable state graph or generate Mermaid statecharts. To render a single failing path or execution trace as a Mermaid `stateDiagram-v2`, pipe `--json` (or `.jsonl`) into [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) (e.g., `spock check --json spec.spock | python3 scripts/trace_to_mermaid.py --diff-only`).
 - **Use `statechart`** when you want to check a **TLA+** model (with TLC or `everystate`) and generate a **full reachable Mermaid statechart** in plain reader words (with Python views, `breaks`/`mayBreak` marks, `--chart-budget`/`--witness`, `Assume_*` sensitivity reruns, or embedding into an interactive `code-walkthrough` explainer).
 - **Use `abstraction-discovery`** when diagnosing recurring failure classes, distributed writers, or caller-enforced invariants to design, prove (`refines` / `spock prove`), and enforce a deeper abstraction while deleting displaced code.
+- **Use `implementation-simplification`** when applying subtractive verification (reachability witnesses, guard implication / `refines` proofs, boundary audits, and negative controls) to safely delete redundant guards, shadow state, locks, or premature abstractions.
 - Use `code-walkthrough` when the deliverable is an interactive HTML explainer page.
 
 ## References

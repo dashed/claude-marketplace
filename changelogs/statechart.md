@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.4] - 2026-12-03
+
+### Added
+- Cross-link from `## Hand off` in `SKILL.md` to `implementation-simplification` for pairing `Assume_*` sensitivity, `--witness` reachability, and `spock` implication/refinement proofs to safely delete unnecessary production machinery.
+
 ## [1.5.3] - 2026-12-03
 
 ### Fixed

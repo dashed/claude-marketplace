@@ -4,6 +4,11 @@ All notable changes to the abstraction-discovery skill in this marketplace will 
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.0.1] - 2026-12-03
+
+### Added
+- Cross-link under `## Cross-Routing` in `SKILL.md` to `implementation-simplification` for pure subtractive deletion of redundant guards, derived state, dead branches, locks, or premature abstractions without introducing a new abstraction.
+
 ## [1.0.0] - 2026-12-02
 
 ### Added
