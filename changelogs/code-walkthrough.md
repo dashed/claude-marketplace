@@ -4,6 +4,12 @@ All notable changes to the code-walkthrough skill in this marketplace will be do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.1] - 2026-12-02
+
+### Changed
+- `references/state-models.md`: documents the two-config pattern (`Spec.cfg` + `SpecChart.cfg`), coarse `view.py` projection with `--chart-budget N` / `--max-chart-states N`, `--witness PRED` for over-budget models, and `everystate conform -trace run.jsonl` for automated trace conformance.
+- `SKILL.md`: adds `spock` to the Related skills table for statically typed `.spock` modeling, inductive proofs, and trace checking when Mermaid statecharts are not needed.
+
 ## [1.7.0] - 2026-12-02
 
 ### Added

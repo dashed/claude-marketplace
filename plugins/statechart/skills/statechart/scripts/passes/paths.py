@@ -18,6 +18,7 @@ from ir import (
     TraceSeqState,
     TraceState,
     Vars,
+    WitnessPath,
     has_rule,
     must,
     state_key,
@@ -29,6 +30,7 @@ class PathGraph:
     graph: Graph
     bug: Callable[[Rule, list[TraceState]], Bug]
     lasso: Callable[[Trace], Lasso | None]
+    witness: Callable[[str, list[TraceState]], WitnessPath]
 
 
 def path_graph(names: list[str]) -> PathGraph:
@@ -80,4 +82,10 @@ def path_graph(names: list[str]) -> PathGraph:
         start, path = route(trace.seq)
         return Lasso(start, path, trace.loop, trace.loop == len(trace.seq) - 1)
 
-    return PathGraph(graph, bug, lasso)
+    def witness(name: str, trace: list[TraceState]) -> WitnessPath:
+        if not trace:
+            raise StatechartError(f"TLC's trace for witness {name} has no states.")
+        start, path = route(trace)
+        return WitnessPath(name, start, path)
+
+    return PathGraph(graph, bug, lasso, witness)

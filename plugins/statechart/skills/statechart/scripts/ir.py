@@ -251,23 +251,34 @@ class Drawing:
 
 
 @dataclass(eq=False)
-class CheckResult:
-    spec: Spec
-    graph: Graph
-    paths: list[Bug] | None
-    rules: list[Verdict]
-    properties: list[Property]
-    exit: int
-    stop: Stop | None
-    drawing: Drawing | None
-    states: States
-    messages: Iterable[Part]
-    assumptions: list[AssumptionCheck] = field(default_factory=list)
+class WitnessResult:
+    name: str
+    status: str
+    trace: list[TraceState] | None = None
+    cut: bool = False
+    stop: Stop | None = None
+
+
+@dataclass(eq=False)
+class WitnessPath:
+    name: str
+    start: str
+    path: list[PathStep]
+
+
+@dataclass(eq=False)
+class RawCounts:
+    states: int
+    steps: int
+    past: int = 0
+    excluded: int = 0
 
 
 RERUN_STATES = 100_000
 
 CHART_STATES = 500
+
+MAX_CHART_STATES = 200
 
 
 @dataclass(eq=False)
@@ -333,6 +344,37 @@ class StoryStep:
 
 
 Story = list[StoryStep]
+
+
+@dataclass(eq=False)
+class ProjectedData:
+    raw: RawCounts
+    inside: int
+    quiet: int
+    stories: dict[Bug, list[StoryStep]]
+    answers: Answers | None = None
+    bugs: list[Bug] = field(default_factory=list)
+    witness_story: list[StoryStep] | None = None
+
+
+@dataclass(eq=False)
+class CheckResult:
+    spec: Spec
+    graph: Graph
+    paths: list[Bug] | None
+    rules: list[Verdict]
+    properties: list[Property]
+    exit: int
+    stop: Stop | None
+    drawing: Drawing | None
+    states: States
+    messages: Iterable[Part]
+    assumptions: list[AssumptionCheck] = field(default_factory=list)
+    chart_budget: int = CHART_STATES
+    projected_overflow: int | None = None
+    witness: WitnessResult | None = None
+    witness_path: WitnessPath | None = None
+    projected: ProjectedData | None = None
 
 
 @dataclass(eq=False)

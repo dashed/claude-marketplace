@@ -62,6 +62,8 @@ def json_vars(vars: Vars) -> dict[str, Json]:
     if cached is not None and cached[0] is vars:
         return cached[1]
     j = js.object_from_entries((name, json(v)) for name, v in vars.items())
+    if len(_projected_vars) >= 4096:
+        _projected_vars.clear()
     _projected_vars[id(vars)] = (vars, j)
     return j
 

@@ -42,7 +42,21 @@ def assume_run(module: str, arities: set[int]) -> str:
     return "\n".join(lines)
 
 
-def chart_run(spec: Spec, tag: str) -> str:
+def witness_run(module: str, predicate: str) -> str:
+    return "\n".join(
+        [
+            "---- MODULE ChartWitness ----",
+            f"EXTENDS {module}",
+            "ChartTLC == INSTANCE TLC",
+            "ChartNaturals == INSTANCE Naturals",
+            f'ChartBound == ChartNaturals!<(ChartTLC!TLCGet("distinct"), {RERUN_STATES})',
+            f"ChartWitness == ~({predicate})",
+            "====",
+        ]
+    )
+
+
+def chart_run(spec: Spec, tag: str, chart_budget: int = CHART_STATES) -> str:
     every = "".join(f'(IF ~{name} THEN {{"{name}"}} ELSE {{}}) \\cup ' for name in spec.invariants)
     return "\n".join(
         [
@@ -50,7 +64,7 @@ def chart_run(spec: Spec, tag: str) -> str:
             f"EXTENDS {spec.module}",
             "ChartTLC == INSTANCE TLC",
             "ChartNaturals == INSTANCE Naturals",
-            f'ChartBudget == ChartNaturals!<=(ChartTLC!TLCGet("distinct"), {CHART_STATES})',
+            f'ChartBudget == ChartNaturals!<=(ChartTLC!TLCGet("distinct"), {chart_budget})',
             f"ChartBroken == {every}{{}}",
             "ChartMark == ChartBroken = {} \\/ "
             f'ChartTLC!PrintT(<<"{tag}", <<{", ".join(spec.variables)}>>, ChartBroken>>)',

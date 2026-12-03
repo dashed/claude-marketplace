@@ -671,3 +671,533 @@ def test_report_is_read_before_dest_is_published(tmp_path: Path) -> None:
     assert r.returncode == expected_exit(case)
     assert r.stdout == f"{read(case / 'report.md')}\nWrote {out}\n"
     assert not (out / "report.md").exists()
+
+
+def _run_clean_env(
+    *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    clean = {k: v for k, v in os.environ.items() if k not in ("TLA2TOOLS", "JAVA", "EVERYSTATE")}
+    if env:
+        clean.update(env)
+    return subprocess.run(
+        [sys.executable, str(COMMAND), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=clean,
+        check=False,
+    )
+
+
+def _tlc_break_steps_out(
+    inv: str,
+    states: list[tuple[str, list[tuple[str, str]]]],
+    distinct: int = 2,
+) -> str:
+    msgs = [
+        _tlc_msg(2262, 0, "TLC2 Version 2.19 of 08 August 2024"),
+        _tlc_msg(2185, 0, "Starting..."),
+        _tlc_msg(2190, 0, "Finished computing initial states: 1 distinct state generated."),
+        _tlc_msg(2110, 1, f"Invariant {inv} is violated."),
+        _tlc_msg(2121, 1, "The behavior up to this point is:"),
+    ]
+    for idx, (action, vals) in enumerate(states, 1):
+        header = f"{idx}: <Initial predicate>" if idx == 1 else f"{idx}: <{action} line 1, col 1>"
+        body = "\n".join(f"/\\ {k} = {v}" for k, v in vals)
+        msgs.append(_tlc_msg(2217, 4, f"{header}\n{body}"))
+    msgs.extend(
+        [
+            _tlc_msg(
+                2199,
+                0,
+                f"{distinct} states generated, {distinct} distinct states found, 0 states left on queue.",
+            ),
+            _tlc_msg(2186, 0, "Finished in 10ms"),
+        ]
+    )
+    return "\n".join(msgs)
+
+
+@pytest.mark.parametrize(
+    ("bad_args", "expected_msg"),
+    [
+        (["--chart-budget", "0"], "--chart-budget"),
+        (["--chart-budget", "abc"], "--chart-budget"),
+        (["--max-chart-states", "0"], "--max-chart-states"),
+        (["--engine", "bogus"], "--engine"),
+        (["--witness", "123bad"], "--witness"),
+        (["--witness", "WF_Step"], "--witness"),
+    ],
+)
+def test_cli_option_validation(bad_args: list[str], expected_msg: str, tmp_path: Path) -> None:
+    case = CORPUS / "Counter"
+    out = tmp_path / "out"
+    r = _run_clean_env(str(case / "Counter.tla"), "--out", str(out), *bad_args, env=replay(case))
+    assert r.returncode == 2
+    assert expected_msg in r.stderr
+    assert not out.exists()
+
+
+def _make_fake_everystate(script: Path, *, works: bool) -> None:
+    code = (
+        f"#!/usr/bin/env python3\n"
+        f"import os, sys\n"
+        f"if sys.argv[1:] == ['java', '-version']:\n"
+        f"    sys.exit({0 if works else 1})\n"
+        f"if len(sys.argv) >= 2 and sys.argv[1] == 'java':\n"
+        f"    os.execv({str(FIXTURES / 'java')!r}, [{str(FIXTURES / 'java')!r}, *sys.argv[2:]])\n"
+        f"sys.exit(2)\n"
+    )
+    script.write_text(code, encoding="utf-8")
+    script.chmod(0o755)
+
+
+def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
+    case = CORPUS / "Counter"
+    good_es = tmp_path / "good-everystate"
+    bad_es = tmp_path / "bad-everystate"
+    _make_fake_everystate(good_es, works=True)
+    _make_fake_everystate(bad_es, works=False)
+
+    # Explicit --engine everystate uses EVERYSTATE when TLA2TOOLS is absent.
+    out_explicit = tmp_path / "out-explicit"
+    r_explicit = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "everystate",
+        "--out",
+        str(out_explicit),
+        env={"EVERYSTATE": str(good_es), "STATECHART_REPLAY": str(case)},
+    )
+    assert r_explicit.stderr == ""
+    assert r_explicit.returncode == 0
+    assert read(out_explicit / "chart.mmd") == read(case / "chart.mmd")
+
+    # --engine auto falls back to EVERYSTATE when TLA2TOOLS is unset.
+    out_auto = tmp_path / "out-auto"
+    r_auto = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "auto",
+        "--out",
+        str(out_auto),
+        env={"EVERYSTATE": str(good_es), "STATECHART_REPLAY": str(case)},
+    )
+    assert r_auto.stderr == ""
+    assert r_auto.returncode == 0
+    assert read(out_auto / "report.md") == read(case / "report.md")
+
+    # --engine auto prefers TLA2TOOLS over EVERYSTATE when TLA2TOOLS is set.
+    out_prefer = tmp_path / "out-prefer"
+    r_prefer = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "auto",
+        "--out",
+        str(out_prefer),
+        env={**replay(case), "EVERYSTATE": str(bad_es)},
+    )
+    assert r_prefer.stderr == ""
+    assert r_prefer.returncode == 0
+
+    # --engine everystate fails cleanly when binary does not support `java -version`.
+    out_fail = tmp_path / "out-fail"
+    r_fail = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "everystate",
+        "--out",
+        str(out_fail),
+        env={"EVERYSTATE": str(bad_es), "STATECHART_REPLAY": str(case)},
+    )
+    assert r_fail.returncode == 2
+    assert "Cannot find a native everystate binary" in r_fail.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "exact"),
+    [
+        ("Counter", True),
+        ("CounterAction", True),
+        ("CounterDeadlock", True),
+        ("CounterInitPast", True),
+        ("DieHard", True),
+        ("LoginParallel", False),
+        ("MediaPlayer", True),
+        ("MediaPlayerProps", True),
+        ("TwoPhase", False),
+    ],
+)
+def test_stream_project_dot_parity_on_corpus_cases(name: str, exact: bool, tmp_path: Path) -> None:
+    case = CORPUS / name
+    out = tmp_path / "out"
+    r = _run_clean_env(
+        str(case / f"{name}.tla"),
+        *view_args(case),
+        "--max-chart-states",
+        "500",
+        "--out",
+        str(out),
+        env=replay(case),
+    )
+    assert r.stderr == ""
+    assert r.returncode == expected_exit(case)
+    got_report = read(out / "report.md")
+    exp_report = read(case / "report.md")
+    if exact:
+        assert got_report == exp_report
+        if (case / "chart.mmd").exists():
+            assert read(out / "chart.mmd") == read(case / "chart.mmd")
+    else:
+        # Tied shortest paths may differ (TLC's counterexample vs raw-BFS alphabetical order),
+        # while summary counts, region notes, shortest path length, and holding rules match.
+        got_head, _, got_tail = got_report.partition("\n## ")
+        exp_head, _, exp_tail = exp_report.partition("\n## ")
+        assert got_head == exp_head
+        assert got_tail.splitlines()[0:2] == exp_tail.splitlines()[0:2]
+        assert got_tail.splitlines()[-2:] == exp_tail.splitlines()[-2:]
+        assert (out / "chart.mmd").is_file()
+
+
+def test_stream_project_dot_large_synthetic_graph_and_overflow(tmp_path: Path) -> None:
+    case = tmp_path / "large"
+    case.mkdir()
+    (case / "Large.tla").write_text("---- MODULE Large ----\n====\n", encoding="utf-8")
+    (case / "Large.cfg").write_text(
+        "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n", encoding="utf-8"
+    )
+    (case / "view.py").write_text(
+        "def state(v):\n    return f'Stage {v[\"phase\"]} is active'\n",
+        encoding="utf-8",
+    )
+    (case / "sany.out").write_text(_sany_xml("Large", ["phase", "n"], []), encoding="utf-8")
+    (case / "verdict-1.out").write_text(_tlc_hold_out(1200), encoding="utf-8")
+    (case / "ChartRun.out").write_text(_tlc_hold_out(1200), encoding="utf-8")
+
+    phases = ["alpha", "beta", "gamma", "delta"]
+    per_phase = 300
+    dot_lines = ["strict digraph DiskGraph {", "subgraph cluster_graph {"]
+    for p_idx, phase in enumerate(phases):
+        for n in range(per_phase):
+            nid = p_idx * per_phase + n + 1
+            start_attr = ",style = filled" if p_idx == 0 and n == 0 else ""
+            dot_lines.append(
+                f'{nid} [label="/\\\\ phase = \\"{phase}\\"\\n/\\\\ n = {n}"{start_attr}]'
+            )
+    for p_idx in range(len(phases)):
+        base = p_idx * per_phase + 1
+        for n in range(per_phase - 1):
+            dot_lines.append(f'{base + n} -> {base + n + 1} [label="Tick"]')
+        if p_idx + 1 < len(phases):
+            next_base = (p_idx + 1) * per_phase + 1
+            dot_lines.append(f'{base} -> {next_base} [label="Advance"]')
+    dot_lines.extend(["}", "}"])
+    (case / "graph.dot").write_text("\n".join(dot_lines) + "\n", encoding="utf-8")
+
+    out_ok = tmp_path / "out-ok"
+    r_ok = _run_clean_env(
+        str(case / "Large.tla"),
+        "--view",
+        str(case / "view.py"),
+        "--chart-budget",
+        "2000",
+        "--max-chart-states",
+        "10",
+        "--out",
+        str(out_ok),
+        env=replay(case),
+    )
+    assert r_ok.stderr == ""
+    assert r_ok.returncode == 0
+    assert (out_ok / "chart.mmd").is_file()
+    report_ok = read(out_ok / "report.md")
+    assert "TLC reached 1200 states" in report_ok
+    assert "The chart draws 4 states and 3 arrows." in report_ok
+    assert "The chart does not draw 1196 steps that stay in one chart state." in report_ok
+
+    out_over = tmp_path / "out-over"
+    r_over = _run_clean_env(
+        str(case / "Large.tla"),
+        "--view",
+        str(case / "view.py"),
+        "--chart-budget",
+        "2000",
+        "--max-chart-states",
+        "2",
+        "--out",
+        str(out_over),
+        env=replay(case),
+    )
+    assert r_over.stderr == ""
+    assert r_over.returncode == 0
+    assert not (out_over / "chart.mmd").exists()
+    report_over = read(out_over / "report.md")
+    assert "TLC reached 1,200 states" in report_over
+    assert "the view produced more than the projected chart limit of 2 states" in report_over
+
+
+def test_witness_over_budget_modes_offline(tmp_path: Path) -> None:
+    def make_base(folder: Path) -> None:
+        folder.mkdir()
+        (folder / "Flow.tla").write_text("---- MODULE Flow ----\n====\n", encoding="utf-8")
+        (folder / "Flow.cfg").write_text(
+            "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n", encoding="utf-8"
+        )
+        (folder / "sany.out").write_text(
+            _sany_xml("Flow", ["s"], [("Done", 0, None), ("BadOp", 1, 0)]), encoding="utf-8"
+        )
+
+    # 1. Over-budget clean spec with reachable witness + view returning None on step()
+    clean_case = tmp_path / "clean"
+    make_base(clean_case)
+    (clean_case / "view.py").write_text(
+        "def state(v):\n    return f'Flow is at {v[\"s\"]}'\ndef step(a, f, t):\n    return None\n",
+        encoding="utf-8",
+    )
+    (clean_case / "verdict-1.out").write_text(_tlc_hold_out(600), encoding="utf-8")
+    (clean_case / "ChartWitness.out").write_text(
+        _tlc_break_steps_out(
+            "ChartWitness", [("Init", [("s", '"init"')]), ("Finish", [("s", '"done"')])], 2
+        ),
+        encoding="utf-8",
+    )
+    (clean_case / "ChartWitness.exit").write_text("12", encoding="utf-8")
+    out_clean = tmp_path / "out-clean"
+    r_clean = _run_clean_env(
+        str(clean_case / "Flow.tla"),
+        "--view",
+        str(clean_case / "view.py"),
+        "--witness",
+        "Done",
+        "--out",
+        str(out_clean),
+        env=replay(clean_case),
+    )
+    assert r_clean.stderr == ""
+    assert r_clean.returncode == 0
+    assert (out_clean / "chart.mmd").is_file()
+    report_clean = read(out_clean / "report.md")
+    assert "the chart draws only the witness for Done:" in report_clean
+    assert "## Witness: Done" in report_clean
+    assert "The shortest witness has 1 step:" in report_clean
+
+    # 2. Over-budget with broken invariant + reachable witness
+    bug_case = tmp_path / "bug"
+    make_base(bug_case)
+    (bug_case / "verdict-1.out").write_text(
+        _tlc_break_steps_out(
+            "Safe", [("Init", [("s", '"init"')]), ("Fail", [("s", '"bad"')])], 600
+        ),
+        encoding="utf-8",
+    )
+    (bug_case / "verdict-1.exit").write_text("12", encoding="utf-8")
+    (bug_case / "verdict-2.out").write_text(_tlc_hold_out(600), encoding="utf-8")
+    (bug_case / "ChartWitness.out").write_text(
+        _tlc_break_steps_out(
+            "ChartWitness", [("Init", [("s", '"init"')]), ("Finish", [("s", '"done"')])], 2
+        ),
+        encoding="utf-8",
+    )
+    (bug_case / "ChartWitness.exit").write_text("12", encoding="utf-8")
+    out_bug = tmp_path / "out-bug"
+    r_bug = _run_clean_env(
+        str(bug_case / "Flow.tla"),
+        "--witness",
+        "Done",
+        "--out",
+        str(out_bug),
+        env=replay(bug_case),
+    )
+    assert r_bug.stderr == ""
+    assert r_bug.returncode == 1
+    assert (out_bug / "chart.mmd").is_file()
+    report_bug = read(out_bug / "report.md")
+    assert "the chart draws the bug paths and the witness for Done:" in report_bug
+    assert "## Safe breaks" in report_bug
+    assert "## Witness: Done" in report_bug
+
+    # 3. Unreachable witness
+    unreach_case = tmp_path / "unreach"
+    make_base(unreach_case)
+    (unreach_case / "verdict-1.out").write_text(_tlc_hold_out(600), encoding="utf-8")
+    (unreach_case / "ChartWitness.out").write_text(_tlc_hold_out(600), encoding="utf-8")
+    out_unreach = tmp_path / "out-unreach"
+    r_unreach = _run_clean_env(
+        str(unreach_case / "Flow.tla"),
+        "--witness",
+        "Done",
+        "--out",
+        str(out_unreach),
+        env=replay(unreach_case),
+    )
+    assert r_unreach.returncode == 0
+    assert not (out_unreach / "chart.mmd").exists()
+    assert "No reachable state satisfies Done." in read(out_unreach / "report.md")
+
+    # 4. Witness hits RERUN_STATES bound
+    cut_case = tmp_path / "cut"
+    make_base(cut_case)
+    (cut_case / "verdict-1.out").write_text(_tlc_hold_out(600), encoding="utf-8")
+    (cut_case / "ChartWitness.out").write_text(_tlc_hold_out(100_000), encoding="utf-8")
+    out_cut = tmp_path / "out-cut"
+    r_cut = _run_clean_env(
+        str(cut_case / "Flow.tla"),
+        "--witness",
+        "Done",
+        "--out",
+        str(out_cut),
+        env=replay(cut_case),
+    )
+    assert r_cut.returncode == 0
+    assert "TLC reached the 100,000-state bound before reaching Done." in read(
+        out_cut / "report.md"
+    )
+
+    # 5. Missing or non-zero-arity witness operator fails before running TLC
+    for pred in ("MissingPred", "BadOp"):
+        log_err = tmp_path / f"runs-{pred}.log"
+        r_err = _run_clean_env(
+            str(clean_case / "Flow.tla"),
+            "--witness",
+            pred,
+            "--out",
+            str(tmp_path / f"out-{pred}"),
+            env=replay(clean_case, log_err),
+        )
+        assert r_err.returncode == 2
+        assert "zero-arity operator" in r_err.stderr
+        assert not log_err.exists()
+
+
+@pytest.mark.skipif(
+    not (os.environ.get("TLA2TOOLS") or os.environ.get("EVERYSTATE")),
+    reason="set TLA2TOOLS or EVERYSTATE to run live check",
+)
+def test_over_budget_model_and_witness_live(tmp_path: Path) -> None:
+    case = tmp_path / "grid"
+    case.mkdir()
+    (case / "Grid.tla").write_text(
+        "\n".join(
+            [
+                "---- MODULE Grid ----",
+                "EXTENDS Naturals",
+                "VARIABLES x, y",
+                "Init == x = 0 /\\ y = 0",
+                "StepY == y < 249 /\\ y' = y + 1 /\\ x' = x",
+                "StepX == y = 0 /\\ x < 3 /\\ x' = x + 1 /\\ y' = y",
+                "Done == y = 249 /\\ UNCHANGED <<x, y>>",
+                "Next == StepY \\/ StepX \\/ Done",
+                "ValidRange == x \\in 0..3 /\\ y \\in 0..249",
+                "Goal == x = 3 /\\ y = 1",
+                "====",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (case / "Grid.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT ValidRange\n", encoding="utf-8")
+    (case / "view.py").write_text(
+        "def state(v):\n"
+        "    return f'Row {v[\"x\"]} is active'\n"
+        "def step(a, f, t):\n"
+        "    return f'the marker moves to row {t[\"x\"]}'\n",
+        encoding="utf-8",
+    )
+
+    out_witness = tmp_path / "out-witness"
+    r_witness = run(
+        str(case / "Grid.tla"),
+        "--witness",
+        "Goal",
+        "--out",
+        str(out_witness),
+    )
+    assert r_witness.stderr == ""
+    assert r_witness.returncode == 0
+    assert (out_witness / "chart.mmd").is_file()
+    report_w = read(out_witness / "report.md")
+    assert "the chart draws only the witness for Goal:" in report_w
+    assert "## Witness: Goal" in report_w
+
+    out_proj = tmp_path / "out-proj"
+    r_proj = run(
+        str(case / "Grid.tla"),
+        "--view",
+        str(case / "view.py"),
+        "--chart-budget",
+        "5000",
+        "--max-chart-states",
+        "20",
+        "--out",
+        str(out_proj),
+    )
+    assert r_proj.stderr == ""
+    assert r_proj.returncode == 0
+    assert (out_proj / "chart.mmd").is_file()
+    report_p = read(out_proj / "report.md")
+    assert "TLC reached 1000 states" in report_p
+    assert "The chart draws 4 states and 3 arrows." in report_p
+
+
+@pytest.mark.skipif(
+    not os.environ.get("EVERYSTATE"),
+    reason="set EVERYSTATE to run live everystate check",
+)
+@pytest.mark.parametrize("name", ["Counter", "CounterDeadlock", "DieHard"])
+def test_everystate_live_corpus_cases(name: str, tmp_path: Path) -> None:
+    case = CORPUS / name
+    out = tmp_path / "out"
+    r = run(
+        str(case / f"{name}.tla"),
+        *view_args(case),
+        "--engine",
+        "everystate",
+        "--out",
+        str(out),
+    )
+    assert r.stderr == ""
+    assert r.returncode == expected_exit(case)
+    assert read(out / "report.md") == read(case / "report.md")
+    if (case / "chart.mmd").exists():
+        assert read(out / "chart.mmd") == read(case / "chart.mmd")
+
+
+@pytest.mark.skipif(
+    not os.environ.get("EVERYSTATE"),
+    reason="set EVERYSTATE to run live everystate check",
+)
+def test_everystate_live_assume(tmp_path: Path) -> None:
+    case = tmp_path / "sub_es"
+    case.mkdir()
+    (case / "Sub.tla").write_text(
+        "\n".join(
+            [
+                "---- MODULE Sub ----",
+                "VARIABLES plan, trial",
+                "Assume_NoUpgradeDuringTrial == ~trial",
+                "Assume_MigrateNoTrial == ~trial",
+                'Assume_OnlyFree(p) == p = "free"',
+                'Init == plan = "free" /\\ trial = FALSE',
+                "StartTrial == plan = \"free\" /\\ ~trial /\\ trial' = TRUE /\\ plan' = plan",
+                (
+                    "Upgrade == Assume_NoUpgradeDuringTrial /\\ Assume_OnlyFree(plan) "
+                    "/\\ plan' = \"paid\" /\\ trial' = trial"
+                ),
+                "Migrate == Assume_MigrateNoTrial /\\ plan' = plan /\\ trial' = trial",
+                "Done == UNCHANGED <<plan, trial>>",
+                "Next == StartTrial \\/ Upgrade \\/ Migrate \\/ Done",
+                'NoPaidTrial == ~(plan = "paid" /\\ trial)',
+                "====",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (case / "Sub.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT NoPaidTrial\n", encoding="utf-8")
+    out = tmp_path / "out"
+    r = run(str(case / "Sub.tla"), "--engine", "everystate", "--out", str(out))
+    assert r.stderr == ""
+    assert r.returncode == 0
+    report_text = read(out / "report.md")
+    assert "## Assumptions" in report_text
+    assert "- NoPaidTrial holds only under Assume_NoUpgradeDuringTrial." in report_text
+    assert "- Every holding rule still holds without Assume_MigrateNoTrial." in report_text
+    assert "- Every holding rule still holds without Assume_OnlyFree." in report_text

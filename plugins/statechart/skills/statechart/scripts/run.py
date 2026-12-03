@@ -15,23 +15,31 @@ from dataclasses import dataclass
 from typing import BinaryIO
 
 import js
-from backends.cfg import assume_run, bound_run, chart_run, config_text
+from backends.cfg import assume_run, bound_run, chart_run, config_text, witness_run
 from backends.plain_text import plain_text
 from frontends.config import read_config
 from frontends.dot import parse_dot
 from frontends.marks import read_counterexample, read_marks
 from frontends.messages import read_messages
-from frontends.spec import initial_only_properties, read_checks, read_sany, read_spec
+from frontends.spec import (
+    initial_only_properties,
+    read_checks,
+    read_sany,
+    read_spec,
+    zero_arity_operator,
+)
 from frontends.trace import read_trace
 from frontends.verdict import Break, read_verdict
 from ir import (
     CHART_STATES,
     LEVEL,
+    MAX_CHART_STATES,
     PART,
     RERUN_STATES,
     Assumption,
     AssumptionCheck,
     Bug,
+    CheckedView,
     CheckResult,
     ConfigSection,
     Drawing,
@@ -39,6 +47,7 @@ from ir import (
     Lasso,
     Mark,
     Part,
+    ProjectedData,
     Property,
     Rule,
     StatechartError,
@@ -47,6 +56,8 @@ from ir import (
     Trace,
     TraceSeqState,
     Verdict,
+    WitnessPath,
+    WitnessResult,
     has_section,
     must,
     rule_key,
@@ -54,6 +65,7 @@ from ir import (
 )
 from passes.annotate import add_past, dead_ends, finder, lasso, mark
 from passes.paths import path_graph
+from passes.stream import StreamProjected, stream_project_dot
 
 
 def _decode(data: bytes) -> str:
@@ -199,16 +211,18 @@ def _run_to_files(
 
 
 @dataclass(eq=False)
-class _Tlc:
-    jar: str
-    java: str
+class _Runner:
+    cmd: list[str]
+    jar: str | None
+    engine: str
 
 
-def _find_tlc(cwd: str) -> _Tlc:
-    jar = os.environ.get("TLA2TOOLS")
-    java = os.environ.get("JAVA")
-    if jar:
-        return _Tlc(jar, java or "java")
+def _everystate_works(bin_path: str, cwd: str) -> bool:
+    r = _run_child(bin_path, ["java", "-version"], cwd, os.environ)
+    return r.status == 0
+
+
+def _find_mise_tlc(cwd: str) -> _Runner:
     env = {**os.environ, "MISE_CEILING_PATHS": cwd}
 
     def mise(*args: str) -> _ChildResult:
@@ -222,15 +236,42 @@ def _find_tlc(cwd: str) -> _Tlc:
         r = mise("install", JAVA_TOOL, TLC_TOOL)
         if r.status != 0:
             raise StatechartError(
-                f"Cannot find TLC: mise install failed: {r.error or js.trim(r.stderr)}\n"
-                "Or set TLA2TOOLS to the path of tla2tools.jar, and JAVA to a java binary "
-                "(Java 11 or later)."
+                f"Cannot find TLC or everystate: mise install failed: {r.error or js.trim(r.stderr)}\n"
+                "Install everystate (or set EVERYSTATE to its binary), or set TLA2TOOLS to the "
+                "path of tla2tools.jar and JAVA to a Java 11 or later binary."
             )
         found = where()
-    return _Tlc(
+    return _Runner(
+        [os.environ.get("JAVA") or js.trim(found[1].stdout)],
         os.path.join(js.trim(found[0].stdout), "tla2tools.jar"),
-        java or js.trim(found[1].stdout),
+        "tlc",
     )
+
+
+def _find_runner(cwd: str, engine: str = "auto") -> _Runner:
+    if engine not in ("auto", "everystate", "tlc"):
+        raise StatechartError(f"Unknown engine {engine!r}. Choose auto, everystate, or tlc.")
+    jar = os.environ.get("TLA2TOOLS")
+    java = os.environ.get("JAVA")
+    es_bin = os.environ.get("EVERYSTATE") or shutil.which("everystate")
+    if engine == "tlc":
+        if jar:
+            return _Runner([java or "java"], jar, "tlc")
+        return _find_mise_tlc(cwd)
+    if engine == "everystate":
+        if es_bin and _everystate_works(es_bin, cwd):
+            return _Runner([es_bin, "java"], None, "everystate")
+        raise StatechartError(
+            "Cannot find a native everystate binary with the `java` shim.\n"
+            "Install everystate (brew install mattzcarey/tap/everystate, "
+            "npm install -g everystate, or cargo install everystate) or set EVERYSTATE to "
+            "the binary path."
+        )
+    if jar:
+        return _Runner([java or "java"], jar, "tlc")
+    if es_bin and _everystate_works(es_bin, cwd):
+        return _Runner([es_bin, "java"], None, "everystate")
+    return _find_mise_tlc(cwd)
 
 
 def _exit_class(status: int | None) -> int:
@@ -319,13 +360,22 @@ class _Judged:
     verdicts: dict[str, Verdict]
 
 
-def check(spec_file: str, config_file: str) -> CheckResult:
+def check(
+    spec_file: str,
+    config_file: str,
+    *,
+    view: CheckedView | None = None,
+    chart_budget: int = CHART_STATES,
+    max_chart_states: int | None = None,
+    witness: str | None = None,
+    engine: str = "auto",
+) -> CheckResult:
     cfg = read_config(config_file, _read(config_file))
     checks = read_checks(config_file, cfg)
     folder = os.path.dirname(os.path.abspath(spec_file))
     dir_ = tempfile.mkdtemp(prefix="statechart-")
     try:
-        tlc = _find_tlc(dir_)
+        tlc = _find_runner(dir_, engine)
 
         def config(name: str, sections: list[ConfigSection], extra: list[str]) -> list[str]:
             _write(os.path.join(dir_, f"{name}.cfg"), config_text(sections, extra))
@@ -343,16 +393,17 @@ def check(spec_file: str, config_file: str) -> CheckResult:
         ) -> FileResult:
             tmp = os.path.join(dir_, f"tmp-{name}")
             os.mkdir(tmp)
+            file, *prefix = tlc.cmd
             return _run_to_files(
-                tlc.java,
+                file,
                 [
+                    *prefix,
                     f"-Djava.io.tmpdir={tmp}",
                     f"-DTLA-Library={folder}",
                     "-Dstdout.encoding=UTF-8",
                     "-Dstderr.encoding=UTF-8",
                     *(jvm or []),
-                    "-cp",
-                    tlc.jar,
+                    *(["-cp", tlc.jar] if tlc.jar else []),
                     main,
                     *args,
                 ],
@@ -389,6 +440,10 @@ def check(spec_file: str, config_file: str) -> CheckResult:
         module = module[: -len(".tla")] if module.endswith(".tla") else module
         spec = read_spec(module, sany, checks)
         spec.folder = folder
+        if witness is not None and not zero_arity_operator(sany, witness):
+            raise StatechartError(
+                f"Witness {witness} must be a zero-arity operator defined in {spec.module}."
+            )
         rules = state_rules(spec)
         all_rules = [*rules, *(Rule("property", name) for name in spec.properties)]
 
@@ -583,11 +638,50 @@ def check(spec_file: str, config_file: str) -> CheckResult:
 
         assumption_checks = check_assumptions()
 
+        def check_witness() -> WitnessResult | None:
+            if witness is None:
+                return None
+            _write(os.path.join(dir_, "ChartWitness.tla"), witness_run(spec.module, witness))
+            r = run_java(
+                "ChartWitness",
+                "tlc2.TLC",
+                [
+                    "-tool",
+                    *PINNED_FLAGS,
+                    "-deadlock",
+                    *config(
+                        "ChartWitness",
+                        spec.written,
+                        ["INVARIANT ChartWitness", "CONSTRAINT ChartBound"],
+                    ),
+                    "ChartWitness",
+                ],
+            )
+            read = read_verdict(Messages(r.output))
+            if read.broke and read.broke.kind == "invariant" and read.broke.name == "ChartWitness":
+                return WitnessResult(
+                    witness, "found", trace=read_counterexample(Messages(r.output))
+                )
+            if _exit_class(r.status) == 2:
+                return WitnessResult(witness, "error", stop=_stop_of(r))
+            if read.distinct >= RERUN_STATES:
+                return WitnessResult(witness, "cut", cut=True)
+            if r.status == 0:
+                return WitnessResult(witness, "unreachable")
+            return WitnessResult(witness, "error", stop=Stop(r.status, _tail(r)))
+
+        witness_result = check_witness()
+
         def result(
             graph: Graph,
             paths: list[Bug] | None,
             properties: list[Property],
             drawing: Drawing | None,
+            *,
+            projected_overflow: int | None = None,
+            witness_path: WitnessPath | None = None,
+            projected: ProjectedData | None = None,
+            states_override: States | None = None,
         ) -> CheckResult:
             return CheckResult(
                 spec=spec,
@@ -598,14 +692,27 @@ def check(spec_file: str, config_file: str) -> CheckResult:
                 exit=exit_,
                 stop=judged.stop,
                 drawing=drawing,
-                states=judged.states,
+                states=states_override or judged.states,
                 messages=Messages(judged.first.output),
                 assumptions=assumption_checks,
+                chart_budget=chart_budget,
+                projected_overflow=projected_overflow,
+                witness=witness_result,
+                witness_path=witness_path,
+                projected=projected,
             )
 
-        if judged.states.distinct <= CHART_STATES:
+        effective_max = (
+            max_chart_states
+            if max_chart_states is not None
+            else (MAX_CHART_STATES if chart_budget > CHART_STATES else None)
+        )
+        projected_overflow: int | None = None
+        overflow_states: States | None = None
+
+        if judged.states.distinct <= chart_budget:
             tag = f"chart-{secrets.token_hex(16)}"
-            _write(os.path.join(dir_, "ChartRun.tla"), chart_run(spec, tag))
+            _write(os.path.join(dir_, "ChartRun.tla"), chart_run(spec, tag, chart_budget))
             drawn = run_java(
                 "ChartRun",
                 "tlc2.TLC",
@@ -625,9 +732,8 @@ def check(spec_file: str, config_file: str) -> CheckResult:
             file = os.path.join(dir_, "graph.dot")
             if not os.path.exists(file):
                 raise failed(drawn)
-            if read_verdict(Messages(drawn.output)).distinct <= CHART_STATES:
-                graph = parse_dot(file_lines(file))
-                find = finder(graph, spec.variables)
+            drawn_verdict = read_verdict(Messages(drawn.output))
+            if drawn_verdict.distinct <= chart_budget:
                 drawing = None if drawn.status == 0 else Drawing(drawn.status)
                 broken = {
                     v.rule.name
@@ -635,33 +741,107 @@ def check(spec_file: str, config_file: str) -> CheckResult:
                     if v.rule.kind == "invariant" and v.outcome == "broken"
                 }
                 marks = _only(read_marks(read_messages(file_lines(drawn.stdout)), tag), broken)
-                past = mark(graph, marks, spec.variables, rules, find)
                 excludes = has_section(spec, "ACTION_CONSTRAINT")
-                for rule in rules:
-                    v = must(verdicts, rule_key(rule))
-                    if (
-                        rule.kind == "deadlock"
-                        and v.outcome == "broken"
-                        and not drawing
-                        and not has_section(spec, "CONSTRAINT", "ACTION_CONSTRAINT")
-                    ):
-                        dead_ends(graph, rule)
-                    if v.outcome != "broken" or not v.messages:
-                        continue
-                    counterexample = read_counterexample(v.messages)
-                    seq = [TraceSeqState(t.action, t.vars) for t in counterexample]
-                    if not drawing or lasso(graph, Trace(seq, None), spec.variables, find):
-                        add_past(graph, counterexample, spec.variables, rule, past, excludes, find)
-                properties = properties_with(
-                    lambda trace: lasso(graph, trace, spec.variables, find)
-                )
-                return result(graph, None, properties, drawing)
+                if effective_max is not None:
+                    deadlock_rule: Rule | None = None
+                    if not drawing and not has_section(spec, "CONSTRAINT", "ACTION_CONSTRAINT"):
+                        for rule in rules:
+                            if (
+                                rule.kind == "deadlock"
+                                and must(verdicts, rule_key(rule)).outcome == "broken"
+                            ):
+                                deadlock_rule = rule
+                                break
+                    property_items: list[tuple[Property, Trace | None]] = []
+                    for rule in all_rules:
+                        if rule.kind != "property":
+                            continue
+                        v = must(verdicts, rule_key(rule))
+                        trace = (
+                            read_trace(v.messages) if v.outcome == "broken" and v.messages else None
+                        )
+                        property_items.append(
+                            (
+                                Property(
+                                    v.rule, v.outcome, v.messages, None, rule.name in initial_only
+                                ),
+                                trace,
+                            )
+                        )
+                    streamed = stream_project_dot(
+                        file,
+                        spec,
+                        view or CheckedView(),
+                        marks,
+                        rules,
+                        verdicts,
+                        property_items,
+                        deadlock_rule,
+                        excludes,
+                        effective_max,
+                        witness_result,
+                        partial=drawing is not None,
+                    )
+                    if isinstance(streamed, StreamProjected):
+                        return result(
+                            streamed.graph,
+                            None,
+                            streamed.properties,
+                            drawing,
+                            projected=streamed.projected,
+                        )
+                    projected_overflow = streamed.limit
+                    overflow_states = States(
+                        max(judged.states.distinct, drawn_verdict.distinct),
+                        judged.states.initial,
+                        judged.states.complete,
+                        judged.states.cut,
+                    )
+                else:
+                    graph = parse_dot(file_lines(file))
+                    find = finder(graph, spec.variables)
+                    past = mark(graph, marks, spec.variables, rules, find)
+                    for rule in rules:
+                        v = must(verdicts, rule_key(rule))
+                        if (
+                            rule.kind == "deadlock"
+                            and v.outcome == "broken"
+                            and not drawing
+                            and not has_section(spec, "CONSTRAINT", "ACTION_CONSTRAINT")
+                        ):
+                            dead_ends(graph, rule)
+                        if v.outcome != "broken" or not v.messages:
+                            continue
+                        counterexample = read_counterexample(v.messages)
+                        seq = [TraceSeqState(t.action, t.vars) for t in counterexample]
+                        if not drawing or lasso(graph, Trace(seq, None), spec.variables, find):
+                            add_past(
+                                graph, counterexample, spec.variables, rule, past, excludes, find
+                            )
+                    properties = properties_with(
+                        lambda trace: lasso(graph, trace, spec.variables, find)
+                    )
+                    return result(graph, None, properties, drawing)
         drawn_paths = path_graph(spec.variables)
         paths: list[Bug] = []
         for rule in rules:
             v = must(verdicts, rule_key(rule))
             if v.outcome == "broken" and v.messages:
                 paths.append(drawn_paths.bug(rule, read_counterexample(v.messages)))
-        return result(drawn_paths.graph, paths, properties_with(drawn_paths.lasso), None)
+        props = properties_with(drawn_paths.lasso)
+        w_path = (
+            drawn_paths.witness(witness_result.name, witness_result.trace)
+            if witness_result and witness_result.status == "found" and witness_result.trace
+            else None
+        )
+        return result(
+            drawn_paths.graph,
+            paths,
+            props,
+            None,
+            projected_overflow=projected_overflow,
+            witness_path=w_path,
+            states_override=overflow_states,
+        )
     finally:
         shutil.rmtree(dir_, ignore_errors=True)

@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 import js
 from ir import (
-    CHART_STATES,
     RERUN_STATES,
     AssumptionCheck,
     Bug,
@@ -73,6 +72,7 @@ def report(
     found: list[Bug],
     chart: Chart | None,
     stories: dict[Bug, list[StoryStep]],
+    witness_story: list[StoryStep] | None = None,
 ) -> str:
     spec = result.spec
     graph = result.graph
@@ -84,37 +84,62 @@ def report(
     for r in chart.regions if chart else []:
         size += len(r.states)
         arrows += len(r.steps)
-    past = 0
-    past_steps = 0
-    excluded = 0
-    for s in graph.states.values():
-        if s.excluded:
-            excluded += 1
-        elif s.past:
-            past += 1
-    for t in graph.steps:
-        if must(graph.states, t.to).past:
-            past_steps += 1
 
     def includes(n: int) -> str:
         return f", and the chart includes {'it' if n == 1 else 'them'}" if chart else ""
 
+    projected = result.projected
+    if projected is not None:
+        past = projected.raw.past
+        excluded = projected.raw.excluded
+        reached_states = projected.raw.states
+        reached_steps = projected.raw.steps
+    else:
+        past = 0
+        past_steps = 0
+        excluded = 0
+        for s in graph.states.values():
+            if s.excluded:
+                excluded += 1
+            elif s.past:
+                past += 1
+        for t in graph.steps:
+            if must(graph.states, t.to).past:
+                past_steps += 1
+        reached_states = len(graph.states) - past - excluded
+        reached_steps = len(graph.steps) - past_steps
+
     if paths is not None:
-        reached = (
-            f"{_states(states.distinct)} states, more than"
-            if states.complete and not states.cut and states.distinct > CHART_STATES
-            else "more states than"
-        )
-        drawn = (
-            f"the chart draws only the bug paths: {size} states and {arrows} arrows"
-            if chart
-            else "the command wrote no chart.mmd"
-        )
-        summary = f"TLC reached {reached} the chart budget of {CHART_STATES}, so {drawn}."
+        budget = result.chart_budget
+        w_path = result.witness_path
+        if chart and w_path and found:
+            drawn = (
+                f"the chart draws the bug paths and the witness for {w_path.name}: "
+                f"{size} states and {arrows} arrows"
+            )
+        elif chart and w_path:
+            drawn = f"the chart draws only the witness for {w_path.name}: {size} states and {arrows} arrows"
+        elif chart:
+            drawn = f"the chart draws only the bug paths: {size} states and {arrows} arrows"
+        else:
+            drawn = "the command wrote no chart.mmd"
+        if result.projected_overflow is not None:
+            summary = (
+                f"TLC reached {_states(states.distinct)} states, and the view produced more than "
+                f"the projected chart limit of {_states(result.projected_overflow)} states, so "
+                f"{drawn}."
+            )
+        else:
+            reached = (
+                f"{_states(states.distinct)} states, more than"
+                if states.complete and not states.cut and states.distinct > budget
+                else "more states than"
+            )
+            summary = f"TLC reached {reached} the chart budget of {_states(budget)}, so {drawn}."
     else:
         summary = (
-            f"TLC reached {len(graph.states) - past - excluded} states and "
-            f"{len(graph.steps) - past_steps} steps. The chart draws {size} states and "
+            f"TLC reached {reached_states} states and "
+            f"{reached_steps} steps. The chart draws {size} states and "
             f"{arrows} arrows."
         )
     out = [f"# {spec.module}", "", summary]
@@ -123,7 +148,7 @@ def report(
             f"TLC stopped the drawing run with exit {js.string(drawing.status)}, so the chart draws only "
             "the states that it reached before it stopped."
         )
-    if paths is None and not drawing and len(graph.states) == past + excluded:
+    if paths is None and not drawing and reached_states == 0:
         out.append(
             "Every initial state is outside the constraints, so TLC explores none of them."
             if states.initial
@@ -230,6 +255,26 @@ def report(
                 f"TLC checked {p.rule.name} only in the initial states, because it has no [], "
                 "<>, or ~>. List it as an INVARIANT to check every state."
             )
+    if result.witness:
+        w = result.witness
+        out.extend(["", f"## Witness: {w.name}"])
+        if w.status == "found" and witness_story:
+            w_steps = _steps_of(witness_story)
+            n_steps = max(len(w_steps) - 1, 0)
+            out.append(f"The shortest witness has {n_steps} step{'' if n_steps == 1 else 's'}:")
+            for i, p in enumerate(w_steps):
+                out.append(f"{i}. {f'{p.step}: ' if p.step else ''}{p.state}")
+        elif w.status == "cut":
+            out.append(
+                f"TLC reached the {_states(RERUN_STATES)}-state bound before reaching {w.name}."
+            )
+        elif w.status == "unreachable":
+            out.append(f"No reachable state satisfies {w.name}.")
+        elif w.stop:
+            out.append(
+                f"TLC stopped with exit {js.string(w.stop.status)} while searching for {w.name}:"
+            )
+            out.append(_fenced(w.stop.message))
     if result.assumptions:
         out.extend(["", "## Assumptions"])
         for ac in result.assumptions:

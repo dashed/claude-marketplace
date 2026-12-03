@@ -10,7 +10,7 @@ from frontends.value import parse_value
 from ir import Graph, State, StatechartError, Step, Value, Vars
 
 
-def _unescape_dot(s: str) -> str:
+def unescape_dot(s: str) -> str:
     i = s.find("\\")
     if i == -1:
         return s
@@ -59,8 +59,8 @@ def lines_of(lines: Lines) -> Iterable[str]:
     return split_lines(lines) if isinstance(lines, str) else lines
 
 
-_EDGE = re.compile(r'(-?[0-9]+) -> (-?[0-9]+) \[label="([^"]*)"')
-_NODE = re.compile(r'(-?[0-9]+) \[label="((?:[^"\\]|\\' + js.DOT + r')*)"(,style = filled)?')
+EDGE = re.compile(r'(-?[0-9]+) -> (-?[0-9]+) \[label="([^"]*)"')
+NODE = re.compile(r'(-?[0-9]+) \[label="((?:[^"\\]|\\' + js.DOT + r')*)"(,style = filled)?')
 
 
 def parse_dot(lines: Lines) -> Graph:
@@ -68,14 +68,14 @@ def parse_dot(lines: Lines) -> Graph:
     steps: dict[str, Step] = {}
     parsed: dict[str, tuple[str, Value]] = {}
     for line in lines_of(lines):
-        edge = _EDGE.match(line)
+        edge = EDGE.match(line)
         if edge:
             steps[" ".join(edge.groups())] = Step(edge.group(1), edge.group(2), edge.group(3))
             continue
-        node = _NODE.match(line)
+        node = NODE.match(line)
         if node:
             states[node.group(1)] = State(
-                parse_state(_unescape_dot(node.group(2)), parsed), bool(node.group(3)), []
+                parse_state(unescape_dot(node.group(2)), parsed), bool(node.group(3)), []
             )
     for loose in steps.values():
         if loose.from_ not in states or loose.to not in states:

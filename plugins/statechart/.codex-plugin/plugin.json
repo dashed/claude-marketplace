@@ -1,7 +1,7 @@
 {
   "name": "statechart",
-  "version": "1.2.0+codex.fcb2caad4a23",
-  "description": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC, and draw it as a Mermaid statechart in the reader's words, with the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine or protocol with TLA+, or wants a bug shown as a path through states. Python, run with uv; adapted from Lauren Tan's pstack (Cursor).",
+  "version": "1.3.0+codex.fb7a7906b2e9",
+  "description": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC or everystate, and draw it as a Mermaid statechart in the reader's words, with the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine or protocol with TLA+, or wants a bug shown as a path through states. Python, run with uv; adapted from Lauren Tan's pstack (Cursor).",
   "author": {
     "name": "Lauren Tan"
   },
@@ -9,6 +9,7 @@
   "keywords": [
     "tla+",
     "tlc",
+    "everystate",
     "model-checking",
     "statechart",
     "state-machine",
@@ -19,8 +20,8 @@
   ],
   "interface": {
     "displayName": "Statechart",
-    "shortDescription": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC, and draw it as a Mermaid statechart in the reader's words, with the...",
-    "longDescription": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC, and draw it as a Mermaid statechart in the reader's words, with the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine or protocol with TLA+, or wants a bug shown as a path through states. Python, run with uv; adapted from Lauren Tan's pstack (Cursor).",
+    "shortDescription": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC or everystate, and draw it as a Mermaid statechart in the reader's...",
+    "longDescription": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC or everystate, and draw it as a Mermaid statechart in the reader's words, with the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine or protocol with TLA+, or wants a bug shown as a path through states. Python, run with uv; adapted from Lauren Tan's pstack (Cursor).",
     "developerName": "Lauren Tan",
     "category": "Productivity",
     "capabilities": [

@@ -5,13 +5,15 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import io
+import json
 import os
 import re
 import sys
 import threading
+from typing import Any
 
 from frontends.view import check_view, view_exports
-from ir import StatechartError
+from ir import CHART_STATES, StatechartError
 from kill import kill_group
 from pipeline import compile_result
 from run import check, message_of
@@ -24,7 +26,7 @@ def _utf8(text: str) -> bytes:
     try:
         return text.encode("utf-8")
     except UnicodeEncodeError:
-        return _SURROGATE.sub("�", text).encode("utf-8")
+        return _SURROGATE.sub("\ufffd", text).encode("utf-8")
 
 
 def _watch_command() -> None:
@@ -60,8 +62,21 @@ def main(argv: list[str]) -> int:
     stage, spec_file, config_file, *rest = argv
     threading.Thread(target=_watch_command, daemon=True).start()
     try:
+        raw_opts = os.environ.get("STATECHART_OPTIONS")
+        opts: dict[str, Any] = json.loads(raw_opts) if raw_opts else {}
         view = check_view(load_view(rest[0]) if rest else {})
-        compiled = compile_result(check(spec_file, config_file), view)
+        compiled = compile_result(
+            check(
+                spec_file,
+                config_file,
+                view=view,
+                chart_budget=int(opts.get("chart_budget", CHART_STATES)),
+                max_chart_states=opts.get("max_chart_states"),
+                witness=opts.get("witness"),
+                engine=str(opts.get("engine", "auto")),
+            ),
+            view,
+        )
         draft = os.path.join(stage, "draft")
         os.mkdir(draft)
         for name, parts in compiled.files.items():

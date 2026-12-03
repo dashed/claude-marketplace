@@ -259,6 +259,11 @@ def read_spec(module: str, sany: Sany, checks: Checks) -> Spec:
     )
 
 
+def zero_arity_operator(sany: Sany, name: str) -> bool:
+    node = sany.definitions.get(name)
+    return node is not None and node.tag == "UserDefinedOpKind" and _text_of(node, "arity") == "0"
+
+
 _STATE_LEVEL = 1
 
 

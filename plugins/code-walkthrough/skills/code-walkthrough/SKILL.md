@@ -258,6 +258,7 @@ Load each one at the phase that needs it:
 |---|---|---|
 | `mermaid-cli` | 4 | Validate each diagram's source with `mmdc` before it goes into a fragment. |
 | `statechart` | 2b, 4 | Check a TLA+ model of the code's states with TLC, and write the `chart.mmd` and `report.md` that the state-model sections show. |
+| `spock` | 2b | Model, inductively prove (`spock prove`), and trace-check stateful protocols in statically typed `.spock` when TLA+ + Mermaid statecharts are not needed. |
 | Playwright MCP tools, `playwright`, `dev-browser`, or `chrome-cdp` | 5 | Serve the page, run the render checks, and take the light and dark screenshots. |
 | `dataviz`, when it is available | 4 | Draw a chart (numbers over time or across categories) as inline SVG that uses the page's colour variables, so it follows the theme. |
 | `show-me` | — | A quick visual in the chat or one focused page. It sends a request for an explainer file to this skill. |

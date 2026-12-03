@@ -16,9 +16,12 @@ from ir import (
     StatechartError,
     Step,
     StoryStep,
+    TraceState,
     Vars,
     View,
     Walk,
+    WitnessResult,
+    default_state,
     key,
     list_text,
     loop_of,
@@ -35,7 +38,7 @@ def _is_label(label: object) -> TypeGuard[str]:
     return isinstance(label, str) and label != "" and not _ARTIFACT.search(label)
 
 
-def _shape_of(shape: object, vars: Vars) -> Shape:
+def shape_of(shape: object, vars: Vars) -> Shape:
     def fail() -> NoReturn:
         raise StatechartError(
             f"The view's state() returned {shape!r} for the state "
@@ -63,7 +66,7 @@ def _shape_of(shape: object, vars: Vars) -> Shape:
     return dict(pairs)
 
 
-def _step_of(view: View) -> Callable[[str, Vars, Vars], str | None]:
+def step_of(view: View) -> Callable[[str, Vars, Vars], str | None]:
     def step(action: str, from_: Vars, to: Vars) -> str | None:
         label = view.step(action, from_, to) if view.step else action
         if label is None or _is_label(label):
@@ -73,7 +76,7 @@ def _step_of(view: View) -> Callable[[str, Vars, Vars], str | None]:
     return step
 
 
-def _unlabeled(action: str, before: Vars, after: Vars, bug: Bug) -> NoReturn:
+def unlabeled_step(action: str, before: Vars, after: Vars, bug: Bug) -> NoReturn:
     changed = [k for k in after if key(before[k]) != key(after[k])]
     loop = "" if bug.loop is None else " or leaves its loop"
     raise StatechartError(
@@ -89,7 +92,7 @@ def ask(graph: Graph, walked: Walk, view: View) -> Answers:
     m = len(walked.from_)
     state = view.state
     shapes = [
-        _shape_of(state(tla[i].vars) if state else walked.name_of[i], tla[i].vars) for i in range(n)
+        shape_of(state(tla[i].vars) if state else walked.name_of[i], tla[i].vars) for i in range(n)
     ]
     names = list(shapes[0] if shapes else {"": []})
     regions_key = tuple_key(names)
@@ -100,7 +103,7 @@ def ask(graph: Graph, walked: Walk, view: View) -> Answers:
                 f"{', '.join(shapes[i])} for the state {state_text(tla[i].vars)}. Return the same "
                 "regions for every state."
             )
-    step = _step_of(view)
+    step = step_of(view)
     labels = [
         step(graph.steps[j].action, tla[walked.from_[j]].vars, tla[walked.to[j]].vars)
         for j in range(m)
@@ -122,7 +125,7 @@ def as_parents(walked: Walk, answers: Answers) -> Answers:
     parents: list[Shape] = []
     for i, shape in enumerate(answers.shapes):
         path = [f"{n} {p}" for n in answers.names for p in shape[n]]
-        parents.append(_shape_of(path, tla[i].vars))
+        parents.append(shape_of(path, tla[i].vars))
     return Answers([""], parents, answers.labels, answers.group)
 
 
@@ -182,7 +185,9 @@ def label_graph(
                         t = graph.steps[j]
                         break
         if t is not None:
-            _unlabeled(t.action, must(graph.states, t.from_).vars, must(graph.states, t.to).vars, b)
+            unlabeled_step(
+                t.action, must(graph.states, t.from_).vars, must(graph.states, t.to).vars, b
+            )
     drawn: list[int] = []
     drawn_labels: list[str] = [""] * m
     for j in range(m):
@@ -255,7 +260,7 @@ def _tell(
         for k, p in enumerate(bug.path):
             step = label_at(bug, k, from_)
             if step is None:
-                _unlabeled(p.action, vars_of(from_), vars_of(p.state), bug)
+                unlabeled_step(p.action, vars_of(from_), vars_of(p.state), bug)
             story.append(StoryStep(shape_at(p.state), step))
             from_ = p.state
         stories[bug] = story
@@ -271,3 +276,22 @@ def stories_of(
         lambda id_: labels.shapes[must(walked.index, id_)],
         lambda bug, k, _from: labels.drawn_labels[must(labels.path_step_index, bug.path[k].step)],
     )
+
+
+def witness_story_of(witness: WitnessResult | None, view: View) -> list[StoryStep] | None:
+    if not witness or not witness.trace:
+        return None
+    step_fn = step_of(view)
+    trace: list[TraceState] = witness.trace
+    story: list[StoryStep] = []
+    for i, t in enumerate(trace):
+        raw_name = default_state(t.vars)
+        shape = shape_of(view.state(t.vars) if view.state else raw_name, t.vars)
+        if i == 0:
+            story.append(StoryStep(shape))
+            continue
+        lbl = t.action if view.step is None else step_fn(t.action, trace[i - 1].vars, t.vars)
+        if lbl is None:
+            lbl = t.action
+        story.append(StoryStep(shape, lbl))
+    return story

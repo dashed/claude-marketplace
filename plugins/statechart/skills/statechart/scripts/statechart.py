@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import secrets
@@ -17,28 +18,48 @@ import subprocess
 import sys
 import tempfile
 from types import FrameType
+from typing import Any
 
 import js
+from ir import CHART_STATES
 from kill import kill_group
 from run import message_of
 
-USAGE = """Usage: statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR]
+USAGE = """Usage: statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR] [--chart-budget N] [--max-chart-states N] [--witness PRED] [--engine auto|everystate|tlc]
 
-Checks SPEC.tla with TLC and draws its state graph as Mermaid. Above 500 states, the chart
-draws only the paths to the rules that break, and with no rule broken there is no chart.mmd.
-  --config FILE  TLC config. Default: SPEC.cfg beside the spec.
-  --view FILE    A Python module that defines state(vars) and, if you want, step(action, from_,
-                 to), group(vars), colors, and title. state() returns a string for a flat chart,
-                 a list for parent states, or a dict for regions. Default: each state's values.
-                 colors gives each group blue, orange, purple, yellow, teal, tan, or pink.
-  --out DIR      Where to write report.md, chart.mmd, tlc.out, and tlc-RULE.out for each
-                 property that breaks and each rule that breaks off the chart. The folder must
-                 be new or empty. Default: SPEC-chart.
+Checks SPEC.tla with TLC (or everystate) and draws its state graph as Mermaid. Above
+500 states (or --chart-budget), the chart draws only the paths to the rules that break
+and any --witness path, and with neither there is no chart.mmd.
+  --config FILE          TLC config. Default: SPEC.cfg beside the spec.
+  --view FILE            A Python module that defines state(vars) and, if you want, step(action,
+                         from_, to), group(vars), colors, and title. state() returns a string
+                         for a flat chart, a list for parent states, or a dict for regions.
+                         Default: each state's values. colors gives each group blue, orange,
+                         purple, yellow, teal, tan, or pink.
+  --chart-budget N       Maximum raw TLC states to expand for the full chart (default: 500).
+  --max-chart-states N   Maximum projected chart states allowed when streaming graph.dot
+                         (default: 200 when --chart-budget > 500, otherwise unlimited).
+  --witness PRED         Zero-arity state predicate in SPEC.tla; merges a shortest reaching path
+                         into over-budget charts and reports ## Witness: PRED.
+  --engine MODE          Model checker backend: auto (default), everystate, or tlc.
+  --out DIR              Where to write report.md, chart.mmd, tlc.out, and tlc-RULE.out for each
+                         property that breaks and each rule that breaks off the chart. The
+                         folder must be new or empty. Default: SPEC-chart.
 Exit code: TLC's own on the config as written: 0 when every rule holds, 1 when a rule breaks,
 and 2 when TLC stops with an error, a signal kills the check, or the command cannot run. 130 or
 143 when SIGINT or SIGTERM stops the check. Only exits 0 and 1 write output."""
 
-_OPTIONS = ("config", "view", "out")
+_OPTIONS = (
+    "config",
+    "view",
+    "out",
+    "chart-budget",
+    "max-chart-states",
+    "witness",
+    "engine",
+)
+_ENGINES = ("auto", "everystate", "tlc")
+_WITNESS_NAME = re.compile(r"\A[A-Za-z_][A-Za-z0-9_]*\Z")
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _NEW_SESSION = sys.platform != "win32"
 _NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -46,6 +67,41 @@ _NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 
 class _UsageError(Exception):
     pass
+
+
+def _parse_positive_int(raw: str, flag: str) -> int:
+    if not raw.isdigit() or int(raw) < 1:
+        raise _UsageError(f"Option '--{flag}' requires a positive integer.")
+    return int(raw)
+
+
+def _validate_options(flags: dict[str, str]) -> dict[str, Any]:
+    chart_budget = (
+        _parse_positive_int(flags["chart-budget"], "chart-budget")
+        if "chart-budget" in flags
+        else CHART_STATES
+    )
+    max_chart_states = (
+        _parse_positive_int(flags["max-chart-states"], "max-chart-states")
+        if "max-chart-states" in flags
+        else None
+    )
+    engine = flags.get("engine", "auto")
+    if engine not in _ENGINES:
+        raise _UsageError(
+            f"Option '--engine' must be {', '.join(_ENGINES[:-1])}, or {_ENGINES[-1]}."
+        )
+    witness = flags.get("witness")
+    if witness is not None and (
+        not _WITNESS_NAME.match(witness) or witness.startswith(("WF_", "SF_"))
+    ):
+        raise _UsageError("Option '--witness' must name a zero-arity operator.")
+    return {
+        "chart_budget": chart_budget,
+        "max_chart_states": max_chart_states,
+        "witness": witness,
+        "engine": engine,
+    }
 
 
 def _parse_args(argv: list[str]) -> tuple[dict[str, str], list[str]]:
@@ -88,7 +144,12 @@ def _parse_args(argv: list[str]) -> tuple[dict[str, str], list[str]]:
 _TLA = re.compile(r"\.tla\Z")
 
 
-def _run(flags: dict[str, str], spec_file: str, stopped: list[signal.Signals]) -> int:
+def _run(
+    flags: dict[str, str],
+    options: dict[str, Any],
+    spec_file: str,
+    stopped: list[signal.Signals],
+) -> int:
     config_file = flags.get("config") or _TLA.sub(".cfg", spec_file, count=1)
     if not os.path.exists(config_file):
         raise _CommandError(f"Cannot find the TLC config {config_file}. Pass --config FILE.")
@@ -146,7 +207,13 @@ def _run(flags: dict[str, str], spec_file: str, stopped: list[signal.Signals]) -
                 *([flags["view"]] if flags.get("view") else []),
             ],
             stdin=subprocess.PIPE,
-            env={**os.environ, "TMPDIR": tmp, "TEMP": tmp, "TMP": tmp},
+            env={
+                **os.environ,
+                "TMPDIR": tmp,
+                "TEMP": tmp,
+                "TMP": tmp,
+                "STATECHART_OPTIONS": json.dumps(options),
+            },
             start_new_session=_NEW_SESSION,
             creationflags=_NEW_GROUP,
         )
@@ -267,11 +334,12 @@ def main(argv: list[str]) -> int:
         flags, positionals = _parse_args(argv)
         if len(positionals) != 1:
             raise _UsageError("Give one SPEC.tla.")
+        options = _validate_options(flags)
     except _UsageError as error:
         _say(f"{error}\n\n{USAGE}")
         return 2
     try:
-        return _run(flags, positionals[0], stopped)
+        return _run(flags, options, positionals[0], stopped)
     except Exception as error:
         _say(str(error) if isinstance(error, _CommandError) else message_of(error))
         return 2

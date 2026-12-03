@@ -4,6 +4,14 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- `--engine auto|everystate|tlc` and `EVERYSTATE` env var support: automatically uses a native `everystate` binary (`everystate java`) when `TLA2TOOLS` is unset (and `--engine everystate` requires it, `--engine tlc` forces Java TLC).
+- Streaming `graph.dot` quotient projection (`passes/stream.py`) enabled via `--chart-budget N` and `--max-chart-states N` (default `200` when `--chart-budget > 500`), collapsing large raw graphs through a coarse `--view` without loading raw states into RAM; preserves the exact `<= 500` corpus path when unset.
+- `--witness PRED` zero-arity state predicate option (`backends/cfg.py`, `passes/paths.py`, `passes/label.py`, `backends/report.py`) to extract a shortest witness trace (`## Witness: PRED`), merge it into over-budget path charts, and render `chart.mmd` even on clean over-budget runs.
+- `SKILL.md` updates covering the two-config pattern (`Spec.cfg` + `SpecChart.cfg`), `everystate -simulate num=N`, `everystate conform -trace run.jsonl`, and cross-routing to `spock`.
+
 ## [1.2.0] - 2026-11-27
 
 ### Added
