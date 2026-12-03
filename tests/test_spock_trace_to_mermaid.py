@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -330,3 +331,151 @@ def test_error_paths(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.Mon
     )
     assert ttm.main(["--failure-index", "3"]) == 1
     assert "out of range" in capsys.readouterr().err
+
+
+def test_audit_regressions(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. --out with missing parent directory returns clean exit 1
+    valid_check = json.dumps(
+        {
+            "version": 1,
+            "outcome": {"kind": "invariant", "name": "State::safe"},
+            "trace": [{"action": None, "args": [], "state": {"x": 0}}],
+        }
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(valid_check))
+    assert ttm.main(["-o", str(tmp_path / "missing_dir" / "out.mmd")]) == 1
+    assert "error:" in capsys.readouterr().err
+
+    # 2. Non-UTF-8 input bytes return clean exit 1 (no UnicodeDecodeError traceback)
+    bad_bytes = tmp_path / "bad.bin"
+    bad_bytes.write_bytes(b"\xff\xfe\x00\x00")
+    assert ttm.main([str(bad_bytes)]) == 1
+    assert "error:" in capsys.readouterr().err
+
+    # 3. Malformed prove witness/failure, non-dict outcome, and non-list misses return exit 1
+    for bad_payload in [
+        {
+            "version": 1,
+            "outcome": {"kind": "failed"},
+            "obligations": 1,
+            "failures": [
+                {
+                    "kind": "step_inductive",
+                    "pre": {"state": {"x": 0}},
+                    "post": {"state": {"x": 1}},
+                    "reachability": {"kind": "reachable", "witness": True},
+                }
+            ],
+        },
+        {
+            "version": 1,
+            "outcome": {"kind": "failed"},
+            "obligations": 1,
+            "failures": ["bad"],
+        },
+        {
+            "version": 1,
+            "outcome": "failed",
+            "trace": [{"action": None, "args": [], "state": {"x": 0}}],
+        },
+        {
+            "version": 1,
+            "outcome": {"kind": "diverges", "line": 2, "misses": "not-a-list"},
+            "behavior": [{"line": 1, "action": None, "args": [], "state": {"x": 0}}],
+        },
+    ]:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(bad_payload)))
+        assert ttm.main([]) == 1
+        assert "error:" in capsys.readouterr().err
+
+    # 4. spock test --json summary report rejected cleanly instead of 1-box diagram
+    test_summary = json.dumps(
+        {
+            "version": 1,
+            "passed": 1,
+            "failed": 0,
+            "seconds": 0.05,
+            "results": [{"spec": "a.spock", "model": "m", "passed": True}],
+        }
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(test_summary))
+    assert ttm.main([]) == 1
+    assert "spock test --json" in capsys.readouterr().err
+
+    # 5. Boolean back_to / out-of-range back_to rejected cleanly (never STrue)
+    for bad_back_to in [True, False, -1, 5]:
+        monkeypatch.setattr(
+            sys,
+            "stdin",
+            io.StringIO(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "outcome": {"kind": "property", "name": "live"},
+                        "trace": [{"action": None, "args": [], "state": {"x": 0}}],
+                        "back_to": bad_back_to,
+                    }
+                )
+            ),
+        )
+        assert ttm.main([]) == 1
+        assert "back_to" in capsys.readouterr().err
+
+    # 6. Boolean trace step line rejected cleanly (never LTrue)
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        io.StringIO(
+            json.dumps(
+                {
+                    "version": 1,
+                    "outcome": {"kind": "matches"},
+                    "behavior": [{"line": True, "action": None, "args": [], "state": {"x": 0}}],
+                }
+            )
+        ),
+    )
+    assert ttm.main([]) == 1
+    assert "non-integer 'line'" in capsys.readouterr().err
+
+    # 7. Valid 1-line NDJSON objects with reserved keys render cleanly
+    for ndjson_obj in [
+        {"obligations": ["t1"], "pc": "Idle"},
+        {"behavior": "active", "step": 1},
+        {"outcome": "Committed", "rm": "r1"},
+    ]:
+        rendered = _render_json(json.dumps(ndjson_obj) + "\n")
+        assert "  [*] --> S0" in rendered
+        assert "state " in rendered
+
+    # 8. --diff-only distinguishes bool vs int (top-level and nested)
+    diff_out = _render_json(
+        [
+            {"v": 0, "flag": 1, "xs": [0]},
+            {"v": False, "flag": True, "xs": [False]},
+        ],
+        diff_only=True,
+    )
+    s1_line = next(line for line in diff_out.splitlines() if "as S1" in line)
+    assert "(unchanged)" not in s1_line
+    assert "v = false" in s1_line
+    assert "flag = true" in s1_line
+    assert "xs = [false]" in s1_line
+
+    # 9. Closed stdout pipe exits 0 silently without BrokenPipeError or exit 120
+    probe_file = tmp_path / "probe.json"
+    probe_file.write_text(valid_check, encoding="utf-8")
+    proc = subprocess.Popen(
+        [sys.executable, str(SCRIPT_PATH), str(probe_file)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    assert proc.stdout is not None and proc.stderr is not None
+    proc.stdout.close()
+    stderr_text = proc.stderr.read().decode("utf-8")
+    assert proc.wait() == 0
+    assert stderr_text == ""

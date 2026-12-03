@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - code-walkthrough 1.4.0: line numbers on every quoted block (on by default, with diff numbering from the hunk header), file tours for added files with a line-keyed note list and a test table, and Phase 5 checks for numbering, tour coverage, quoted ranges and stale prose line numbers. Fixes four template layout bugs on phones and in long walkers, and a tab bug that let two groups under one parent switch each other's panes
 - comment-slop 1.7.0: a failure mode for comments that excuse a defect, a rule for repositories that ban comments, and a hand-off to delete-comment for repository-wide purges
 
+### Fixed
+- spock 1.1.1: hardens `scripts/trace_to_mermaid.py` against unhandled I/O/UTF-8/`BrokenPipeError` crashes, malformed report fields, boolean `back_to`/`line` coercion, `spock test --json` fallthrough, 1-line NDJSON key collisions, and `0`/`False` diff drops
+
 ## [0.61.0] - 2026-11-18
 
 ### Added

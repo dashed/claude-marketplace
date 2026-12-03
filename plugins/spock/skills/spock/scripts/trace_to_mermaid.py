@@ -5,11 +5,38 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+
+def _is_strict_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _as_outcome(data: dict[str, Any]) -> dict[str, Any]:
+    outcome = data.get("outcome")
+    if outcome is None:
+        return {}
+    if not isinstance(outcome, dict):
+        raise TraceError("report 'outcome' must be a JSON object")
+    return dict(outcome)
+
+
+def _json_equal(left: Any, right: Any) -> bool:
+    """Compare JSON values with strict type distinction (0 != False, 1 != True)."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            _json_equal(a, b) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(_json_equal(left[k], right[k]) for k in left)
+    return bool(left == right)
 
 
 class TraceError(ValueError):
@@ -187,7 +214,7 @@ def _format_miss(misses: list[Any]) -> tuple[str, str | None]:
 
 def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
     steps = data.get("trace")
-    outcome = data.get("outcome") or {}
+    outcome = _as_outcome(data)
     kind = outcome.get("kind")
     if not isinstance(steps, list) or not steps:
         raise TraceError(f"no trace steps to render (outcome: {kind or 'unknown'})")
@@ -220,7 +247,9 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
             )
 
     back_to = data.get("back_to")
-    if isinstance(back_to, int) and 0 <= back_to < len(steps):
+    if back_to is not None:
+        if not _is_strict_int(back_to) or not (0 <= back_to < len(steps)):
+            raise TraceError(f"invalid 'back_to' loop index: {back_to!r}")
         back_step = data.get("back_step")
         if isinstance(back_step, dict):
             loop_label = format_action(
@@ -236,7 +265,7 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
 
 
 def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
-    outcome = data.get("outcome") or {}
+    outcome = _as_outcome(data)
     kind = outcome.get("kind")
     failures = data.get("failures")
     if not isinstance(failures, list) or not failures:
@@ -245,6 +274,8 @@ def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
         raise TraceError(f"--failure-index {failure_index} out of range (0..{len(failures) - 1})")
 
     failure = failures[failure_index]
+    if not isinstance(failure, dict):
+        raise TraceError(f"proof failure {failure_index} must be a JSON object")
     f_kind = str(failure.get("kind") or "failure")
     target = str(failure.get("label") or failure.get("target") or f_kind)
     reason = f"breaks {f_kind}: {_strip_action_prefix(target)}"
@@ -255,56 +286,61 @@ def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
     nodes: list[TraceNode] = []
     edges: list[TraceEdge] = []
 
-    if isinstance(reach, dict) and reach.get("kind") == "reachable" and reach.get("witness"):
-        witness = reach["witness"]
-        for idx, step in enumerate(witness):
-            state, action, args, _ = _extract_step(step, f"witness step {idx}")
-            is_last = (idx == len(witness) - 1) and (post_step is None)
-            nodes.append(
-                TraceNode(
-                    node_id=f"S{idx}",
-                    header="Init" if idx == 0 else f"Step {idx}",
-                    state=state,
-                    note=reason if is_last else None,
-                    breaks=is_last,
-                )
-            )
-            if idx > 0:
-                edges.append(
-                    TraceEdge(
-                        src=f"S{idx - 1}",
-                        dst=f"S{idx}",
-                        label=format_action(action, args, default="step"),
+    raw_witness = reach.get("witness") if isinstance(reach, dict) else None
+    if isinstance(reach, dict) and reach.get("kind") == "reachable" and raw_witness is not None:
+        if not isinstance(raw_witness, list):
+            raise TraceError("proof reachability 'witness' must be a JSON array")
+        if raw_witness:
+            witness = raw_witness
+            for idx, step in enumerate(witness):
+                state, action, args, _ = _extract_step(step, f"witness step {idx}")
+                is_last = (idx == len(witness) - 1) and (post_step is None)
+                nodes.append(
+                    TraceNode(
+                        node_id=f"S{idx}",
+                        header="Init" if idx == 0 else f"Step {idx}",
+                        state=state,
+                        note=reason if is_last else None,
+                        breaks=is_last,
                     )
                 )
-        if post_step is not None:
-            post_state, post_act, post_args = post_step
-            post_idx = len(witness)
-            nodes.append(
-                TraceNode(
-                    node_id=f"S{post_idx}",
-                    header=f"Step {post_idx}",
-                    state=post_state,
-                    note=reason,
-                    breaks=True,
+                if idx > 0:
+                    edges.append(
+                        TraceEdge(
+                            src=f"S{idx - 1}",
+                            dst=f"S{idx}",
+                            label=format_action(action, args, default="step"),
+                        )
+                    )
+            if post_step is not None:
+                post_state, post_act, post_args = post_step
+                post_idx = len(witness)
+                nodes.append(
+                    TraceNode(
+                        node_id=f"S{post_idx}",
+                        header=f"Step {post_idx}",
+                        state=post_state,
+                        note=reason,
+                        breaks=True,
+                    )
                 )
-            )
-            edges.append(
-                TraceEdge(
-                    src=f"S{post_idx - 1}",
-                    dst=f"S{post_idx}",
-                    label=format_action(
-                        post_act or failure.get("action"), post_args, default="step"
-                    ),
+                edges.append(
+                    TraceEdge(
+                        src=f"S{post_idx - 1}",
+                        dst=f"S{post_idx}",
+                        label=format_action(
+                            post_act or failure.get("action"), post_args, default="step"
+                        ),
+                    )
                 )
-            )
-        return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+            return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
 
-    unreached_depth = (
+    raw_depth = (
         reach.get("depth")
         if isinstance(reach, dict) and reach.get("kind") == "unreachable"
         else None
     )
+    unreached_depth = raw_depth if _is_strict_int(raw_depth) else None
     pre_header = (
         f"CTI pre-state (unreached within depth {unreached_depth})"
         if unreached_depth is not None
@@ -361,7 +397,7 @@ def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
 
 def _from_trace(data: dict[str, Any]) -> TraceDiagram:
     behavior = data.get("behavior")
-    outcome = data.get("outcome") or {}
+    outcome = _as_outcome(data)
     kind = outcome.get("kind")
     if not isinstance(behavior, list):
         raise TraceError("trace JSON is missing a 'behavior' array")
@@ -369,6 +405,8 @@ def _from_trace(data: dict[str, Any]) -> TraceDiagram:
     comments: list[str] = []
     if kind == "coverage":
         errors = outcome.get("errors") or []
+        if not isinstance(errors, list):
+            raise TraceError("coverage outcome 'errors' must be a JSON array")
         if errors:
             comments.append(f"coverage gate failed: {'; '.join(str(e) for e in errors)}")
 
@@ -382,7 +420,9 @@ def _from_trace(data: dict[str, Any]) -> TraceDiagram:
 
     for idx, step in enumerate(behavior):
         state, action, args, line = _extract_step(step, f"behavior step {idx}")
-        if isinstance(line, int):
+        if line is not None and not _is_strict_int(line):
+            raise TraceError(f"behavior step {idx} has non-integer 'line': {line!r}")
+        if _is_strict_int(line):
             header = f"Step {idx} (L{line})"
         elif line is None and idx > 0:
             header = f"Step {idx} (hidden)"
@@ -410,8 +450,11 @@ def _from_trace(data: dict[str, Any]) -> TraceDiagram:
 
     if kind == "diverges":
         div_line = outcome.get("line")
-        div_header = f"Line {div_line} diverges" if div_line is not None else "Trace diverges"
-        edge_label, note_text = _format_miss(outcome.get("misses") or [])
+        div_header = f"Line {div_line} diverges" if _is_strict_int(div_line) else "Trace diverges"
+        raw_misses = outcome.get("misses")
+        if raw_misses is not None and not isinstance(raw_misses, list):
+            raise TraceError("trace outcome 'misses' must be a JSON array")
+        edge_label, note_text = _format_miss(raw_misses or [])
         nodes.append(
             TraceNode(
                 node_id="Diverge",
@@ -489,12 +532,28 @@ def parse_input(raw_text: str, *, failure_index: int = 0) -> TraceDiagram:
     if not isinstance(parsed, dict):
         raise TraceError("expected a JSON object or NDJSON lines")
 
-    if "behavior" in parsed:
-        return _from_trace(parsed)
-    if "obligations" in parsed or "failures" in parsed:
-        return _from_prove(parsed, failure_index=failure_index)
-    if "trace" in parsed and isinstance(parsed["trace"], list):
-        return _from_check_or_symbolic(parsed)
+    has_report_version = _is_strict_int(parsed.get("version"))
+    has_outcome_obj = isinstance(parsed.get("outcome"), dict)
+    is_spock_report = (
+        has_report_version and ("outcome" in parsed or isinstance(parsed.get("results"), list))
+    ) or (
+        has_outcome_obj
+        and any(k in parsed for k in ("behavior", "obligations", "failures", "trace"))
+    )
+
+    if is_spock_report:
+        if "behavior" in parsed:
+            return _from_trace(parsed)
+        if "obligations" in parsed or "failures" in parsed:
+            return _from_prove(parsed, failure_index=failure_index)
+        if "trace" in parsed and isinstance(parsed["trace"], list):
+            return _from_check_or_symbolic(parsed)
+        if isinstance(parsed.get("results"), list):
+            raise TraceError(
+                "spock test --json summary reports do not contain traces; "
+                "pass spock check/prove/trace --json output instead"
+            )
+        raise TraceError("unrecognized spock JSON report format")
     return _from_ndjson_steps([parsed])
 
 
@@ -513,7 +572,7 @@ def _select_fields(
     changed = [
         f"{k} = {format_value(state[k])}"
         for k in keys
-        if k not in prev_state or state[k] != prev_state[k]
+        if k not in prev_state or not _json_equal(state[k], prev_state[k])
     ]
     if not fields_filter:
         for removed in prev_state:
@@ -629,6 +688,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _quiet_broken_pipe() -> None:
+    """Redirect stdout fd to /dev/null on BrokenPipeError so interpreter exit stays quiet."""
+    devnull: int | None = None
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (OSError, ValueError, AttributeError):
+        pass
+    finally:
+        if devnull is not None:
+            os.close(devnull)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point."""
     args = build_parser().parse_args(argv)
@@ -646,14 +718,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             direction=args.direction,
             title=args.title,
         )
-    except (OSError, TraceError) as exc:
+        if args.out is not None:
+            args.out.write_text(rendered, encoding="utf-8")
+        else:
+            sys.stdout.write(rendered)
+            sys.stdout.flush()
+    except BrokenPipeError:
+        _quiet_broken_pipe()
+        return 0
+    except (OSError, UnicodeDecodeError, TraceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-
-    if args.out is not None:
-        args.out.write_text(rendered, encoding="utf-8")
-    else:
-        sys.stdout.write(rendered)
     return 0
 
 
