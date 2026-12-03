@@ -1,6 +1,6 @@
 # Bounded Symbolic Checking & Unbounded Inductive Proofs
 
-Covers `spock check --symbolic`, `spock prove`, `spock test` auto-dispatch, CTI triage, and current `spock 0.10.0` SMT boundaries (RFD0009, `crates/spock/{src/prove.rs,src/test_cmd.rs,tests/prove.rs}`).
+Covers `spock check --symbolic`, `spock prove`, `spock test` auto-dispatch, CTI triage, and current `spock 0.11.0` SMT boundaries (RFD0009, `crates/spock/{src/prove.rs,src/test_cmd.rs,tests/prove.rs}`).
 
 ## Explicit vs Symbolic BMC vs Inductive Proof
 
@@ -113,9 +113,9 @@ When consecution or safety fails (exit `12`), `spock prove` decodes a concrete `
 
 Tip: if you tentatively add a clause to `inductive` to block an unresolved (`> N`-step) `pre-state` and that clause is actually false on deep reachable states, `spock prove` will push the counterexample backwards toward `Init` on subsequent runs until the reachable violation surfaces within `--triage-depth`.
 
-## Solver Tips & v0.10.0 Feature Boundaries
+## Solver Tips & v0.11.0 Feature Boundaries
 
 - **Cardinals on unbounded sets/maps**: `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are translated directly without finite unrolling. Avoid general arithmetic over arbitrary-size `.len()` when `all` / `any` quantifiers suffice.
 - **Handling `unknown` / timeout (exit `15`)**: Split large `inductive` predicates into separate functions, raise `--timeout 30`, test `--solver cvc5`, and inspect generated SMT-LIB2 with `--dump-smt`.
 - **Caching**: Both `spock prove` and `spock test` cache proof results (`--no-cache`, `--cache-dir`).
-- **`spock 0.10.0` implementation boundary**: `spock prove` and `spock check --symbolic` are fully shipped. RFD0009 proposals for inline `where` type refinements, `requires`/`ensures` function contracts, and `spock export --lean` are still draft RFD items and are not yet parsed in `spock 0.10.0`.
+- **`spock 0.11.0` implementation boundary**: `spock prove` and `spock check --symbolic` are fully shipped. RFD0009 proposals for inline `where` type refinements, `requires`/`ensures` function contracts, and `spock export --lean` are still draft RFD items and are not yet parsed in `spock 0.11.0`.

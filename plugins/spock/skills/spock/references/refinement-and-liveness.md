@@ -91,4 +91,4 @@ impl State {
   - `spock` refuses constants that name individual symmetric atoms (e.g., `const LEADER: Acceptor = a1;`).
   - `choose x in s { p }` picks the least element in canonical order and breaks symmetry — never rely on `choose` over a symmetric type if the choice matters.
   - Permutation groups larger than `9! = 362,880` are rejected to avoid excessive per-state canonicalization cost.
-- **`view = State::view;`**: RFD0007 specifies state projection views (`view = ...`), though the upstream skill notes runtime `view` evaluation is not yet enabled in `spock 0.10.0` (prefer explicit state fields or `statechart --view` when projection views are required).
+- **`view = State::view;`**: RFD0007 specifies state projection views (`view = ...`), though the upstream skill notes runtime `view` evaluation is not yet enabled in `spock 0.11.0`, which rejects a model with `view` (exit `150`: "the engine doesn't check views yet") (prefer explicit state fields or `statechart --view` when projection views are required).

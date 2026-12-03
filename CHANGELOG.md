@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - abstraction-discovery 1.0.0: orchestrator skill uniting `statechart` and `spock` for verification-guided redesign (trigger threshold + early local-fix exit, propose-and-verify default mode, 4-stage gated workflow dogfooded in `notes/abstraction-discovery/`, hazard-aware abstraction catalog + Rust Enforcement Appendix, Displacement & 3-Tier Guarantee Ledgers, and verified `permit_pool` before/after example)
 - statechart 1.5.2, spock 1.2.1, & code-walkthrough 1.7.2: cross-links routing architectural simplification requests to `abstraction-discovery`
 
+### Changed
+- spock 1.2.3: updated for `spock 0.11.0`: `spock check --gpu` (GPU safety checking with CPU fallback), stricter trace input (`{}` for a struct that has fields), nested-field trace coverage (`p.a`), `Option<Int>` into `Option<lo..=hi>`, and `spock_trace = "0.11"`; examples corpus re-verified `18/18`
+
 ### Fixed
 - statechart 1.5.5: `report.md` names the engine that checked (`everystate reached …` in place of `TLC reached …` when everystate ran), since the two engines can give different counterexamples for rules that must hold in the end
 - statechart 1.5.3: formally verified in `notes/statechart/spock/` (`12/12` models) and fixed `check_assumptions()` so rules left unchecked (`not_checked`) in single-assumption runs never enter the combined `all` relaxation run or trigger false `"together"` reports

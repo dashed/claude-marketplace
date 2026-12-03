@@ -17,7 +17,7 @@ run against the spec and its invariants.
 ## When to use spock vs statechart
 
 - **Use `spock`** when you want a statically typed `.spock` specification, native compiled model checking (`spock check`), unbounded inductive proofs (`spock prove`), bounded SMT symbolic checking (`spock check --symbolic --depth N`), spec refinement (`refines`), `expect`-driven regression test suites (`spock test`), or runtime Rust/`spock_trace` trace validation without needing a full-graph diagram.
-- **Diagram boundary (`spock v0.10.0`)**: `spock` emits only single counterexample, temporal lasso, CTI, or execution traces (human-readable text or `--json`); it does not dump the full reachable state graph or generate Mermaid statecharts. To render a single failing path or execution trace as a Mermaid `stateDiagram-v2`, pipe `--json` (or `.jsonl`) into [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) (e.g., `spock check --json spec.spock | python3 scripts/trace_to_mermaid.py --diff-only`).
+- **Diagram boundary (`spock 0.11.0`)**: `spock` emits only single counterexample, temporal lasso, CTI, or execution traces (human-readable text or `--json`); it does not dump the full reachable state graph or generate Mermaid statecharts. To render a single failing path or execution trace as a Mermaid `stateDiagram-v2`, pipe `--json` (or `.jsonl`) into [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) (e.g., `spock check --json spec.spock | python3 scripts/trace_to_mermaid.py --diff-only`).
 - **Use `statechart`** when you want to check a **TLA+** model (with TLC or `everystate`) and generate a **full reachable Mermaid statechart** in plain reader words (with Python views, `breaks`/`mayBreak` marks, `--chart-budget`/`--witness`, `Assume_*` sensitivity reruns, or embedding into an interactive `code-walkthrough` explainer).
 - **Use `abstraction-discovery`** when diagnosing recurring failure classes, distributed writers, or caller-enforced invariants to design, prove (`refines` / `spock prove`), and enforce a deeper abstraction while deleting displaced code.
 - **Use `implementation-simplification`** when applying subtractive verification (reachability witnesses, guard implication / `refines` proofs, boundary audits, and negative controls) to safely delete redundant guards, shadow state, locks, or premature abstractions.
@@ -33,7 +33,7 @@ Read the reference file that fits what you are authoring or debugging:
 | [references/language-guide.md](references/language-guide.md) | End-to-end RFD0001 language walkthrough (`lost_update.spock`), Spock ↔ TLA+ operator table, actions (`one_of`, `require let`), temporal/fairness examples, and full `model` guide |
 | [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
 | [references/cli-and-json.md](references/cli-and-json.md) | All CLI options (`check`, `prove`, `trace`, `test`, `skill`), environment variables, exit codes (`0`–`150`), and exact `--json` schemas |
-| [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and `spock 0.10.0` SMT boundaries |
+| [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and `spock 0.11.0` SMT boundaries |
 | [references/trace-validation.md](references/trace-validation.md) | NDJSON partial/hidden traces, coverage gates (`exit 16`), `spock_trace` Rust API (`tracing::Layer`, `log::Logger`, JSON/OTel adapters, `CoverageSuite`) |
 | [references/refinement-and-liveness.md](references/refinement-and-liveness.md) | Multi-file `use`, `spec` & typed `refines`, temporal/fairness rules (`leads_to`, `weakly_fair`, `strongly_fair`), lassos, and `symmetry` traps |
 | [references/examples/README.md](references/examples/README.md) | Runnable, verified `.spock` reference corpus (`tcommit`, `tcommit_unbounded` proof, `two_phase`, allocators, `ewd840`, `paxos` tower, `disruptor_spmc`) |
@@ -338,6 +338,7 @@ A model picks the values to check with and what must hold. A file may have sever
 | `spock` | defaults to `spock test` across `.` (skips dotfiles, `target`, `node_modules`, `dist`) |
 | `spock check FILE` | checks the file's only model |
 | `spock check FILE --model NAME` | checks one model of several |
+| `spock check FILE --gpu` | checks safety on the GPU (Metal on macOS, CUDA on Linux) when the model allows it, and on the CPU otherwise |
 | `spock check FILE --symbolic --depth N` | bounded symbolic model checking via SMT up to N steps |
 | `spock prove FILE [--model NAME]` | automatic inductive proof (pure-Rust EPR + Z3/cvc5) |
 | `spock test [PATHS...]` | runs every model in files/dirs in parallel against its `expect` |
@@ -364,6 +365,11 @@ A model picks the values to check with and what must hold. A file may have sever
 
 - A check of the same model with the same options by the same build answers from the cache,
   and says so on stderr. Use `--no-cache` when timing.
+- `spock check --gpu` checks invariants, step properties and deadlock on the GPU, and says
+  so on stderr. A model the GPU can't check, such as one with temporal `properties` or
+  `symmetry`, is checked on the CPU, and stderr says why. A violation is replayed on the
+  CPU, so the behavior reported is the same shortest one. `--gpu` never answers from the
+  cache, and can't be combined with `--symbolic`.
 - `--json` prints `version`, `spec`, `model`, `outcome`, `distinct`, `generated`, `depth`,
   `seconds`, `unchecked` and `trace`. `outcome.kind` is `ok`, `assumption`, `invariant`,
   `step_property`, `property`, `deadlock` or `error`. A violation has a `name`, and an error
@@ -390,22 +396,23 @@ hidden and logged state or step along the trace (exiting 12 or 13 on a violation
 
 - A line without an action is any step, or none. Leave a field out to say it wasn't
   observed; `null` is `None` in an `Option` (and an unknown positional argument in `args`),
-  and an error for any other state field. A line may give one key of a map as a path:
-  `{"status[w1]": "Idle"}`.
+  and an error for any other state field, as is `{}` for a struct that has fields. A line
+  may give one key of a map as a path: `{"status[w1]": "Idle"}`.
 - Steps the system can't log, such as a lost message, go in the model's `hidden`. Any
   number of them may come between two lines.
 - Log a step while the code still holds what makes it atomic, such as its lock. Otherwise
   another step can come between the change and its line.
 - Enforce trace coverage with `--require-all-actions`, `--require-actions a,b`,
   `--require-all-fields`, `--require-fields f,g`, and `--max-stutters N` (exit 16 on a
-  coverage failure; `--json` always includes `"coverage"`).
+  coverage failure; `--json` always includes `"coverage"`). A nested struct's fields count
+  one by one, as `p.a` and `p.b`: `--require-fields p` needs all of them.
 - On a failed `spock prove`, spock automatically triages CTI pre-states up to
   `--triage-depth N` (default 6; 0 disables): a reachable witness on a safety obligation
   is a modeled bug, a reachable witness on an `inductive` helper means the helper is false,
   and `"unreachable within N steps"` only means unreached within depth `N` (not proven
   unreachable beyond `N` — verify semantically before strengthening `inductive`).
 
-In a Rust test, with `spock_trace` and `serde_json`:
+In a Rust test, with `spock_trace = "0.11"` and `serde_json = "1"`:
 
 ```rust
 use serde_json::json;
@@ -473,4 +480,4 @@ and engine, depend on `spock_trace` with `default-features = false`.
 
 ## Credits
 
-Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`. Added the `references/` suite (agent spec/proof-writing playbook, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.
+Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`, and updated to `v0.11.0` (`36478e0`). Added the `references/` suite (agent spec/proof-writing playbook, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.

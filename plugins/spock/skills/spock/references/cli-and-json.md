@@ -1,6 +1,6 @@
 # Spock CLI, Exit Codes, Caching, & JSON Schemas
 
-Verified against `spock 0.10.0` (`crates/spock/src/{main,prove,test_cmd,trace,json}.rs`).
+Verified against `spock 0.11.0` (`crates/spock/src/{main,prove,test_cmd,trace,json}.rs`).
 
 ## Commands & Options
 
@@ -24,6 +24,7 @@ Bare `spock` defaults to `spock test .` (recursively finding `.spock` files, ski
 | `--workers <N>` | Worker threads (default: one per core) |
 | `--max-distinct <N>` | Abort with error once `N` distinct states are stored |
 | `--ir` | Print lowered `spock_ir::Program` and exit `0` |
+| `--gpu` | Check safety on the GPU (RFD0010: Metal on macOS, CUDA on Linux). stderr says `spock: checked on Metal GPU (...)`, or why the model is ineligible (temporal `properties`, `symmetry`, ...) before it is checked on the CPU. A violation is replayed on the CPU for the same shortest behavior. Never answers from the cache; conflicts with `--symbolic` (exit `2`) |
 | `--json` | Emit single JSON report object |
 | `--no-cache` / `--cache-dir <DIR>` | Control result cache (`check` explicit mode only) |
 | `--symbolic` | Run bounded SMT checking (`RFD0009`) instead of compiled explicit search |
@@ -55,8 +56,8 @@ Bare `spock` defaults to `spock test .` (recursively finding `.spock` files, ski
 | `--max-states <N>` | Abort if nondeterministic frontier exceeds `N` candidate states (default `1_000_000`) |
 | `--require-all-actions` | Exit `16` unless every leaf action reachable from `next` fired |
 | `--require-actions <ACTION>` | Require specific actions (`foo` or `State::foo`; comma-separated or repeatable) |
-| `--require-all-fields` | Exit `16` unless every `State` field path was observed in `trace` |
-| `--require-fields <FIELD>` | Require specific `State` field names (comma-separated or repeatable) |
+| `--require-all-fields` | Exit `16` unless every `State` field path was observed in `trace`; a nested struct's fields are separate paths (`p.a`, `p.b`) |
+| `--require-fields <FIELD>` | Require specific `State` fields (comma-separated or repeatable): `p.a` needs that path, and a struct field `p` needs every `p.*` path |
 | `--max-stutters <N>` | Exit `16` if pure-stutter steps exceed `N` |
 | `--json` | Emit structured JSON report (`behavior`, `misses`, `coverage`) |
 
@@ -65,7 +66,7 @@ Prints the bundled upstream `SKILL.md` to stdout.
 
 ## Caching & Environment Variables
 
-- **`SPOCK_CACHE_DIR`**: Overrides the default cache location (`--no-cache` bypasses reading & writing; use `--no-cache` when benchmarking). Cache keys incorporate the spec, transitive `use` files, model, options, and compiler build.
+- **`SPOCK_CACHE_DIR`**: Overrides the default cache location (`--no-cache` bypasses reading & writing; use `--no-cache` when benchmarking). Cache keys incorporate the spec, transitive `use` files, model, options, and compiler build. `spock check --gpu` neither reads nor writes the cache.
 - **`SPOCK_TRACE_DIR`**: Directory where `spock_trace::Trace::for_test(name)` automatically writes `<name>.jsonl` traces during `cargo test`.
 - **`NO_COLOR`**: Disables ANSI color output when set.
 

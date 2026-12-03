@@ -1,6 +1,6 @@
 # Spock Language Reference
 
-Verified against `spock 0.10.0` (`crates/spock_syntax/src/lexer.rs` & RFD0001). See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table.
+Verified against `spock 0.11.0` (`crates/spock_syntax/src/lexer.rs` & RFD0001). See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table.
 
 ## Lexical Structure & Keywords
 
@@ -52,6 +52,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - Every `const`, field, parameter, and return type must be explicitly typed.
 - Empty `{}`, `[]`, and `None` require an expected type from context (field, parameter, return type, `let x: T = ...`, or sibling `if`/`match` branch).
 - Any `State` field (or nested map/variant inside `State`) containing a range (`x: 0..=2`, `pc: Map<Proc, 0..N>`) is automatically checked on every reachable state before user `invariants` as `State.x: 0..=2`.
+- An `Option<Int>` value can be stored where an `Option<lo..=hi>` is expected (`let v: Option<Int> = Some(x); Self { ..self, o: v }`); the range is still checked, so `Some(7)` in `o: Option<0..=2>` violates `State.o: Option<0..=2>`.
 
 ## Operator Precedence & Evaluation Rules
 

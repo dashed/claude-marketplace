@@ -4,6 +4,16 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.3] - 2026-12-03
+
+### Changed
+- Updated for `spock 0.11.0` (upstream `v0.11.0`, `36478e0`); every claim below was checked against the 0.11.0 binary, and the `references/examples/` corpus still passes `18/18` with the same state counts (`tcommit_unbounded.spock` still proves `38/38`).
+- `SKILL.md` and `references/cli-and-json.md` document `spock check --gpu`: safety checked on the GPU (Metal on macOS, CUDA on Linux), CPU fallback with the reason on stderr for models with temporal `properties` or `symmetry`, violations replayed on the CPU for the same shortest behavior, no result cache, and no `--symbolic`.
+- `SKILL.md`, `references/trace-validation.md` and `references/cli-and-json.md`: `{}` for a struct that has fields is an error in a trace, like `null` for a field that isn't an `Option`; nested struct fields are covered one by one (`p.a`, `p.b`), and `--require-fields p` needs all of them.
+- `references/language-reference.md`: an `Option<Int>` value can go where an `Option<lo..=hi>` is expected, and the range is still checked.
+- `spock_trace` version `0.11`, and the `0.10.0` version labels in `references/` now say `0.11.0` (views, `requires`/`ensures`, `where` refinements and `spock export --lean` are still unsupported).
+- `references/examples/README.md` says that `tcommit_unbounded.spock` needs `z3` on `PATH`.
+
 ## [1.2.2] - 2026-12-03
 
 ### Added
