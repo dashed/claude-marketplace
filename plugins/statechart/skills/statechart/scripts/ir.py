@@ -376,6 +376,8 @@ class CheckResult:
     witness_path: WitnessPath | None = None
     projected: ProjectedData | None = None
     checker: str = "TLC"
+    undrawn: list[str] = field(default_factory=list)
+    """The rules that break in a state that TLC checks past the constraints and the chart does not draw."""
 
 
 @dataclass(eq=False)
@@ -429,6 +431,21 @@ class Region:
 
 
 @dataclass(eq=False)
+class Unseen:
+    """What the marks cannot show when the chart may not draw every state.
+
+    A state with no mark can still break each rule in `rules`: each state rule that breaks, or
+    under constraints only those that break in a checked state that the chart does not draw.
+    When `capped`, no chart state gets `breaks`, because it can stand for model states that
+    the chart does not draw. It is False only when the view has no state(), so that each chart
+    state is one model state.
+    """
+
+    rules: list[str]
+    capped: bool
+
+
+@dataclass(eq=False)
 class Chart:
     title: str | None
     regions: list[Region]
@@ -439,6 +456,7 @@ class Chart:
     paths: list[str]
     loops: list[str]
     lie: str | None = None
+    unseen: Unseen | None = None
 
 
 class StatechartError(Exception):

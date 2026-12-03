@@ -1141,6 +1141,9 @@ def test_witness_over_budget_modes_offline(tmp_path: Path) -> None:
     assert "the chart draws only the witness for Done:" in report_clean
     assert "## Witness: Done" in report_clean
     assert "The shortest witness has 1 step:" in report_clean
+    # Every rule holds in every state, so a state with no mark holds them all.
+    assert "no mark" not in report_clean
+    assert "no mark" not in read(out_clean / "chart.mmd")
 
     # 2. Over-budget with broken invariant + reachable witness
     bug_case = tmp_path / "bug"
@@ -1176,6 +1179,8 @@ def test_witness_over_budget_modes_offline(tmp_path: Path) -> None:
     assert "the chart draws the bug paths and the witness for Done:" in report_bug
     assert "## Safe breaks" in report_bug
     assert "## Witness: Done" in report_bug
+    assert UNSEEN_REPORT in report_bug
+    assert f": {UNSEEN}\n" in read(out_bug / "chart.mmd")
 
     # 3. Unreachable witness
     unreach_case = tmp_path / "unreach"
@@ -1228,6 +1233,225 @@ def test_witness_over_budget_modes_offline(tmp_path: Path) -> None:
         assert r_err.returncode == 2
         assert "zero-arity operator" in r_err.stderr
         assert not log_err.exists()
+
+
+UNSEEN = "A state with no mark can still break Safe"
+UNSEEN_REPORT = (
+    "The marks show only where the drawn states break a rule, so a state with no mark can "
+    "still break Safe."
+)
+CAPPED_REPORT = (
+    "A chart state can stand for states that the chart does not draw, so a mark says at most "
+    "that a rule breaks in some cases."
+)
+
+
+def _paths_case(
+    folder: Path, variables: list[str], trace: list[tuple[str, list[tuple[str, str]]]]
+) -> None:
+    """A model above the chart budget whose rule Safe breaks at the end of `trace`."""
+    folder.mkdir()
+    (folder / "Flow.tla").write_text("---- MODULE Flow ----\n====\n", encoding="utf-8")
+    (folder / "Flow.cfg").write_text(
+        "INIT Init\nNEXT Next\nINVARIANT Safe\nCHECK_DEADLOCK FALSE\n", encoding="utf-8"
+    )
+    (folder / "sany.out").write_text(_sany_xml("Flow", variables, []), encoding="utf-8")
+    (folder / "verdict-1.out").write_text(_tlc_break_steps_out("Safe", trace, 600), "utf-8")
+    (folder / "verdict-1.exit").write_text("12", encoding="utf-8")
+    (folder / "verdict-2.out").write_text(_tlc_hold_out(600), encoding="utf-8")
+
+
+def test_a_paths_chart_never_claims_that_every_state_behind_a_merged_state_breaks(
+    tmp_path: Path,
+) -> None:
+    case = tmp_path / "flow"
+    _paths_case(case, ["s"], [("Init", [("s", '"init"')]), ("Fail", [("s", '"bad"')])])
+    (case / "view.py").write_text(
+        "def state(v):\n"
+        "    return 'The flow starts' if v['s'] == 'init' else 'The flow has ended'\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    r = _run_clean_env(
+        str(case / "Flow.tla"), "--view", str(case / "view.py"), "--out", str(out), env=replay(case)
+    )
+    assert r.stderr == ""
+    assert r.returncode == 1
+    # "The flow has ended" stands for every state that ends the flow, and the chart draws one.
+    assert read(out / "chart.mmd") == "\n".join(
+        [
+            "stateDiagram-v2",
+            '  state "Legend" as legend {',
+            "    lg0: Breaks Safe in some cases",
+            "    lg1: Path to the Safe bug",
+            f"    lg2: {UNSEEN}",
+            "  }",
+            "  class lg0 mayBreak",
+            "  class lg1 bugPath",
+            "  s0: The flow starts",
+            "  s1: The flow has ended",
+            "  [*] --> s0",
+            "  s0 --> s1: Fail",
+            "  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06",
+            "  class s0 bugPath",
+            "  class s1 mayBreak",
+            "  class s1 bugPath",
+            "",
+        ]
+    )
+    report = read(out / "report.md").splitlines()
+    assert report[2:5] == [
+        "TLC reached more states than the chart budget of 500, so the chart draws only the bug "
+        "paths: 2 states and 1 arrows.",
+        UNSEEN_REPORT,
+        CAPPED_REPORT,
+    ]
+
+    # Without state(), each chart state is one model state, so the end of the path breaks Safe.
+    plain = tmp_path / "plain"
+    r = _run_clean_env(str(case / "Flow.tla"), "--out", str(plain), env=replay(case))
+    assert r.returncode == 1
+    chart = read(plain / "chart.mmd")
+    assert "    lg0: Breaks Safe\n" in chart
+    assert f"    lg2: {UNSEEN}\n" in chart
+    assert "  class s1 breaks\n" in chart
+    report = read(plain / "report.md")
+    assert UNSEEN_REPORT in report
+    assert CAPPED_REPORT not in report
+
+
+def test_a_paths_chart_shows_no_region_state_clean(tmp_path: Path) -> None:
+    case = tmp_path / "regions"
+    _paths_case(
+        case,
+        ["power", "job"],
+        [
+            ("Init", [("power", '"off"'), ("job", '"idle"')]),
+            ("TurnOn", [("power", '"on"'), ("job", '"idle"')]),
+        ],
+    )
+    (case / "view.py").write_text(
+        "def state(v):\n"
+        "    return {'Power': f\"The power is {v['power']}\", 'Job': f\"The job is {v['job']}\"}\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    r = _run_clean_env(
+        str(case / "Flow.tla"), "--view", str(case / "view.py"), "--out", str(out), env=replay(case)
+    )
+    assert r.stderr == ""
+    assert r.returncode == 1
+    chart = read(out / "chart.mmd")
+    states = dict(line.strip().split(": ", 1) for line in chart.splitlines() if ": The " in line)
+    marked = {
+        states[sid]: cls
+        for sid, cls in (line.split()[1:] for line in chart.splitlines() if " class s" in line)
+        if cls in ("breaks", "mayBreak")
+    }
+    # A drawn state where the power is off and Safe holds does not show that every state where
+    # the job is idle and the power is off holds Safe: the chart did not draw them all.
+    assert marked == {"The power is on": "mayBreak", "The job is idle": "mayBreak"}
+    assert f": {UNSEEN}\n" in chart
+    assert (
+        "In each region, a state can have a mark even if no rule breaks in some of its combinations "
+        "with the other regions."
+    ) in read(out / "report.md")
+
+
+@pytest.mark.parametrize("streamed", [[], ["--chart-budget", "501"]])
+def test_a_stopped_drawing_run_never_claims_that_every_state_behind_a_merged_state_breaks(
+    streamed: list[str], tmp_path: Path
+) -> None:
+    case = tmp_path / "TypeGuard"
+    shutil.copytree(CORPUS / "TypeGuard", case)
+    (case / "view.py").write_text(
+        "def state(v):\n"
+        "    return 'The count is past one' if v['x'] >= 2 else f\"The count is {v['x']}\"\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    r = run(
+        str(case / "TypeGuard.tla"),
+        *view_args(case),
+        *streamed,
+        "--out",
+        str(out),
+        env=replay(case),
+    )
+    assert r.stderr == ""
+    assert r.returncode == 1
+    chart = read(out / "chart.mmd")
+    assert "    lg0: Breaks TypeOK in some cases\n" in chart
+    assert "  class s2 mayBreak\n" in chart
+    assert "breaks" not in chart.replace("Breaks", "")
+    assert "    lg2: A state with no mark can still break TypeOK\n" in chart
+    report = read(out / "report.md")
+    assert (
+        "TLC stopped the drawing run with exit 76, so the chart draws only the states that it "
+        "reached before it stopped.\nThe marks show only where the drawn states break a rule, so "
+        f"a state with no mark can still break TypeOK.\n{CAPPED_REPORT}\n"
+    ) in report
+
+
+@pytest.mark.parametrize("streamed", [[], ["--chart-budget", "501"]])
+def test_under_constraints_a_merging_view_names_the_rules_that_break_in_undrawn_states(
+    streamed: list[str], tmp_path: Path
+) -> None:
+    case = tmp_path / "CounterView"
+    shutil.copytree(CORPUS / "CounterView", case)
+    # TLC also reports x = 7, a state past the constraints that breaks NotOdd and ends no path,
+    # so the chart does not draw it, although "odd" stands for it.
+    run_out = case / "ChartRun.out"
+    recorded = run_out.read_text(encoding="utf-8")
+    last = '<<"chart", <<5>>, {"NotFive", "NotOdd"}>>\n'
+    run_out.write_text(recorded.replace(last, f'{last}<<"chart", <<7>>, {{"NotOdd"}}>>\n'), "utf-8")
+    out = tmp_path / "out"
+    r = run(
+        str(case / "CounterView.tla"),
+        *view_args(case),
+        *streamed,
+        "--out",
+        str(out),
+        env=replay(case),
+    )
+    assert r.stderr == ""
+    assert r.returncode == 1
+    assert "    lg2: A state with no mark can still break NotOdd\n" in read(out / "chart.mmd")
+    report = read(out / "report.md")
+    assert (
+        "The marks show only where the drawn states break a rule, so a state with no mark can "
+        "still break NotOdd.\n"
+    ) in report
+    assert CAPPED_REPORT in report
+
+    # Without state(), x = 7 would be a chart state of its own, so the marks stay complete.
+    plain = tmp_path / "plain"
+    r = run(str(case / "CounterView.tla"), *streamed, "--out", str(plain), env=replay(case))
+    assert r.returncode == 1
+    assert "no mark" not in read(plain / "chart.mmd") + read(plain / "report.md")
+    assert "in some cases" not in read(plain / "report.md")
+
+
+def test_a_streamed_chart_under_constraints_with_a_merging_view_gets_the_same_marks(
+    tmp_path: Path,
+) -> None:
+    # The streamed report orders tied bug paths differently, so compare its head only.
+    case = CORPUS / "CounterView"
+    out = tmp_path / "out"
+    r = run(
+        str(case / "CounterView.tla"),
+        *view_args(case),
+        "--chart-budget",
+        "501",
+        "--out",
+        str(out),
+        env=replay(case),
+    )
+    assert r.stderr == ""
+    assert r.returncode == 1
+    assert read(out / "chart.mmd") == read(case / "chart.mmd")
+    head = read(case / "report.md").split("\n## ")[0]
+    assert read(out / "report.md").split("\n## ")[0] == head
 
 
 @pytest.mark.skipif(

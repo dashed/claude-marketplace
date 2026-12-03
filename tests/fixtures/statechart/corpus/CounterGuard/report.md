@@ -2,6 +2,7 @@
 
 TLC reached 2 states and 1 steps. The chart draws 2 states and 1 arrows.
 TLC stopped the drawing run with exit 75, so the chart draws only the states that it reached before it stopped.
+The marks show only where the drawn states break a rule, so a state with no mark can still break TypeOK.
 
 ## TypeOK breaks
 TLC found a counterexample. It is in tlc-TypeOK.out.

@@ -19,6 +19,7 @@ from ir import (
     Region,
     Rule,
     StatechartError,
+    Unseen,
     View,
     Walk,
     append,
@@ -46,7 +47,12 @@ class _RegionMove:
 
 
 def draw_regions(
-    walked: Walk, labels: Labels, order: list[int], found: list[Bug], view: View
+    walked: Walk,
+    labels: Labels,
+    order: list[int],
+    found: list[Bug],
+    view: View,
+    unseen: Unseen | None = None,
 ) -> Chart:
     tla = walked.states
     index = walked.index
@@ -91,7 +97,9 @@ def draw_regions(
             c = combo_of(i)
             if c not in dirty:
                 dirty[c] = i
-    clean = [0 if dirty and combo_of(i) in dirty else 1 for i in range(n)]
+    # A combination with no drawn break can still break in a state that the chart does not draw.
+    clean = [0 if unseen is not None or (dirty and combo_of(i) in dirty) else 1 for i in range(n)]
+    capped = unseen is not None and unseen.capped
     regions: list[Region] = []
     objects: list[list[ChartState | None]] = []
     for r, name in enumerate(names):
@@ -141,7 +149,7 @@ def draw_regions(
                     rules[rule_key(rule)] = rule
             s.breaks = []
             for rule in sorted(rules.values(), key=lambda a: (text_key(a.name), text_key(a.kind))):
-                always = all(has_rule(tla[i].breaks, rule) for i in s.members)
+                always = not capped and all(has_rule(tla[i].breaks, rule) for i in s.members)
                 s.breaks.append(ChartBreak(rule, always))
             groups: dict[object, Any] = {}
             for i in s.members:
@@ -294,4 +302,5 @@ def draw_regions(
         colors=view.colors or {},
         paths=paths,
         loops=loops,
+        unseen=unseen,
     )

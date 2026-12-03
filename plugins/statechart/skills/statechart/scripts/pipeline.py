@@ -19,8 +19,10 @@ from ir import (
     Graph,
     Labels,
     StoryStep,
+    Unseen,
     View,
     Walk,
+    has_section,
     rule_key,
 )
 from passes.label import as_parents, ask, label_graph, stories_of, witness_story_of
@@ -48,12 +50,13 @@ def _compile_chart(
     answers: Answers,
     view: View,
     found: list[Bug],
+    unseen: Unseen | None,
 ) -> tuple[Chart, Labels]:
     order, rank = draw_order(walked)
 
     def draw(ans: Answers) -> tuple[Labels, Chart]:
         labels = label_graph(graph, walked, ans, rank, found)
-        return labels, draw_regions(walked, labels, order, found, view)
+        return labels, draw_regions(walked, labels, order, found, view, unseen)
 
     first_labels, first_chart = draw(answers)
     lie = regions_lie(first_chart.regions, first_labels, walked, order)
@@ -64,10 +67,10 @@ def _compile_chart(
 
 
 def project(
-    graph: Graph, walked: Walk, view: View, found: list[Bug]
+    graph: Graph, walked: Walk, view: View, found: list[Bug], unseen: Unseen | None
 ) -> tuple[Chart, dict[Bug, list[StoryStep]]]:
     answers = ask(graph, walked, view)
-    lifted, first_labels = _compile_chart(graph, walked, answers, view, found)
+    lifted, first_labels = _compile_chart(graph, walked, answers, view, found, unseen)
     return lifted, stories_of(graph, found, walked, first_labels)
 
 
@@ -80,6 +83,15 @@ class Compiled:
 
 def compile_result(result: CheckResult, view: CheckedView) -> Compiled:
     walked = walk(result.graph)
+    unseen: Unseen | None = None
+    if result.paths is not None or result.drawing is not None:
+        broken = [v.rule.name for v in result.rules if v.outcome == "broken"]
+        unseen = Unseen(broken, view.state is not None)
+    elif view.state is not None and has_section(result.spec, "CONSTRAINT", "ACTION_CONSTRAINT"):
+        # The chart draws a state past the constraints only at a path's end, so a chart state can
+        # stand for checked states that it does not draw. TLC reports each such state that breaks
+        # a rule, so only those rules can break in a state with no mark.
+        unseen = Unseen(result.undrawn, True)
     chart: Chart | None
     stories: dict[Bug, list[StoryStep]]
     witness_story: list[StoryStep] | None = None
@@ -88,7 +100,7 @@ def compile_result(result: CheckResult, view: CheckedView) -> Compiled:
         found = list(projected.bugs)
         answers = projected.answers
         assert answers is not None
-        lifted, _ = _compile_chart(result.graph, walked, answers, view, found)
+        lifted, _ = _compile_chart(result.graph, walked, answers, view, found, unseen)
         chart = dataclasses.replace(lifted, inside=projected.inside, quiet=projected.quiet)
         stories = projected.stories
         witness_story = projected.witness_story
@@ -103,7 +115,7 @@ def compile_result(result: CheckResult, view: CheckedView) -> Compiled:
                     Bug(p.rule, p.bug.start, p.bug.path, loop=p.bug.loop, stutters=p.bug.stutters)
                 )
         if found or result.witness_path or result.paths is None:
-            chart, stories = project(result.graph, walked, view, found)
+            chart, stories = project(result.graph, walked, view, found, unseen)
         else:
             chart, stories = None, {}
         witness_story = witness_story_of(result.witness, view)

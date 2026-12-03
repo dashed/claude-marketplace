@@ -20,6 +20,12 @@ By default, `statechart` checks all rules in full (up to TLC limits), but skips 
 5. **Escalate to `spock`** (see [`../SKILL.md`](../SKILL.md)):
    - If your property requires proving invariants across **arbitrary unbounded `N`**, large integer thresholds (with explicitly modeled checked-overflow, modular-wrapping, or saturating machine semantics — `--symbolic` uses mathematical `Int`, not automatic machine wraparound), or automated Rust `cargo test` conformance, use the `spock` skill (`spock prove` / `--symbolic` / `spock_trace`).
 
+**Marks in a path-only chart.** A path-only chart does not draw every state, so its marks show only what the drawn states show. The same holds for a chart whose drawing run TLC stopped, and for a chart under a `CONSTRAINT` or `ACTION_CONSTRAINT` whose view has `state()` (the chart draws a state past the constraints only when it ends a rule's path):
+- A state with no mark can still break a rule that breaks. The Legend has an entry with no class that says so, and `report.md` says so after the line about what the chart draws. Under the constraints, that entry names only the rules that break in a state past them that the chart does not draw (TLC reports each such state), and the report says that the chart draws a state past the constraints only at the end of a rule's path, with only that path's step into it.
+- A chart state that the view's `state()` gives can stand for states that the chart does not draw, so it gets `mayBreak` ("in some cases") at most, never `breaks`. Only a view with no `state()` keeps `breaks`, because each chart state is then one model state.
+- In a regions chart, a state gets a mark whenever the chart knows that a drawn state behind it breaks a rule, so it can have a mark even if no rule breaks in some of its combinations with the other regions: no state counts as clean. (In a full chart, a region state gets a mark only when each combination with it can break a rule.) `report.md` says so.
+- When the reader needs complete marks, use the two-config pattern (option 1 above). Streaming projection (option 2 above) reads the whole `graph.dot`, so its marks are as complete as a full chart's unless TLC stopped the drawing run.
+
 ## 2. Writing High-Signal Python Views (`view.py`)
 
 `statechart` imports `view.py` and accepts **only** `state`, `step`, `group`, `colors`, `title` (plus `__all__` or `_`-prefixed helpers). Every function must be **pure** (depends only on its arguments; `state` and `group` are cached per state/call).
@@ -30,7 +36,7 @@ By default, `statechart` checks all rules in full (up to TLC limits), but skips 
 - **Parallel regions** (`dict[str, str | list[str]]`): `return {"Manager": ..., "Worker": ...}` — best for 2–3 orthogonal actors. Beware `regions_lie`: if a step changes multiple regions or depends on another region in an unrepresentable tuple pattern, `statechart` falls back to flat parent states and warns in `report.md`.
 
 ### Preserving Bug Marks & Clarity (~20 Arrows Target)
-- **Never merge two states that break different rules** into the same `state(v)` label — otherwise a clean `breaks` becomes ambiguous `mayBreak` and the reader cannot tell which rule fails where.
+- **Never merge two states that break different rules** into the same `state(v)` label — otherwise a clean `breaks` becomes ambiguous `mayBreak` and the reader cannot tell which rule fails where. (In a path-only chart, every state that `state()` gives is `mayBreak` at most; see section 1.)
 - **Hide repetitive noise via `step(action, from_, to)` returning `None`**, respecting four strict constraints:
   1. Every chart state remains reachable from a `[*]` start state.
   2. Every non-terminal chart state keeps at least one outgoing arrow.

@@ -1,0 +1,706 @@
+// Chart-state marks of statechart: what `breaks` and `mayBreak` claim, and in which runs.
+//
+// Source (plugins/statechart/skills/statechart/scripts/): passes/regions.py draw_regions (`clean`,
+// `o.works`, `always`, the `hidden` fix-up), backends/mermaid.py (the mark class of each leaf),
+// passes/paths.py (the paths-mode graph), passes/annotate.py mark() and run.py (which graph a run
+// draws), and the fix's `Unseen` in pipeline.py compile_result.
+//
+// A chart state (r, c) stands for every reachable model state m that region r of the view draws
+// as c. Its mark claims:
+//   breaks   ("Breaks R"):               EVERY model state behind it breaks R;
+//   mayBreak ("Breaks R in some cases"): SOME model state behind it breaks R.
+// The code computes both over the chart state's members: the states that the drawn graph holds.
+//
+// Modes: which states the drawn graph holds, and which rules it records on them.
+//   Full    - TLC's dump with ChartMark (annotate.py mark()), or a streamed projection that ran
+//             to the end, of a spec with no CONSTRAINT or ACTION_CONSTRAINT: every reachable
+//             state, each with every rule it breaks.
+//   Bounded - the same under a CONSTRAINT or ACTION_CONSTRAINT: TLC explores the states inside
+//             the constraints (`inside`) and also checks the states just past them, but the chart
+//             draws a state past them only at the end of a rule's path (annotate.py add_past).
+//             So it holds every state inside and some breaking states outside, each with every
+//             rule it breaks.
+//   Partial - the drawing run stopped early (`drawing` in run.py): any subset of the states,
+//             each with every rule it breaks.
+//   Paths   - paths mode (paths.py), with or without a witness path: only the states of the
+//             drawn bug, lasso and witness paths. A rule is recorded only on the end of that
+//             rule's path (path_graph.bug), so a held state records any subset of the rules it
+//             breaks, and each rule is on one state.
+// The fix (pipeline.py compile_result) sets `Unseen` in Paths and Partial, and in Bounded when
+// the view defines state(); `Unseen.capped` when the view defines state(). `Unseen.rules`, the
+// rules that a state with no mark can still break, is every broken state rule in Paths and
+// Partial. In Bounded it is the rules that some checked state that the chart doesn't draw breaks
+// (annotate.py undrawn() and stream.py: ChartMark's prints less the drawn states).
+//
+// Bounded leaves out one known gap: under a constraint, only the deadlock that TLC reports is
+// recorded (dead_ends is skipped), and the report says so.
+//
+// `finish` computes the marks exactly as regions.py and mermaid.py do, by comprehensions. The
+// unbounded proofs step with `next_loose` instead: `works0`, `hidden` and `works` can be any sets
+// that satisfy the four facts in `loose()`. The exact sets satisfy them (`done_loose` is an
+// invariant of every bounded model), so what the proofs show holds for the exact sets too. The
+// loose facts keep every proof obligation in the EPR fragment that spock prove decides.
+
+type MState;
+type Region;
+type CState;
+type Rule;
+
+type Phase = | Build | Done
+type Mode = | Full | Bounded | Partial | Paths
+
+// The modes a model checks.
+const MODES: Set<Mode>;
+// The fixed rule (`Unseen`) or the current one.
+const FIXED: Bool;
+// regions.py's `hidden` fix-up. False only in the model that shows why it is there.
+const FIXUP: Bool;
+
+struct State {
+    phase: Phase,
+    mode: Mode,
+    // the reachable model states: those that TLC explores or checks
+    reach: Set<MState>,
+    // the states inside the constraints, which TLC explores (Bounded only)
+    inside: Set<MState>,
+    // the view: region r draws model state m as chart state c (kinds[r][i])
+    shows: Set<(Region, MState, CState)>,
+    // the view has no state(), so each chart state is one model state (Unseen.capped is False)
+    no_state: Bool,
+    // the truth: model state m breaks rule x
+    breaks: Set<(MState, Rule)>,
+    // the states that the drawn graph holds (walked.states, so the members of chart states)
+    held: Set<MState>,
+    // the rules that the drawn graph records on a held state (tla[i].breaks)
+    marked: Set<(MState, Rule)>,
+    // o.works after the first pass (`o.works = o.works or clean[i] == 1`)
+    works0: Set<(Region, CState)>,
+    // the breaking states whose combination the fix-up unhides (`hidden.append(ps)`)
+    hidden: Set<MState>,
+    // o.works after the fix-up (`s.works = False`)
+    works: Set<(Region, CState)>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            phase: Build,
+            mode: Full,
+            reach: {},
+            inside: {},
+            shows: {},
+            no_state: false,
+            breaks: {},
+            held: {},
+            marked: {},
+            works0: {},
+            hidden: {},
+            works: {},
+        }
+    }
+
+    // ---- build a configuration, one fact at a time ----
+
+    action reach_state(self, m: MState) -> State {
+        require self.phase == Build && !(m in self.reach);
+        Self { ..self, reach: self.reach | {m} }
+    }
+
+    action explore(self, m: MState) -> State {
+        require Bounded in MODES && self.phase == Build && m in self.reach && !(m in self.inside);
+        Self { ..self, inside: self.inside | {m} }
+    }
+
+    action draw_as(self, r: Region, m: MState, c: CState) -> State {
+        require self.phase == Build && m in self.reach;
+        require all o: CState { !((r, m, o) in self.shows) };
+        Self { ..self, shows: self.shows | {(r, m, c)} }
+    }
+
+    action drop_state(self) -> State {
+        require self.phase == Build && !self.no_state;
+        Self { ..self, no_state: true }
+    }
+
+    action add_break(self, m: MState, x: Rule) -> State {
+        require self.phase == Build && m in self.reach && !((m, x) in self.breaks);
+        Self { ..self, breaks: self.breaks | {(m, x)} }
+    }
+
+    action hold(self, m: MState) -> State {
+        require self.phase == Build && m in self.reach && !(m in self.held);
+        Self { ..self, held: self.held | {m} }
+    }
+
+    action record(self, m: MState, x: Rule) -> State {
+        require self.phase == Build && m in self.held && (m, x) in self.breaks;
+        require !((m, x) in self.marked);
+        Self { ..self, marked: self.marked | {(m, x)} }
+    }
+
+    // In the unbounded proofs, the fix-up sets are any sets; `finish_loose` keeps those that fit.
+    action guess_works0(self, r: Region, c: CState) -> State {
+        require self.phase == Build && !((r, c) in self.works0);
+        Self { ..self, works0: self.works0 | {(r, c)} }
+    }
+
+    action guess_hidden(self, d: MState) -> State {
+        require self.phase == Build && !(d in self.hidden);
+        Self { ..self, hidden: self.hidden | {d} }
+    }
+
+    action guess_works(self, r: Region, c: CState) -> State {
+        require self.phase == Build && !((r, c) in self.works);
+        Self { ..self, works: self.works | {(r, c)} }
+    }
+
+    // Each reachable state has a chart state in each region (kinds[r][i]).
+    fn total(self) -> Bool {
+        all r: Region, m: MState { m in self.reach ==> any c: CState { (r, m, c) in self.shows } }
+    }
+
+    // Without state(), the view names each state by all its variables (walk's default_state).
+    fn one_state_each(self) -> Bool {
+        all r: Region, c: CState, m: MState, d: MState {
+            ((r, m, c) in self.shows && (r, d, c) in self.shows) ==> m == d
+        }
+    }
+
+    fn records_every_break(self) -> Bool {
+        all m: MState, x: Rule { ((m, x) in self.breaks && m in self.held) ==> (m, x) in self.marked }
+    }
+
+    // What the proofs use of the view: each reachable state has some chart state (`total`
+    // implies it), and a view without state() draws each chart state for one model state.
+    fn view_fits(self) -> Bool {
+        (all m: MState { m in self.reach ==> any r: Region, c: CState { (r, m, c) in self.shows } })
+            && (self.no_state ==> self.one_state_each())
+    }
+
+    // Which states the drawn graph holds, and which rules it records, in each mode.
+    fn records_fit(self, mode: Mode) -> Bool {
+        match mode {
+            Full => self.holds_every_state() && self.records_every_break(),
+            Bounded => self.holds_inside_and_path_ends() && self.records_every_break(),
+            Partial => self.records_every_break(),
+            Paths => self.one_end_per_rule(),
+        }
+    }
+
+    fn holds_every_state(self) -> Bool {
+        all m: MState { m in self.reach ==> m in self.held }
+    }
+
+    // every state inside the constraints, and past them only states that end a rule's path
+    fn holds_inside_and_path_ends(self) -> Bool {
+        (all m: MState { m in self.inside ==> m in self.held })
+            && (all m: MState { (m in self.held && !(m in self.inside)) ==> self.recorded(m) })
+    }
+
+    // TLC reports each broken rule's path, and the chart draws its end; not when a stopped
+    // drawing run misses the path. Only the bounded models assume it, which keeps the proofs
+    // in EPR and makes them cover more charts.
+    fn each_broken_rule_drawn(self) -> Bool {
+        all x: Rule { (any m: MState { (m, x) in self.breaks }) ==> any d: MState { (d, x) in self.marked } }
+    }
+
+    fn one_end_per_rule(self) -> Bool {
+        all m: MState, d: MState, x: Rule { ((m, x) in self.marked && (d, x) in self.marked) ==> m == d }
+    }
+
+    action build(self) -> State {
+        any {
+            any m: MState { any { self.reach_state(m), self.explore(m), self.hold(m) } },
+            any r: Region, m: MState, c: CState { self.draw_as(r, m, c) },
+            any m: MState, x: Rule { any { self.add_break(m, x), self.record(m, x) } },
+            self.drop_state(),
+        }
+    }
+
+    // ---- compute the marks ----
+
+    action finish(self, mode: Mode) -> State {
+        require self.phase == Build && mode in MODES;
+        require self.total() && self.view_fits() && self.records_fit(mode);
+        require mode != Partial ==> self.each_broken_rule_drawn();
+        let s = Self { ..self, mode: mode };
+        let w0: Set<(Region, CState)> = { (r, c) for r: Region, c: CState if s.works0_of(r, c) };
+        let none: Set<MState> = {};
+        let hd: Set<MState> = if FIXUP { { d for d: MState if s.hidden_of(d, w0) } } else { none };
+        let w: Set<(Region, CState)> = {
+            (r, c) for (r, c) in w0 if !(any d: MState { d in hd && (r, d, c) in s.shows })
+        };
+        Self { ..s, phase: Done, works0: w0, hidden: hd, works: w }
+    }
+
+    action finish_loose(self, mode: Mode) -> State {
+        require self.phase == Build && mode in MODES && self.view_fits() && self.records_fit(mode);
+        require Self { ..self, mode: mode }.loose();
+        Self { ..self, phase: Done, mode: mode }
+    }
+
+    // The bounded models: the marks exactly as the code computes them.
+    action next(self) -> State {
+        any {
+            self.build(),
+            any mode: Mode { self.finish(mode) },
+        }
+    }
+
+    // The unbounded proofs: any fix-up sets that satisfy `loose()`.
+    action next_loose(self) -> State {
+        any {
+            self.build(),
+            any d: MState { self.guess_hidden(d) },
+            any r: Region, c: CState { any { self.guess_works0(r, c), self.guess_works(r, c) } },
+            any mode: Mode { self.finish_loose(mode) },
+        }
+    }
+
+    // ---- regions.py and mermaid.py ----
+
+    // The fix: Unseen is set, because the chart may not draw every state behind a chart state.
+    fn unseen(self) -> Bool {
+        FIXED && match self.mode {
+            Full => false,
+            Bounded => !self.no_state,
+            Partial => true,
+            Paths => true,
+        }
+    }
+
+    // The fix: Unseen.capped, so no chart state gets `breaks`.
+    fn capped(self) -> Bool {
+        self.unseen() && !self.no_state
+    }
+
+    // m is one of the chart state's members (o.members)
+    fn member(self, r: Region, c: CState, m: MState) -> Bool {
+        m in self.held && (r, m, c) in self.shows
+    }
+
+    // tla[i].breaks is not empty
+    fn recorded(self, m: MState) -> Bool {
+        any x: Rule { (m, x) in self.marked }
+    }
+
+    // combo_of(m) == combo_of(d)
+    fn same_combo(self, m: MState, d: MState) -> Bool {
+        all r: Region, c: CState { ((r, m, c) in self.shows) == ((r, d, c) in self.shows) }
+    }
+
+    // clean[i] == 1: no held state of i's combination records a break (`dirty`); the
+    // fix makes every state unclean when Unseen is set
+    fn clean(self, m: MState) -> Bool {
+        !self.unseen() && !(any d: MState { d in self.held && self.recorded(d) && self.same_combo(m, d) })
+    }
+
+    // o.works = o.works or clean[i] == 1
+    fn works0_of(self, r: Region, c: CState) -> Bool {
+        any m: MState { self.member(r, c, m) && self.clean(m) }
+    }
+
+    // d's combination is dirty and each of its chart states works (`if all(s.works for s in ps)`)
+    fn hidden_of(self, d: MState, w0: Set<(Region, CState)>) -> Bool {
+        d in self.held && self.recorded(d)
+            && all r: Region, c: CState { (r, d, c) in self.shows ==> (r, c) in w0 }
+    }
+
+    // rule x is in s.breaks
+    fn has_rule(self, r: Region, c: CState, x: Rule) -> Bool {
+        any m: MState { self.member(r, c, m) && (m, x) in self.marked }
+    }
+
+    // ChartBreak.always: every member records x; the fix adds `not capped`
+    fn always(self, r: Region, c: CState, x: Rule) -> Bool {
+        !self.capped() && self.has_rule(r, c, x)
+            && all m: MState { self.member(r, c, m) ==> (m, x) in self.marked }
+    }
+
+    // mermaid.py: mark = "mayBreak" if leaf.breaks and not leaf.works
+    fn may_break(self, r: Region, c: CState) -> Bool {
+        (any x: Rule { self.has_rule(r, c, x) }) && !((r, c) in self.works)
+    }
+
+    // mermaid.py: mark = "breaks" if any(b.always for b in leaf.breaks)
+    fn breaks_mark(self, r: Region, c: CState) -> Bool {
+        self.may_break(r, c) && any x: Rule { self.always(r, c, x) }
+    }
+
+    // ---- what the marks mean ----
+
+    // A `breaks` chart state: every model state behind it breaks each rule that it says always
+    // breaks.
+    fn breaks_means_every_state(self) -> Bool {
+        self.phase == Done ==> all r: Region, c: CState, x: Rule {
+            (self.may_break(r, c) && self.always(r, c, x)) ==> all m: MState {
+                (m in self.reach && (r, m, c) in self.shows) ==> (m, x) in self.breaks
+            }
+        }
+    }
+
+    // A `mayBreak` or `breaks` chart state: for each rule it names, some model state behind it
+    // breaks that rule.
+    fn may_break_means_some_state(self) -> Bool {
+        self.phase == Done ==> all r: Region, c: CState, x: Rule {
+            (self.may_break(r, c) && self.has_rule(r, c, x)) ==> any m: MState {
+                m in self.reach && (r, m, c) in self.shows && (m, x) in self.breaks
+            }
+        }
+    }
+
+    // A chart with no Unseen caveat hides no break: each breaking state whose combination the
+    // chart draws has a marked chart state in some region (SKILL.md: a combination that can break
+    // a rule and has no marked state gets each of its states marked). With one region: an
+    // unmarked drawn chart state has no breaking state behind it.
+    fn uncaveated_chart_hides_no_break(self) -> Bool {
+        (self.phase == Done && !self.unseen()) ==> all m: MState, d: MState, x: Rule {
+            (m in self.reach && (m, x) in self.breaks && d in self.held && self.same_combo(m, d))
+                ==> any r: Region, c: CState { (r, m, c) in self.shows && self.may_break(r, c) }
+        }
+    }
+
+    // A chart with no Unseen caveat: an unmarked drawn chart state has a member whose combination
+    // holds no breaking state (SKILL.md: a regions state gets a mark when each combination that
+    // includes it can break a rule). Bounded models only: the claim is outside EPR.
+    fn unmarked_has_clean_combination(self) -> Bool {
+        (self.phase == Done && !self.unseen()) ==> all r: Region, c: CState {
+            ((any m: MState { self.member(r, c, m) }) && !self.may_break(r, c)) ==> any m: MState {
+                self.member(r, c, m) && all d: MState, x: Rule {
+                    (d in self.reach && self.same_combo(m, d)) ==> !((d, x) in self.breaks)
+                }
+            }
+        }
+    }
+
+    // In every mode, each break that the drawn graph records has a marked chart state.
+    fn drawn_break_is_marked(self) -> Bool {
+        self.phase == Done ==> all m: MState, x: Rule {
+            (m, x) in self.marked ==> any r: Region, c: CState {
+                (r, m, c) in self.shows && self.may_break(r, c)
+            }
+        }
+    }
+
+    // The fix's report line: when Unseen is set, the marks show where the drawn states break a
+    // rule, so each chart state with a drawn break is marked.
+    fn unseen_marks_each_drawn_break(self) -> Bool {
+        (self.phase == Done && self.unseen()) ==> all r: Region, c: CState, x: Rule {
+            self.has_rule(r, c, x) ==> self.may_break(r, c)
+        }
+    }
+
+    // The rules in Unseen.rules, which the legend and the report name.
+    fn disclosed(self, x: Rule) -> Bool {
+        match self.mode {
+            Bounded => any d: MState { d in self.reach && !(d in self.held) && (d, x) in self.breaks },
+            Full => any d: MState { (d, x) in self.breaks },
+            Partial => any d: MState { (d, x) in self.breaks },
+            Paths => any d: MState { (d, x) in self.breaks },
+        }
+    }
+
+    // The caveat names every rule that an unmarked chart state can hide: when a state behind an
+    // unmarked chart state breaks a rule, Unseen.rules has that rule.
+    fn unmarked_hides_only_disclosed_rules(self) -> Bool {
+        (self.phase == Done && self.unseen()) ==> all r: Region, c: CState, m: MState, x: Rule {
+            (m in self.reach && (r, m, c) in self.shows && (m, x) in self.breaks && !self.may_break(r, c))
+                ==> self.disclosed(x)
+        }
+    }
+
+    // Bounded names fewer rules than every broken one (`witness_bounded_discloses_fewer_rules`).
+    fn discloses_every_broken_rule(self) -> Bool {
+        (self.phase == Done && self.unseen()) ==> all x: Rule {
+            (any d: MState { (d, x) in self.breaks }) ==> self.disclosed(x)
+        }
+    }
+
+    // The report: "A chart state can stand for states that the chart does not draw, so a mark
+    // says at most that a rule breaks in some cases."
+    fn capped_claims_no_breaks(self) -> Bool {
+        (self.phase == Done && self.capped()) ==> all r: Region, c: CState { !self.breaks_mark(r, c) }
+    }
+
+    // The report: "In each region, a state can have a mark even if no rule breaks in some of its
+    // combinations with the other regions." `witness_unseen_marks_state_with_clean_combination`
+    // finds such a mark, so this is false.
+    fn unseen_marked_combinations_all_break(self) -> Bool {
+        (self.phase == Done && self.unseen()) ==> all r: Region, c: CState, m: MState {
+            (self.may_break(r, c) && self.member(r, c, m)) ==> any d: MState, x: Rule {
+                d in self.reach && self.same_combo(m, d) && (d, x) in self.breaks
+            }
+        }
+    }
+
+    // The report's regions sentence: "In each region, a state has a mark when a drawn state
+    // behind it breaks a rule". True where each drawn state records every rule it breaks.
+    fn drawn_breaking_state_is_marked(self) -> Bool {
+        (self.phase == Done && self.unseen() && self.mode != Paths) ==> self.drawn_breaks_marked()
+    }
+
+    // The same sentence in paths mode, where a drawn state can break a rule that it doesn't
+    // record (`wording_paths_mode_drawn_break_unmarked`).
+    fn drawn_breaking_state_is_marked_in_paths(self) -> Bool {
+        (self.phase == Done && self.unseen() && self.mode == Paths) ==> self.drawn_breaks_marked()
+    }
+
+    fn drawn_breaks_marked(self) -> Bool {
+        all r: Region, c: CState, m: MState, x: Rule {
+            (self.member(r, c, m) && (m, x) in self.breaks) ==> self.may_break(r, c)
+        }
+    }
+
+    // When Unseen is set, a view with state() gets no `breaks` (to show that the no-state view
+    // still can, in `witness_no_state_view_keeps_breaks`).
+    fn unseen_claims_no_breaks(self) -> Bool {
+        (self.phase == Done && self.unseen()) ==> all r: Region, c: CState { !self.breaks_mark(r, c) }
+    }
+
+    // ---- the facts the proofs need ----
+
+    // Four facts about the fix-up sets; the exact sets of `finish` satisfy them.
+    fn loose(self) -> Bool {
+        (self.unseen() ==> all r: Region, c: CState { !((r, c) in self.works0) })
+            && (FIXUP ==> all d: MState {
+                (d in self.held && self.recorded(d)
+                    && all r: Region, c: CState { (r, d, c) in self.shows ==> (r, c) in self.works0 })
+                    ==> d in self.hidden
+            })
+            && (all r: Region, c: CState { (r, c) in self.works ==> (r, c) in self.works0 })
+            && (all r: Region, c: CState, d: MState {
+                ((r, c) in self.works && d in self.hidden) ==> !((r, d, c) in self.shows)
+            })
+    }
+
+    fn wf(self) -> Bool {
+        (all m: MState { m in self.held ==> m in self.reach })
+            && (all m: MState, x: Rule { (m, x) in self.breaks ==> m in self.reach })
+            && (all m: MState, x: Rule { (m, x) in self.marked ==> ((m, x) in self.breaks && m in self.held) })
+            && (all m: MState { m in self.inside ==> m in self.reach })
+            && (all r: Region, m: MState, c: CState { (r, m, c) in self.shows ==> m in self.reach })
+            && (all r: Region, m: MState, c: CState, o: CState {
+                ((r, m, c) in self.shows && (r, m, o) in self.shows) ==> c == o
+            })
+    }
+
+    fn done_mode(self) -> Bool {
+        self.phase == Done ==> self.mode in MODES
+    }
+
+    fn done_view(self) -> Bool {
+        self.phase == Done ==> self.view_fits()
+    }
+
+    // records_fit(mode), one conjunct a mode, which keeps each obligation within spock's bound
+    fn done_full(self) -> Bool {
+        (self.phase == Done && self.mode == Full) ==> (self.holds_every_state() && self.records_every_break())
+    }
+
+    fn done_bounded(self) -> Bool {
+        (self.phase == Done && self.mode == Bounded)
+            ==> (self.holds_inside_and_path_ends() && self.records_every_break())
+    }
+
+    fn done_partial(self) -> Bool {
+        (self.phase == Done && self.mode == Partial) ==> self.records_every_break()
+    }
+
+    fn done_paths(self) -> Bool {
+        (self.phase == Done && self.mode == Paths) ==> self.one_end_per_rule()
+    }
+
+    fn done_loose(self) -> Bool {
+        self.phase == Done ==> self.loose()
+    }
+}
+
+// ---- the current rule ----
+
+// A full chart: every mark means what it says.
+model current_full {
+    type MState = {s1, s2, s3};
+    type Region = {ra, rb};
+    type CState = {c1, c2};
+    type Rule = {inv1};
+    const MODES = {Full};
+    const FIXED = false;
+    const FIXUP = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::wf,
+        State::done_mode,
+        State::done_view,
+        State::done_full,
+        State::done_bounded,
+        State::done_partial,
+        State::done_paths,
+        State::done_loose,
+        State::breaks_means_every_state,
+        State::may_break_means_some_state,
+        State::uncaveated_chart_hides_no_break,
+        State::unmarked_has_clean_combination,
+        State::drawn_break_is_marked,
+    ];
+    symmetry = [MState, CState];
+    deadlock = false;
+}
+
+// Paths mode: a chart state holds one drawn breaking state, so every member breaks, and the chart
+// claims `breaks` though a state behind it that the chart doesn't draw breaks nothing.
+model bug_paths_mode_claims_breaks {
+    ..current_full;
+    const MODES = {Paths};
+    invariants = [State::breaks_means_every_state];
+    expect = invariant(State::breaks_means_every_state);
+}
+
+// The same false `breaks` when the drawing run stops early, though each drawn state records every
+// rule it breaks.
+model bug_partial_drawing_claims_breaks {
+    ..bug_paths_mode_claims_breaks;
+    const MODES = {Partial};
+}
+
+// The same false `breaks` in a full chart under a constraint: a breaking state
+// past the constraint is drawn at its path's end, and a clean one past it, behind the same chart
+// state, is checked but not drawn.
+model bug_constraint_claims_breaks {
+    ..bug_paths_mode_claims_breaks;
+    const MODES = {Bounded};
+}
+
+// And the other way, with no caveat: under a constraint, a chart state whose drawn states are
+// clean is unmarked, though a breaking state past the constraint behind it isn't drawn.
+model bug_constraint_hides_break {
+    ..current_full;
+    const MODES = {Bounded};
+    invariants = [State::uncaveated_chart_hides_no_break];
+    expect = invariant(State::uncaveated_chart_hides_no_break);
+}
+
+// In paths mode even a drawn state can break a rule that it doesn't record (its path ends
+// elsewhere), so its chart state is unmarked.
+model bug_paths_mode_hides_break {
+    ..bug_constraint_hides_break;
+    const MODES = {Paths};
+}
+
+// Without the hidden fix-up, a regions chart can leave a breaking combination unmarked.
+model bug_without_hidden_fixup {
+    ..current_full;
+    const FIXUP = false;
+    invariants = [State::uncaveated_chart_hides_no_break];
+    expect = invariant(State::uncaveated_chart_hides_no_break);
+}
+
+model current_full_unbounded_proof {
+    const MODES = {Full};
+    const FIXED = false;
+    const FIXUP = true;
+    init = State::init;
+    next = State::next_loose;
+    invariants = [
+        State::breaks_means_every_state,
+        State::may_break_means_some_state,
+        State::uncaveated_chart_hides_no_break,
+        State::drawn_break_is_marked,
+    ];
+    inductive = [
+        State::wf,
+        State::done_mode,
+        State::done_view,
+        State::done_full,
+        State::done_bounded,
+        State::done_partial,
+        State::done_paths,
+        State::done_loose,
+    ];
+    deadlock = false;
+}
+
+// ---- the fixed rule ----
+
+model fixed_all_modes {
+    ..current_full;
+    const MODES = {Full, Bounded, Partial, Paths};
+    const FIXED = true;
+    invariants = [
+        State::wf,
+        State::done_mode,
+        State::done_view,
+        State::done_full,
+        State::done_bounded,
+        State::done_partial,
+        State::done_paths,
+        State::done_loose,
+        State::breaks_means_every_state,
+        State::may_break_means_some_state,
+        State::uncaveated_chart_hides_no_break,
+        State::unmarked_has_clean_combination,
+        State::drawn_break_is_marked,
+        State::unseen_marks_each_drawn_break,
+        State::drawn_breaking_state_is_marked,
+        State::unmarked_hides_only_disclosed_rules,
+        State::capped_claims_no_breaks,
+    ];
+}
+
+// One region and two rules: a chart state can break one rule always and another in some cases.
+model fixed_all_modes_two_rules {
+    ..fixed_all_modes;
+    type Region = {ra};
+    type Rule = {inv1, inv2};
+}
+
+// In paths mode the report's regions sentence is too strong: a drawn state on a witness path or
+// on another rule's path breaks a rule whose path ends elsewhere, so it records nothing, and its
+// region states can stay unmarked.
+model wording_paths_mode_drawn_break_unmarked {
+    ..fixed_all_modes;
+    const MODES = {Paths};
+    invariants = [State::drawn_breaking_state_is_marked_in_paths];
+    expect = invariant(State::drawn_breaking_state_is_marked_in_paths);
+}
+
+// In a regions chart with Unseen, a region state with a drawn break is marked though one of its
+// combinations breaks nothing.
+model witness_unseen_marks_state_with_clean_combination {
+    ..fixed_all_modes;
+    const MODES = {Bounded, Partial, Paths};
+    invariants = [State::unseen_marked_combinations_all_break];
+    expect = invariant(State::unseen_marked_combinations_all_break);
+}
+
+// Under a constraint, Unseen.rules leaves out a rule that only drawn states break.
+model witness_bounded_discloses_fewer_rules {
+    ..fixed_all_modes;
+    const MODES = {Bounded};
+    invariants = [State::unmarked_hides_only_disclosed_rules, State::discloses_every_broken_rule];
+    expect = invariant(State::discloses_every_broken_rule);
+}
+
+// With no state(), a chart state is one model state, so `breaks` stays true in paths mode.
+model witness_no_state_view_keeps_breaks {
+    ..fixed_all_modes;
+    const MODES = {Paths};
+    invariants = [State::breaks_means_every_state, State::unseen_claims_no_breaks];
+    expect = invariant(State::unseen_claims_no_breaks);
+}
+
+model fixed_unbounded_proof {
+    ..current_full_unbounded_proof;
+    const MODES = {Full, Bounded, Partial, Paths};
+    const FIXED = true;
+    invariants = [
+        State::breaks_means_every_state,
+        State::may_break_means_some_state,
+        State::uncaveated_chart_hides_no_break,
+        State::drawn_break_is_marked,
+        State::unseen_marks_each_drawn_break,
+        State::drawn_breaking_state_is_marked,
+        State::unmarked_hides_only_disclosed_rules,
+        State::capped_claims_no_breaks,
+    ];
+}

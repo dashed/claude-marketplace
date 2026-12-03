@@ -175,6 +175,29 @@ def report(
             f"{ends} a rule's path{includes(excluded)}. {who} checks the rules after such a step, "
             "but it does not take the step."
         )
+    unseen = chart.unseen if chart else None
+    marked = chart is not None and any(s.breaks for r in chart.regions for s in r.states)
+    if chart and unseen and (unseen.rules or marked):
+        if paths is None and not drawing:
+            out.append(
+                "The chart draws a state outside the constraints, or a step that they exclude, "
+                "only when it ends a rule's path, and then only that path's step into it."
+            )
+        if unseen.rules:
+            out.append(
+                "The marks show only where the drawn states break a rule, so a state with no mark "
+                f"can still break {list_text(unseen.rules, 'or')}."
+            )
+        if unseen.capped and marked:
+            out.append(
+                "A chart state can stand for states that the chart does not draw, so a mark says "
+                "at most that a rule breaks in some cases."
+            )
+        if marked and len(chart.regions) > 1:
+            out.append(
+                "In each region, a state can have a mark even if no rule breaks in some of its "
+                "combinations with the other regions."
+            )
     if chart and chart.inside:
         out.append(f"The chart does not draw {chart.inside} steps that stay in one chart state.")
     if chart and chart.quiet:
@@ -182,15 +205,13 @@ def report(
     for v in result.rules:
         if (
             paths is None
+            and not drawing
             and v.rule.kind == "deadlock"
             and v.outcome == "broken"
-            and (drawing or has_section(spec, "CONSTRAINT", "ACTION_CONSTRAINT"))
+            and has_section(spec, "CONSTRAINT", "ACTION_CONSTRAINT")
         ):
             out.append(
-                f"The chart marks only the deadlock that {who} reports, because the drawing run "
-                "stopped before it reached every state."
-                if drawing
-                else f"The chart marks only the deadlock that {who} reports. Under a CONSTRAINT or an "
+                f"The chart marks only the deadlock that {who} reports. Under a CONSTRAINT or an "
                 "ACTION_CONSTRAINT, a state with no step in the chart can still have steps that "
                 f"the constraints leave out, and {who} does not count it as a deadlock."
             )

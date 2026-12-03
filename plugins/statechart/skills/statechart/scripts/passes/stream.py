@@ -64,6 +64,7 @@ class StreamProjected:
     bugs: list[Bug]
     properties: list[Property]
     projected: ProjectedData
+    undrawn: list[str]
 
 
 def _decode_dot_line(raw: bytes) -> str:
@@ -184,6 +185,7 @@ def stream_project_dot(
         return sid, raw_name
 
     wanted_raw: dict[str, int] = {}
+    drawn_keys: set[str] = set()
     need_state_key = bool(broken_by_key or wanted_keys)
     n_nodes = 0
     parsed_cache: dict[str, tuple[str, Value]] = {}
@@ -233,6 +235,8 @@ def stream_project_dot(
             if need_state_key:
                 sk = state_key(values_of(vars_, spec.variables))
                 b_rules = broken_by_key.get(sk, [])
+                if b_rules:
+                    drawn_keys.add(sk)
                 if sk in wanted_keys and sk not in wanted_raw:
                     wanted_raw[sk] = idx
             raw_breaks_id.append(register_breaks(b_rules))
@@ -510,6 +514,7 @@ def stream_project_dot(
             else:
                 end_sk = trace_keys[end]
                 marked = broken_by_key.get(end_sk, [])
+                drawn_keys.add(end_sk)
                 last_qid = add_past_node(cex[end].vars, end == 0, marked, False, f"key:{end_sk}")
             q_seq.append(last_qid)
 
@@ -626,10 +631,12 @@ def stream_project_dot(
         labels=q_step_labels,
         group=lambda i: all_groups[i],
     )
+    hidden = {r.name for k, rs in broken_by_key.items() if k not in drawn_keys for r in rs}
     return StreamProjected(
         graph=Graph(states, q_steps),
         bugs=bugs,
         properties=properties,
+        undrawn=[r.name for r in rules if r.name in hidden],
         projected=ProjectedData(
             raw=RawCounts(n_nodes, raw_steps, past_count, excluded_count),
             inside=raw_inside,

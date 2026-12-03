@@ -297,7 +297,7 @@ def mermaid_lines(chart: Chart) -> list[str]:
         body.append("  }")
     else:
         body = region(chart.regions[0])
-    legend: list[tuple[str, str]] = []
+    legend: list[tuple[str, str | None]] = []
     for entry in [
         *chart.colors.items(),
         (f"Breaks {_or(rules['breaks'])}", "breaks"),
@@ -307,6 +307,8 @@ def mermaid_lines(chart: Chart) -> list[str]:
     ]:
         if entry[1] in used:
             legend.append(entry)
+    if chart.unseen and chart.unseen.rules:
+        legend.append((f"A state with no mark can still break {_or(chart.unseen.rules)}", None))
     lines: list[str] = []
     title = _code(chart.title, lambda n: f"ﬂ°°{n}¶ß").replace("<", "ﬂ°°60¶ß") if chart.title else ""
     if title:
@@ -320,7 +322,8 @@ def mermaid_lines(chart: Chart) -> list[str]:
             lines.append(f"    lg{i}: {_esc(text)}")
         lines.append("  }")
         for i, (_, cls) in enumerate(legend):
-            lines.append(f"  class lg{i} {cls}")
+            if cls:
+                lines.append(f"  class lg{i} {cls}")
     lines.extend(body)
     for cls, style in _MARK_STYLES.items():
         if cls in used:

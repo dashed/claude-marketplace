@@ -63,7 +63,7 @@ from ir import (
     rule_key,
     state_rules,
 )
-from passes.annotate import add_past, dead_ends, finder, lasso, mark
+from passes.annotate import add_past, dead_ends, finder, lasso, mark, undrawn
 from passes.paths import path_graph
 from passes.stream import StreamProjected, stream_project_dot
 
@@ -682,6 +682,7 @@ def check(
             witness_path: WitnessPath | None = None,
             projected: ProjectedData | None = None,
             states_override: States | None = None,
+            hidden: list[str] | None = None,
         ) -> CheckResult:
             return CheckResult(
                 spec=spec,
@@ -701,6 +702,7 @@ def check(
                 witness_path=witness_path,
                 projected=projected,
                 checker="everystate" if tlc.engine == "everystate" else "TLC",
+                undrawn=hidden or [],
             )
 
         effective_max = (
@@ -790,6 +792,7 @@ def check(
                             streamed.properties,
                             drawing,
                             projected=streamed.projected,
+                            hidden=streamed.undrawn,
                         )
                     projected_overflow = streamed.limit
                     overflow_states = States(
@@ -822,7 +825,13 @@ def check(
                     properties = properties_with(
                         lambda trace: lasso(graph, trace, spec.variables, find)
                     )
-                    return result(graph, None, properties, drawing)
+                    return result(
+                        graph,
+                        None,
+                        properties,
+                        drawing,
+                        hidden=undrawn(graph, past, spec.variables, rules),
+                    )
         drawn_paths = path_graph(spec.variables)
         paths: list[Bug] = []
         for rule in rules:

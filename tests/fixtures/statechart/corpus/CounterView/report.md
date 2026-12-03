@@ -3,6 +3,8 @@
 TLC reached 5 states and 4 steps. The chart draws 4 states and 5 arrows.
 1 state outside the constraints ends a rule's path, and the chart includes it. TLC checks the rules in a state outside the constraints, but it does not explore past it.
 1 step that the constraints exclude ends a rule's path, and the chart includes it. TLC checks the rules after such a step, but it does not take the step.
+The chart draws a state outside the constraints, or a step that they exclude, only when it ends a rule's path, and then only that path's step into it.
+A chart state can stand for states that the chart does not draw, so a mark says at most that a rule breaks in some cases.
 
 ## NotOdd breaks
 The shortest path has 1 step:

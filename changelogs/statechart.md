@@ -4,6 +4,20 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.6] - 2026-12-03
+
+### Fixed
+- A chart that may not draw every state no longer marks a chart state `breaks` ("every state behind it breaks the rule") from the drawn states alone. Forced paths mode on a buggy `TCommit` marked `committed` `breaks TCConsistent`, where the full chart marks it `mayBreak`.
+  - Affected charts: paths mode (over the chart budget, with or without a witness), a drawing run that TLC stopped, the fallback after `--max-chart-states`, and a full chart under a `CONSTRAINT` or `ACTION_CONSTRAINT` whose view has `state()`, because TLC checks states past the constraints but the chart draws one only when it ends a rule's path.
+  - On those charts a chart state gets `mayBreak` at most. A view with no `state()` keeps `breaks`, because each chart state is then one model state. No region state counts as clean, so a region state can have a mark even if no rule breaks in some of its combinations with the other regions.
+  - A Legend entry with no class and `report.md` say that a state with no mark can still break the rules that break. Under constraints they name only the rules that a checked state the chart does not draw breaks, and `report.md` says the chart draws such a state, or an excluded step, only at the end of a rule's path, with only that path's step into it.
+  - Charts that draw every state, charts under constraints whose view has no `state()`, and streamed projection of a whole `graph.dot` are unchanged.
+- For a stopped drawing run, the new sentence replaces "The chart marks only the deadlock that TLC reports, because the drawing run stopped before it reached every state." The corpus cases `CounterGuard` and `TypeGuard` gain the new sentence and Legend entry; `CounterView` (constraints and a merging view) marks `odd` `mayBreak` in place of `breaks`, and its report says why.
+- `notes/statechart/spock/marks.spock` models the marks: the old rule's false `breaks` as counterexamples in paths mode, after a stopped drawing and under a constraint, and the fixed rule and every new report sentence proved (`164/164` unbounded obligations).
+
+### Changed
+- `SKILL.md` (`## Read the report`, `## Show the chart`), `references/large-models-and-views.md`, and `references/render.md` describe what the marks mean in a chart that may not draw every state.
+
 ## [1.5.5] - 2026-12-03
 
 ### Fixed

@@ -1,8 +1,8 @@
 # Formal Verification of `statechart` in Spock
 
-Spock specifications extracted directly from [plugins/statechart/skills/statechart/scripts/](../../../plugins/statechart/skills/statechart/scripts/statechart.py) covering process lifecycle safety/liveness, `Assume_*` sensitivity checking, CLI engine & fallback routing, and streaming 2-bucket group conflict detection.
+Spock specifications extracted directly from [plugins/statechart/skills/statechart/scripts/](../../../plugins/statechart/skills/statechart/scripts/statechart.py) covering process lifecycle safety/liveness, `Assume_*` sensitivity checking, CLI engine & fallback routing, streaming 2-bucket group conflict detection, and the `breaks`/`mayBreak` marks of chart states.
 
-All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`12/12` models passed, `0` failed**).
+All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`27/27` models passed, `0` failed**).
 
 ## Modules & Verified Properties
 
@@ -12,6 +12,7 @@ All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`12/
 | [`assumptions.spock`](assumptions.spock) | `current_code_core_invariants`, `bug_false_together_claim`, `fixed_unbounded_proof` | `1387` distinct (core), **SC-1 bug reproduced** (`7` states), **`336/336` unbounded EPR obligations proved** (`0.07 s`) | `run.py` (`eliminate`, `check_assumptions`), `backends/report.py` |
 | [`engine_routing.spock`](engine_routing.spock) | `exhaustive_contract`, `bug_auto_jar_first` | `24577` distinct exhaustive contract check, priority-inversion mutant caught | `run.py` (`_find_runner`, chart fallback routing), `pipeline.py` |
 | [`stream_groups.spock`](stream_groups.spock) | `finite_check`, `unbounded_proof`, `bug_single_bucket` | **`22/22` unbounded obligations proved**, 1-bucket mutant caught | `passes/stream.py` (`stream_project_dot` lines 214–231) |
+| [`marks.spock`](marks.spock) | `current_full`, `bug_paths_mode_claims_breaks`, `bug_partial_drawing_claims_breaks`, `bug_constraint_claims_breaks`, `bug_constraint_hides_break`, `bug_paths_mode_hides_break`, `bug_without_hidden_fixup`, `current_full_unbounded_proof`, `fixed_all_modes`, `fixed_all_modes_two_rules`, `wording_paths_mode_drawn_break_unmarked`, `witness_unseen_marks_state_with_clean_combination`, `witness_bounded_discloses_fewer_rules`, `witness_no_state_view_keeps_breaks`, `fixed_unbounded_proof` | `17568` distinct (current rule, full chart), **SC-2 false `breaks` reproduced** in paths mode, a stopped drawing and a full chart under a constraint (`11` states each), hidden breaks under a constraint (`17`) and in paths mode (`13`), fixed rule `137956` + `97512` distinct over all four modes, **`160/160` and `164/164` unbounded EPR obligations proved** | `passes/regions.py` (`clean`, `works`, `always`, the `hidden` fix-up), `backends/mermaid.py` (marks), `passes/paths.py`, `passes/annotate.py` (`add_past`), `pipeline.py` (`Unseen`) |
 
 ## Key Finding: SC-1 (`assumptions.spock`)
 
@@ -27,10 +28,34 @@ And [`report.py`](../../../plugins/statechart/skills/statechart/scripts/backends
 - **Counterexample (`bug_false_together_claim`, `7` states):** when `a1` preserves `r1` (`single_held`), `a2` hits the 100,000-state bound or stops (`r1` lands in `single_unchecked`), and the combined run breaks `r1`, `r1` is reported as holding *"only under a1 and a2 together"* even though `r1` was never checked under `a2` alone.
 - **Unbounded fix (`fixed_unbounded_proof`):** requiring every rule in `remaining` to have actually held in every single-assumption run (`REQUIRE_ALL_SINGLE_HELD = true`) is proved across arbitrary unbounded `Rule` and `Assumption` sets (`336/336` obligations). *(Fixed in [`run.py`](../../../plugins/statechart/skills/statechart/scripts/run.py#L631-L632) by filtering `*ac.broken` and `*ac.not_checked` out of `remaining`, covered by `test_assume_combined_skips_rules_unchecked_in_single_run` in `tests/test_statechart.py`.)*
 
+## Key Finding: SC-2 (`marks.spock`)
+
+A chart state stands for every model state that the view draws as it. `breaks` claims that every one of them breaks the rule, and `mayBreak` that some do. [`regions.py`](../../../plugins/statechart/skills/statechart/scripts/passes/regions.py) computed both over the chart state's `members`, the states that the drawn graph holds:
+
+```python
+always = all(has_rule(tla[i].breaks, rule) for i in s.members)
+```
+
+The model has four modes. **Full** charts hold every reachable state. **Bounded** charts are full charts under a CONSTRAINT or ACTION_CONSTRAINT: TLC also checks the states just past the constraints, but the chart draws one only at the end of a rule's path ([`annotate.py`](../../../plugins/statechart/skills/statechart/scripts/passes/annotate.py) `add_past`). **Partial** charts come from a drawing run that stopped early. **Paths** charts draw only the bug, lasso and witness paths, and record a rule only on the end of its path ([`paths.py`](../../../plugins/statechart/skills/statechart/scripts/passes/paths.py) `path_graph.bug`).
+
+- **False `breaks` (`bug_paths_mode_claims_breaks`, `bug_partial_drawing_claims_breaks`, `bug_constraint_claims_breaks`, `11` states each):** two model states share a chart state, and only the one that breaks the rule is drawn. Every member breaks, so the chart claims `breaks`, though the undrawn state breaks nothing. Under a constraint, with `x` stepping by 1 or 2 and the bound `x <= 2`: `x = 3` past the bound is drawn at its path's end, and `x = 4`, also checked, is not.
+- **Hidden breaks, with no caveat (`bug_constraint_hides_break`, `17` states; `bug_paths_mode_hides_break`, `13` states):** a chart state whose drawn states are clean is unmarked, though an undrawn state behind it breaks a rule. In paths mode, even a drawn state can break a rule that it doesn't record.
+- **What holds in every mode, current and fixed:** `mayBreak` means that, for each rule the chart state names, some state behind it breaks that rule. Each break that the drawn graph records gets a marked chart state.
+- **Full charts (`current_full`, `current_full_unbounded_proof`):** the current rule is right when the chart holds every state. `breaks` is true, no break is unmarked, and an unmarked chart state has a member whose combination holds no breaking state. `bug_without_hidden_fixup` shows that a regions chart needs the `hidden` fix-up for the second claim.
+- **Fixed rule (`fixed_all_modes`, `fixed_all_modes_two_rules`, `fixed_unbounded_proof`):** [`pipeline.py`](../../../plugins/statechart/skills/statechart/scripts/pipeline.py) sets `Unseen` in paths mode, after a stopped drawing, and under a constraint when the view defines `state()`. Then no state is clean, so each chart state with a drawn break is marked. `always` is false unless the view has no `state()`, where each chart state is one model state (`witness_no_state_view_keeps_breaks` shows such a `breaks` is still drawn). The legend and the report say that a state with no mark can still break the rules that broke. Without `Unseen`, all the full-chart claims hold, including under a constraint with a view that has no `state()`. Proved for unbounded states, regions, chart states and rules.
+- **Report sentences under `Unseen`:** every mark comes from a drawn state that is known to break a rule, and `Unseen.rules` names each rule that an unmarked chart state can hide (`unmarked_hides_only_disclosed_rules`). In paths mode and after a stopped drawing, `Unseen.rules` is every broken rule. Under a constraint, it is only the rules that a checked state the chart doesn't draw breaks ([`annotate.py`](../../../plugins/statechart/skills/statechart/scripts/passes/annotate.py) `undrawn()`, `stream.py`). That smaller list is still proved enough, and `witness_bounded_discloses_fewer_rules` shows it can leave out a broken rule. When the view defines `state()`, no chart state gets `breaks` (`capped_claims_no_breaks`). In a regions chart, a region state with a drawn break is marked even when one of its combinations breaks nothing (`witness_unseen_marks_state_with_clean_combination`). Under a constraint, the chart draws a state past it only when that state ends a rule's path (`holds_inside_and_path_ends`).
+- **Report wording (`wording_paths_mode_drawn_break_unmarked`, `13` states):** a draft of `report.md` said "In each region, a state has a mark when a drawn state behind it breaks a rule". The model proves that under a constraint and after a stopped drawing (`drawn_breaking_state_is_marked`). In paths mode it is false: a drawn state on a witness path, or on another rule's path, can break a rule whose path ends elsewhere, so it records nothing, and its region states can stay unmarked. The final wording matches the model. In `SKILL.md`, a state gets a mark "whenever the chart knows that a drawn state behind it breaks a rule" (`unseen_marks_each_drawn_break`).
+- **Negative controls:** mutants of the fix all fail. These drop the constraint clause, drop `not capped`, invert it, drop the one-state-per-chart-state fact, or keep clean states under `Unseen`.
+- **Proof method:** `finish` computes `works` and `hidden` exactly as the code does for the bounded models. The unbounded proofs (`next_loose`) let them be any sets that satisfy the four facts in `loose()`, which the exact sets satisfy (`done_loose`). They also drop the bounded models' assumption that each broken rule's path end is drawn. Both changes cover more charts and keep each obligation in EPR. `unmarked_has_clean_combination` is outside EPR, so it is checked only in the bounded models.
+
 ## Re-run Commands
+
+The unbounded proofs need `z3` on `PATH`.
 
 ```sh
 spock test --no-cache notes/statechart/spock
 spock prove --no-cache notes/statechart/spock/assumptions.spock --model fixed_unbounded_proof
 spock check --no-cache notes/statechart/spock/assumptions.spock --model bug_false_together_claim
+spock check --no-cache notes/statechart/spock/marks.spock --model bug_paths_mode_claims_breaks
+spock prove --no-cache notes/statechart/spock/marks.spock --model fixed_unbounded_proof
 ```

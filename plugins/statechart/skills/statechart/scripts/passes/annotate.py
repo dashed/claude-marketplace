@@ -81,6 +81,13 @@ def mark(
     return past
 
 
+def undrawn(graph: Graph, past: Past, names: list[str], rules: list[Rule]) -> list[str]:
+    """The rules that break in a state that TLC checks past the constraints and the chart does not draw."""
+    drawn = {state_key(values_of(s.vars, names)) for s in graph.states.values() if not s.excluded}
+    broken = {r.name for k, rs in past.items() if k not in drawn for r in rs}
+    return [rule.name for rule in rules if rule.name in broken]
+
+
 def dead_ends(graph: Graph, rule: Rule) -> None:
     from_ = {t.from_ for t in graph.steps}
     for id_, s in graph.states.items():

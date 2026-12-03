@@ -1,9 +1,9 @@
 stateDiagram-v2
   state "Legend" as legend {
-    lg0: Breaks NotFive or NotOdd or NotThree
+    lg0: Breaks NotFive or NotOdd or NotThree in some cases
     lg1: Path to the NotFive or NotOdd or NotThree bug
   }
-  class lg0 breaks
+  class lg0 mayBreak
   class lg1 bugPath
   s0: 0
   s1: odd
@@ -15,9 +15,9 @@ stateDiagram-v2
   s2 --> s1: Inc
   s1 --> s3: Inc
   s3 --> s1: Inc
-  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
   class s0 bugPath
-  class s1 breaks
+  class s1 mayBreak
   class s1 bugPath
   class s2 bugPath
   class s3 bugPath

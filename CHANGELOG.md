@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- statechart 1.5.6: a chart that may not draw every state (paths mode, a stopped drawing run, the `--max-chart-states` fallback, or constraints with a merging view) no longer marks a state `breaks` from the drawn states alone; such charts give `mayBreak` at most and say in the Legend and `report.md` what they can't show. Full charts are unchanged. Modeled and proved in `notes/statechart/spock/marks.spock`
+
 ## [0.63.0] - 2026-12-03
 
 ### Added

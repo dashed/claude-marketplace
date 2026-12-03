@@ -2,6 +2,7 @@
 
 TLC reached 3 states and 2 steps. The chart draws 3 states and 2 arrows.
 TLC stopped the drawing run with exit 76, so the chart draws only the states that it reached before it stopped.
+The marks show only where the drawn states break a rule, so a state with no mark can still break TypeOK.
 
 ## TypeOK breaks
 The shortest path has 2 steps:
