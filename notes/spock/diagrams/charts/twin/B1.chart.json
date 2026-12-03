@@ -1,0 +1,83 @@
+{
+ "bench": "B1",
+ "approach": "P4",
+ "states": [
+  "Busy",
+  "Idle"
+ ],
+ "initial": [
+  "Idle"
+ ],
+ "edges": [
+  [
+   "Busy",
+   "Finish",
+   "Busy"
+  ],
+  [
+   "Busy",
+   "Finish",
+   "Idle"
+  ],
+  [
+   "Busy",
+   "Take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "Finish",
+   "Idle"
+  ],
+  [
+   "Idle",
+   "Take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "Take",
+   "Idle"
+  ]
+ ],
+ "marks": {},
+ "runs": 4,
+ "seconds": 0.36,
+ "notes": "Twin: hand-written JobsTwin.tla/.cfg (twin/B1/JobsTwin.tla), model finishes: Worker = {w1, w2}, JOBS = 3, Idle a model value, Busy(j) == [busy |-> j], TypeOK for spock's range checks, Spec with WF_vars(Next) for weakly_fair(next), PROPERTY AllDone == <>(Cardinality(done) = JOBS), CHECK_DEADLOCK FALSE. Edge actions are TLA+ names; mapping: Take -> State::take, Finish -> State::finish. Parity: everystate 44 distinct, 97 generated, depth 7, AllDone holds = spock 44, 97, 7, ok. Without fairness both report the property violated (spock: stutter at init; everystate: a Take/Finish lasso). All 96 twin steps replayed as spock traces: 96/96 match, 44 distinct encoded states. Marks: the model has no invariants; TypeOK (spock's implicit range checks) holds, so none. runs = 3 everystate runs by statechart + 1 direct -dump. Not counted: 1 spock check + 96 spock trace runs (0.7 s) for parity.",
+ "action_map": {
+  "Take": "State::take",
+  "Finish": "State::finish"
+ },
+ "edges_spock_names": [
+  [
+   "Busy",
+   "State::finish",
+   "Busy"
+  ],
+  [
+   "Busy",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Busy",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Idle"
+  ]
+ ]
+}

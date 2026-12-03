@@ -1,0 +1,56 @@
+{
+ "bench": "B4",
+ "approach": "P6",
+ "states": [
+  "Access",
+  "Advance"
+ ],
+ "initial": [
+  "Advance"
+ ],
+ "edges": [
+  [
+   "Access",
+   "State::begin_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_write",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_read",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_write",
+   "Access"
+  ],
+  [
+   "Advance",
+   "State::end_read",
+   "Advance"
+  ]
+ ],
+ "marks": {
+  "State::type_ok": {
+   "breaks": [],
+   "mayBreak": []
+  },
+  "State::no_data_races": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 15,
+ "seconds": 1.418,
+ "notes": "temporal properties not checked: the probes drop properties and fairness; states the constraints exclude are charted: spock checks them and the steps into them, and explores no step out of them"
+}

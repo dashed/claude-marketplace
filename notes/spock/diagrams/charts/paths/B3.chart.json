@@ -1,0 +1,49 @@
+{
+ "bench": "B3",
+ "approach": "P2",
+ "states": [
+  "TM:Committed/r1:Committed",
+  "TM:Committed/r1:Prepared",
+  "TM:Init/r1:Prepared",
+  "TM:Init/r1:Working"
+ ],
+ "initial": [
+  "TM:Init/r1:Working"
+ ],
+ "edges": [
+  [
+   "TM:Committed/r1:Committed",
+   "State::rm_rcv_commit",
+   "TM:Committed/r1:Committed"
+  ],
+  [
+   "TM:Committed/r1:Prepared",
+   "State::rm_rcv_commit",
+   "TM:Committed/r1:Committed"
+  ],
+  [
+   "TM:Init/r1:Prepared",
+   "State::rm_prepare",
+   "TM:Init/r1:Prepared"
+  ],
+  [
+   "TM:Init/r1:Prepared",
+   "State::tm_commit",
+   "TM:Committed/r1:Prepared"
+  ],
+  [
+   "TM:Init/r1:Prepared",
+   "State::tm_rcv_prepared",
+   "TM:Init/r1:Prepared"
+  ],
+  [
+   "TM:Init/r1:Working",
+   "State::rm_prepare",
+   "TM:Init/r1:Prepared"
+  ]
+ ],
+ "marks": {},
+ "runs": 2,
+ "seconds": 0.219,
+ "notes": "P2 paths mode on the canonical spec, which breaks no rule, so the chart is the shortest witness path for all_committed (statechart's --witness); with no witness it is empty. Run with --eliminate: one model with every rule, then one with the witness. Against the brute-force projection (truth/B3.json: 8 states, 31 edges): bugs-only 0/8 states / 0/31 edges; this chart 4/8 / 6/31; one witness per view value 8/8 / 10/31 (11 runs). No drawn state or edge is false. Marks: none (no rule breaks)."
+}

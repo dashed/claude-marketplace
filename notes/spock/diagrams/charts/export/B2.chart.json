@@ -1,0 +1,79 @@
+{
+ "bench": "B2",
+ "approach": "P3",
+ "states": [
+  "Aborted",
+  "Committed",
+  "Prepared",
+  "Working"
+ ],
+ "initial": [
+  "Working"
+ ],
+ "edges": [
+  [
+   "Aborted",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Aborted",
+   "State::prepare",
+   "Aborted"
+  ],
+  [
+   "Committed",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Prepared"
+  ],
+  [
+   "Prepared",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Working"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Working"
+  ]
+ ],
+ "marks": {
+  "State::consistent": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 1,
+ "seconds": 0.022,
+ "notes": "One `spock check --dump-graph` run of a patched spock (3f3ee09 + graph-dump.patch): 0.02 s wall (median of 10), 10,634 bytes of JSON lines; the rest of `seconds` is the Python projection. Explored states = spock check's 34; every step's endpoints exist and every non-initial state has a step into it. Edges are over steps that change the full state, between explored states."
+}

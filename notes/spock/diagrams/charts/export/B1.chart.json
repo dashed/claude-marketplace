@@ -1,0 +1,47 @@
+{
+ "bench": "B1",
+ "approach": "P3",
+ "states": [
+  "Busy",
+  "Idle"
+ ],
+ "initial": [
+  "Idle"
+ ],
+ "edges": [
+  [
+   "Busy",
+   "State::finish",
+   "Busy"
+  ],
+  [
+   "Busy",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Busy",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Idle"
+  ]
+ ],
+ "marks": {},
+ "runs": 1,
+ "seconds": 0.027,
+ "notes": "One `spock check --dump-graph` run of a patched spock (3f3ee09 + graph-dump.patch): 0.03 s wall (median of 10), 11,876 bytes of JSON lines; the rest of `seconds` is the Python projection. Explored states = spock check's 44; every step's endpoints exist and every non-initial state has a step into it. Edges are over steps that change the full state, between explored states. B1 has no invariants, so no marks; its liveness property all_done is not checked by a dump (a verdict or lasso needs one more `spock check --json` run, not counted in runs)."
+}

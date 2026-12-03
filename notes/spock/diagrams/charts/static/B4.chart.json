@@ -1,0 +1,46 @@
+{
+ "bench": "B4",
+ "approach": "P5+inline",
+ "states": [
+  "Access",
+  "Advance"
+ ],
+ "initial": [
+  "Advance"
+ ],
+ "edges": [
+  [
+   "Access",
+   "State::begin_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_write",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_read",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_write",
+   "Access"
+  ],
+  [
+   "Advance",
+   "State::end_read",
+   "Advance"
+  ]
+ ],
+ "runs": 0,
+ "seconds": 0.0071,
+ "notes": "static reading of disruptor_spmc.spock, model spmc, no model checking; 6 arrows, 0 with an undecided guard or update on the view; every arrow is unchecked. Measured afterwards with one spock probe per arrow: 6 of 6 arrows are real, 0 can't happen; brute force over all 16 (from, action, to) found 0 missed. Handled: `any x: T` split into the view key and the others, `any { .. }`, call of an action, guard `x == C`, map `{ k -> C for k: T }`, update `.update(k, C(..))`. Defeated: none."
+}

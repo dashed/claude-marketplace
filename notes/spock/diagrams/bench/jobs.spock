@@ -1,0 +1,78 @@
+// Workers take jobs from a pool and finish them.
+
+type Worker;
+
+const JOBS: Int;
+type Job = 0..JOBS;
+
+type Status = | Idle | Busy(Job)
+
+struct State {
+    todo: Set<Job>,
+    status: Map<Worker, Status>,
+    done: Set<Job>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            todo: 0..JOBS,
+            status: { w -> Idle for w: Worker },
+            done: {},
+        }
+    }
+
+    action take(self, w: Worker) -> State {
+        require self.status[w] == Idle;
+        let j = one_of(self.todo);
+        Self { ..self, todo: self.todo - {j}, status: self.status.update(w, Busy(j)) }
+    }
+
+    action finish(self, w: Worker) -> State {
+        require let Busy(j) = self.status[w];
+        Self { ..self, status: self.status.update(w, Idle), done: self.done | {j} }
+    }
+
+    action next(self) -> State {
+        any w: Worker {
+            any { self.take(w), self.finish(w) }
+        }
+    }
+
+    // Every job is to do, being done, or done.
+    fn no_job_lost(self) -> Bool {
+        all j: Job {
+            j in self.todo || j in self.done || any w: Worker { self.status[w] == Busy(j) }
+        }
+    }
+
+    // Jobs done stay done.
+    fn done_stays_done(self, next: State) -> Bool {
+        self.done <= next.done
+    }
+
+    fn all_done() -> Temporal {
+        eventually(|s: State| s.done.len() == JOBS)
+    }
+}
+
+model three_workers {
+    type Worker = {w1, w2, w3};
+    const JOBS = 4;
+    init = State::init;
+    next = State::next;
+    invariants = [State::no_job_lost];
+    step_properties = [State::done_stays_done];
+    symmetry = [Worker];
+    deadlock = false;
+}
+
+model finishes {
+    type Worker = {w1, w2};
+    const JOBS = 3;
+    init = State::init;
+    next = State::next;
+    properties = [State::all_done];
+    fairness = [weakly_fair(|s: State| s.next())];
+    deadlock = false;
+}

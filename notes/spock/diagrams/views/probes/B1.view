@@ -1,0 +1,1 @@
+match self.status[w1] { Idle => 0, Busy(_) => 1 }

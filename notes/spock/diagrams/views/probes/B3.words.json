@@ -1,0 +1,1 @@
+{"0": "TM:Init/r1:Working", "1": "TM:Init/r1:Prepared", "2": "TM:Init/r1:Committed", "3": "TM:Init/r1:Aborted", "10": "TM:Committed/r1:Working", "11": "TM:Committed/r1:Prepared", "12": "TM:Committed/r1:Committed", "13": "TM:Committed/r1:Aborted", "20": "TM:Aborted/r1:Working", "21": "TM:Aborted/r1:Prepared", "22": "TM:Aborted/r1:Committed", "23": "TM:Aborted/r1:Aborted"}

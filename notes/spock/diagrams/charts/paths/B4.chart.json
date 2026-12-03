@@ -1,0 +1,37 @@
+{
+ "bench": "B4",
+ "approach": "P2",
+ "states": [
+  "Access",
+  "Advance"
+ ],
+ "initial": [
+  "Advance"
+ ],
+ "edges": [
+  [
+   "Access",
+   "State::end_write",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_read",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_write",
+   "Access"
+  ],
+  [
+   "Advance",
+   "State::end_read",
+   "Advance"
+  ]
+ ],
+ "marks": {},
+ "runs": 2,
+ "seconds": 0.372,
+ "notes": "P2 paths mode on the canonical spec, which breaks no rule, so the chart is the shortest witness path for all_read_2 (every reader read sequence 2) (statechart's --witness); with no witness it is empty. Run with --eliminate: one model with every rule, then one with the witness. Against the brute-force projection (truth/B4.json: 2 states, 6 edges): bugs-only 0/2 states / 0/6 edges; this chart 2/2 / 4/6; one witness per view value 2/2 / 4/6 (4 runs). No drawn state or edge is false. Marks: none (no rule breaks)."
+}

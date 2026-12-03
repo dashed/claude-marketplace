@@ -1,0 +1,94 @@
+{
+ "bench": "B4",
+ "approach": "P4",
+ "states": [
+  "Access",
+  "Advance"
+ ],
+ "initial": [
+  "Advance"
+ ],
+ "edges": [
+  [
+   "Access",
+   "BeginRead",
+   "Access"
+  ],
+  [
+   "Access",
+   "EndRead",
+   "Access"
+  ],
+  [
+   "Access",
+   "EndWrite",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "BeginRead",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "BeginWrite",
+   "Access"
+  ],
+  [
+   "Advance",
+   "EndRead",
+   "Advance"
+  ]
+ ],
+ "marks": {
+  "State::type_ok": {
+   "breaks": [],
+   "mayBreak": []
+  },
+  "State::no_data_races": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 4,
+ "seconds": 2.46,
+ "notes": "Twin: tlaplus/Examples specifications/Disruptor/MCDisruptor_SPMC.tla/.cfg (Examples commit 984af67), the pair spock's specs/pairs.json lists for disruptor_spmc.spock spmc (identical to the skill's copy). Writers = {w}, Readers = {r1, r2, r3}, Size = 4, MaxPublished = 10, CONSTRAINT StateConstraint, PROPERTY Liveliness, CHECK_DEADLOCK FALSE. View: pc[w] (TLA+ keeps writers and readers in one pc; spock has writer_pc and reader_pc). Edge actions are TLA+ names; mapping: BeginWrite -> State::begin_write, EndWrite -> State::end_write, BeginRead -> State::begin_read, EndRead -> State::end_read. Parity: everystate 8,496 distinct, 28,049 generated, depth 82 = spock 8,496, 28,049, 82. All 27,705 distinct (from, action(args), to) steps of the dump replayed as spock traces: 27,705/27,705 match (507 s at load ~150), 8,496 distinct encoded states. Marks: TypeOk = State::type_ok and NoDataRaces = State::no_data_races hold, Liveliness = State::liveliness holds, so nothing is marked. statechart needs --chart-budget 9000 (default 500) and draws by streaming projection. runs = 3 everystate runs by statechart + 1 direct -dump (0.21 s). seconds = statechart wall time re-timed at load ~31 (29.0 s at load ~150).",
+ "action_map": {
+  "BeginWrite": "State::begin_write",
+  "EndWrite": "State::end_write",
+  "BeginRead": "State::begin_read",
+  "EndRead": "State::end_read"
+ },
+ "edges_spock_names": [
+  [
+   "Access",
+   "State::begin_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_write",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_read",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_write",
+   "Access"
+  ],
+  [
+   "Advance",
+   "State::end_read",
+   "Advance"
+  ]
+ ]
+}

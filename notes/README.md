@@ -43,6 +43,9 @@ Tool for creating and managing Agent Skills.
 ### [skill-reviewer](./skill-reviewer/)
 Review and ensure Agent Skills maintain high quality standards.
 
+### [spock](./spock/)
+How to draw diagrams of `.spock` specs: six approaches prototyped and measured on the same benchmarks, with the graph-export patch and the probe prototype.
+
 ### [statechart](./statechart/)
 The Python command that checks a TLA+ model and draws the chart; its tests, and a TLA+ model of its own process lifecycle that found three bugs.
 

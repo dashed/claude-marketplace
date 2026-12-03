@@ -1,0 +1,147 @@
+{
+ "bench": "B5",
+ "approach": "P4",
+ "states": [
+  "0",
+  "1",
+  "2",
+  "3"
+ ],
+ "initial": [
+  "0"
+ ],
+ "edges": [
+  [
+   "0",
+   "Phase1a",
+   "1"
+  ],
+  [
+   "1",
+   "Phase1a",
+   "2"
+  ],
+  [
+   "1",
+   "Phase1b",
+   "1"
+  ],
+  [
+   "1",
+   "Phase2a",
+   "1"
+  ],
+  [
+   "1",
+   "Phase2b",
+   "1"
+  ],
+  [
+   "2",
+   "Phase1a",
+   "3"
+  ],
+  [
+   "2",
+   "Phase1b",
+   "2"
+  ],
+  [
+   "2",
+   "Phase2a",
+   "2"
+  ],
+  [
+   "2",
+   "Phase2b",
+   "2"
+  ],
+  [
+   "3",
+   "Phase1b",
+   "3"
+  ],
+  [
+   "3",
+   "Phase2a",
+   "3"
+  ],
+  [
+   "3",
+   "Phase2b",
+   "3"
+  ]
+ ],
+ "marks": {},
+ "runs": 4,
+ "seconds": 376.29,
+ "notes": "Twin: tlaplus/Examples specifications/PaxosHowToWinATuringAward/MCPaxos.tla with MCPaxosSmall.cfg (Examples commit 984af67), the pair spock's specs/pairs.json lists for paxos.spock three_ballots (identical to the skill's copy): Acceptor = {a1, a2, a3}, Value = {v1, v2}, Quorum = the 3 majorities, MaxBallot = 2, INVARIANT Inv, PROPERTY V!Spec refinement (prop_1560336937635612000), deadlock checked. View: the number of msgs with type \"1a\" (spock keeps 1a messages in phase1a). Edge actions are TLA+ names; mapping: Phase1a -> State::phase1a, Phase1b -> State::phase1b, Phase2a -> State::phase2a, Phase2b -> State::phase2b. Parity: everystate 185,369 distinct, depth 25 = spock 185,369, 25; generated differs (1,361,380 vs 1,350,916: TLC-style \\E witnesses), so equal generated counts can't show that no spock step is missing. A uniform sample of 2,001 of the dump's steps replayed as spock traces: 2,001/2,001 match; all 185,369 twin states encode to distinct spock states. Marks: none given. The twin checks one Inv where spock checks inv1, inv2, inv3 and inv5, so the twin can't say which of spock's rules a state breaks; all hold here. Cost: statechart with --chart-budget 190000 ran 3 everystate runs and took 376 s wall (load 30 then 4.5; 389 s at load ~8), 1.4 GB RSS, almost all in statechart's Python streaming projection of a 330 MB dot. everystate alone: 22 s; spock: 0.35 s. runs = 3 everystate runs by statechart + 1 direct -dump (40.7 s). The canonical edges come from that dump by tools/twin_chart_stream.py (113 s).",
+ "action_map": {
+  "Phase1a": "State::phase1a",
+  "Phase1b": "State::phase1b",
+  "Phase2a": "State::phase2a",
+  "Phase2b": "State::phase2b"
+ },
+ "edges_spock_names": [
+  [
+   "0",
+   "State::phase1a",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase1a",
+   "2"
+  ],
+  [
+   "1",
+   "State::phase1b",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase2a",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase2b",
+   "1"
+  ],
+  [
+   "2",
+   "State::phase1a",
+   "3"
+  ],
+  [
+   "2",
+   "State::phase1b",
+   "2"
+  ],
+  [
+   "2",
+   "State::phase2a",
+   "2"
+  ],
+  [
+   "2",
+   "State::phase2b",
+   "2"
+  ],
+  [
+   "3",
+   "State::phase1b",
+   "3"
+  ],
+  [
+   "3",
+   "State::phase2a",
+   "3"
+  ],
+  [
+   "3",
+   "State::phase2b",
+   "3"
+  ]
+ ]
+}

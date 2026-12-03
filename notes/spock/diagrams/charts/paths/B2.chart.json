@@ -1,0 +1,38 @@
+{
+ "bench": "B2",
+ "approach": "P2",
+ "states": [
+  "Committed",
+  "Prepared",
+  "Working"
+ ],
+ "initial": [
+  "Working"
+ ],
+ "edges": [
+  [
+   "Committed",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Prepared"
+  ]
+ ],
+ "marks": {},
+ "runs": 2,
+ "seconds": 0.149,
+ "notes": "P2 paths mode on the canonical spec, which breaks no rule, so the chart is the shortest witness path for all_committed (statechart's --witness); with no witness it is empty. Run with --eliminate: one model with every rule, then one with the witness. Against the brute-force projection (truth/B2.json: 4 states, 11 edges): bugs-only 0/4 states / 0/11 edges; this chart 3/4 / 4/11; one witness per view value 4/4 / 5/11 (6 runs). No drawn state or edge is false. Marks: none (no rule breaks)."
+}

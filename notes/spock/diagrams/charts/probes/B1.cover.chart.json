@@ -1,0 +1,47 @@
+{
+ "bench": "B1",
+ "approach": "P6",
+ "states": [
+  "Busy",
+  "Idle"
+ ],
+ "initial": [
+  "Idle"
+ ],
+ "edges": [
+  [
+   "Busy",
+   "State::finish",
+   "Busy"
+  ],
+  [
+   "Busy",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Busy",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Idle"
+  ]
+ ],
+ "marks": {},
+ "runs": 8,
+ "seconds": 0.441,
+ "notes": "temporal properties not checked: the probes drop properties and fairness; cover mode with a Python twin of the view; 1 facts learned from the reported trace beyond the reported one"
+}

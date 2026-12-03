@@ -1,0 +1,56 @@
+{
+ "bench": "B4",
+ "approach": "P3",
+ "states": [
+  "Access",
+  "Advance"
+ ],
+ "initial": [
+  "Advance"
+ ],
+ "edges": [
+  [
+   "Access",
+   "State::begin_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_read",
+   "Access"
+  ],
+  [
+   "Access",
+   "State::end_write",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_read",
+   "Advance"
+  ],
+  [
+   "Advance",
+   "State::begin_write",
+   "Access"
+  ],
+  [
+   "Advance",
+   "State::end_read",
+   "Advance"
+  ]
+ ],
+ "marks": {
+  "State::type_ok": {
+   "breaks": [],
+   "mayBreak": []
+  },
+  "State::no_data_races": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 1,
+ "seconds": 0.38,
+ "notes": "One `spock check --dump-graph` run of a patched spock (3f3ee09 + graph-dump.patch): 0.12 s wall (median of 10), 7,242,894 bytes of JSON lines; the rest of `seconds` is the Python projection. Explored states = spock check's 8,496; every step's endpoints exist and every non-initial state has a step into it. Edges are over steps that change the full state, between explored states. The dump also has 343 states past the constraint (published = 10), not drawn here, as statechart draws a state past a CONSTRAINT only on a bug path; drawing them too gives 2 chart states and 6 edges. Its liveness property State::liveliness is not checked by a dump: a verdict or lasso needs one more `spock check --json` run (not counted in runs)."
+}

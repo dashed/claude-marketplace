@@ -1,0 +1,88 @@
+{
+ "bench": "B5",
+ "approach": "P5+inline",
+ "states": [
+  "0",
+  "1",
+  "2",
+  "3"
+ ],
+ "initial": [
+  "0"
+ ],
+ "edges": [
+  [
+   "0",
+   "State::phase1a",
+   "1"
+  ],
+  [
+   "0",
+   "State::phase2a",
+   "0"
+  ],
+  [
+   "0",
+   "State::phase2b",
+   "0"
+  ],
+  [
+   "1",
+   "State::phase1a",
+   "2"
+  ],
+  [
+   "1",
+   "State::phase1b",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase2a",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase2b",
+   "1"
+  ],
+  [
+   "2",
+   "State::phase1a",
+   "3"
+  ],
+  [
+   "2",
+   "State::phase1b",
+   "2"
+  ],
+  [
+   "2",
+   "State::phase2a",
+   "2"
+  ],
+  [
+   "2",
+   "State::phase2b",
+   "2"
+  ],
+  [
+   "3",
+   "State::phase1b",
+   "3"
+  ],
+  [
+   "3",
+   "State::phase2a",
+   "3"
+  ],
+  [
+   "3",
+   "State::phase2b",
+   "3"
+  ]
+ ],
+ "runs": 0,
+ "seconds": 0.0108,
+ "notes": "static reading of paxos.spock, model three_ballots, no model checking; 14 arrows, 0 with an undecided guard or update on the view; every arrow is unchecked. Measured afterwards with one spock probe per arrow: 12 of 14 arrows are real, 2 can't happen; brute force over all 64 (from, action, to) found 0 missed. Handled: `any x in set` (size >= 1), `any { .. }`, call of an action, set update `s | ..`. Defeated: none."
+}

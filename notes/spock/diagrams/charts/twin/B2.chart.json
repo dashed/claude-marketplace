@@ -1,0 +1,140 @@
+{
+ "bench": "B2",
+ "approach": "P4",
+ "states": [
+  "Aborted",
+  "Committed",
+  "Prepared",
+  "Working"
+ ],
+ "initial": [
+  "Working"
+ ],
+ "edges": [
+  [
+   "Aborted",
+   "Decide",
+   "Aborted"
+  ],
+  [
+   "Aborted",
+   "Prepare",
+   "Aborted"
+  ],
+  [
+   "Committed",
+   "Decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "Decide",
+   "Aborted"
+  ],
+  [
+   "Prepared",
+   "Decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "Decide",
+   "Prepared"
+  ],
+  [
+   "Prepared",
+   "Prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "Decide",
+   "Aborted"
+  ],
+  [
+   "Working",
+   "Decide",
+   "Working"
+  ],
+  [
+   "Working",
+   "Prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "Prepare",
+   "Working"
+  ]
+ ],
+ "marks": {
+  "State::consistent": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 4,
+ "seconds": 0.35,
+ "notes": "Twin: statechart references TCommit.tla/.cfg (RM = {r1, r2, r3}, CHECK_DEADLOCK FALSE, TCTypeOK + TCConsistent). Edge actions are TLA+ names; mapping: Prepare -> State::prepare, Decide -> State::decide (also in action_map and edges_spock_names). Parity: everystate 34 distinct, 94 generated, depth 7 = spock 34, 94, 7. Every one of the 93 twin steps was replayed as a spock trace (shortest twin path to the step's source, then the step): 93/93 match, 34 distinct encoded states, so twin graph = spock graph (given equal generated counts). Marks: TCConsistent is State::consistent; it holds, so no state is marked. runs = 3 everystate runs by statechart (SANY parse, verdict, ChartRun dump) + 1 direct -dump to keep steps that stay in one chart state (chart.mmd drops them). seconds = statechart wall time. Not counted: 1 spock check + 93 spock trace runs (0.5 s) for parity.",
+ "action_map": {
+  "Prepare": "State::prepare",
+  "Decide": "State::decide"
+ },
+ "edges_spock_names": [
+  [
+   "Aborted",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Aborted",
+   "State::prepare",
+   "Aborted"
+  ],
+  [
+   "Committed",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Prepared"
+  ],
+  [
+   "Prepared",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Working"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Working"
+  ]
+ ]
+}

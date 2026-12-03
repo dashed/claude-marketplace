@@ -1,0 +1,78 @@
+{
+ "bench": "B2",
+ "approach": "P5+inline",
+ "states": [
+  "Aborted",
+  "Committed",
+  "Prepared",
+  "Working"
+ ],
+ "initial": [
+  "Working"
+ ],
+ "edges": [
+  [
+   "Aborted",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Aborted",
+   "State::prepare",
+   "Aborted"
+  ],
+  [
+   "Committed",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Committed",
+   "State::prepare",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Prepared"
+  ],
+  [
+   "Prepared",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Working"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Working"
+  ]
+ ],
+ "runs": 0,
+ "seconds": 0.0036,
+ "notes": "static reading of tcommit.spock, model three_rms, no model checking; 12 arrows, 0 with an undecided guard or update on the view; every arrow is unchecked. Measured afterwards with one spock probe per arrow: 11 of 12 arrows are real, 1 can't happen; brute force over all 32 (from, action, to) found 0 missed. Handled: `any x: T` split into the view key and the others, `any { .. }`, call of an action, guard `all x: T {..}` instantiated at the view key, guard `x != C`, guard `x == C`, guard `x in {C, ..}`, guard helper `can_commit` inlined, guard helper `not_committed` inlined, guard on another key (independent of the view), map `{ k -> C for k: T }`, update `.update(k, C(..))`. Defeated: none."
+}

@@ -1,0 +1,26 @@
+{
+ "spec_side": {
+  "D1_take_guard_removed": {
+   "spock_jobs_d1": {"kind": "property State::all_done", "distinct": 92, "generated": 211, "depth": 7},
+   "stale_twin": {"status": "ok", "distinct": 44, "generated": 97, "depth": 7},
+   "oracle_parity_rule": "fails the pair (kind and distinct differ)",
+   "stale_twin_steps_vs_d1_spec_conform_py": "96/96 match (misses it)",
+   "updated_twin": {"status": "liveness", "distinct": 92, "generated": 211, "depth": 7, "conform_py": "210/210 match"},
+   "chart": "canonical B1 edges unchanged (6 = 6); statechart on the stale twin says AllDone holds, on the updated twin it draws the AllDone lasso (needs a finer view: statechart refuses B1's 2-state view for this lasso)"
+  },
+  "D2_swap_action_added": {
+   "spock_jobs_d2": {"kind": "ok", "distinct": 44, "generated": 115, "depth": 7},
+   "stale_twin": {"status": "ok", "distinct": 44, "generated": 97, "depth": 7},
+   "oracle_parity_rule": "passes the pair (same kind, distinct and depth): misses it",
+   "generated_counts": "differ (115 vs 97), but RFD0003 says generated counts are not comparable in general (B5's twin generates 1,361,380 vs spock 1,350,916)",
+   "stale_twin_steps_vs_d2_spec_conform_py": "96/96 match (misses it)",
+   "spock_swap_witness_into_everystate_conform": "stale twin exit 21 (no action Swap), exit 20 without action names; updated twin exit 0",
+   "updated_twin": {"status": "ok", "distinct": 44, "generated": 115, "depth": 7, "conform_py": "114/114 match"},
+   "chart": "stale chart lacks 2 of 8 canonical edges: [Busy, Swap, Busy], [Idle, Swap, Idle]"
+  }
+ },
+ "twin_side": {
+  "twin_has_extra_Swap_vs_original_spec": {"oracle_parity_rule": "passes (44/7/ok both): misses it", "conform_py": "18/114 steps rejected (exit 150 with name swap, 14 when labelled take)"},
+  "TCommit_abort_guard_removed": {"everystate": "46 distinct vs spock 34", "conform_py": "15/108 steps rejected (exit 14)"}
+ }
+}

@@ -1,0 +1,79 @@
+{
+ "bench": "B2",
+ "approach": "P6",
+ "states": [
+  "Aborted",
+  "Committed",
+  "Prepared",
+  "Working"
+ ],
+ "initial": [
+  "Working"
+ ],
+ "edges": [
+  [
+   "Aborted",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Aborted",
+   "State::prepare",
+   "Aborted"
+  ],
+  [
+   "Committed",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Committed"
+  ],
+  [
+   "Prepared",
+   "State::decide",
+   "Prepared"
+  ],
+  [
+   "Prepared",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Aborted"
+  ],
+  [
+   "Working",
+   "State::decide",
+   "Working"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Prepared"
+  ],
+  [
+   "Working",
+   "State::prepare",
+   "Working"
+  ]
+ ],
+ "marks": {
+  "State::consistent": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 13,
+ "seconds": 0.753,
+ "notes": "cover mode with a Python twin of the view; 3 facts learned from the reported trace beyond the reported one"
+}

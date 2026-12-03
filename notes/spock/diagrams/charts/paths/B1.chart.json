@@ -1,0 +1,27 @@
+{
+ "bench": "B1",
+ "approach": "P2",
+ "states": [
+  "Busy",
+  "Idle"
+ ],
+ "initial": [
+  "Idle"
+ ],
+ "edges": [
+  [
+   "Busy",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Busy"
+  ]
+ ],
+ "marks": {},
+ "runs": 2,
+ "seconds": 0.129,
+ "notes": "P2 paths mode on the canonical spec, which breaks no rule, so the chart is the shortest witness path for all_done (s.done.len() == JOBS) (statechart's --witness); with no witness it is empty. Run with --eliminate: one model with every rule, then one with the witness. Against the brute-force projection (truth/B1.json: 2 states, 6 edges): bugs-only 0/2 states / 0/6 edges; this chart 2/2 / 2/6; one witness per view value 2/2 / 2/6 (4 runs). No drawn state or edge is false. Marks: none (no rule breaks)."
+}

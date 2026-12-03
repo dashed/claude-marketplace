@@ -1,0 +1,96 @@
+{
+ "bench": "B5",
+ "approach": "P3",
+ "states": [
+  "0",
+  "1",
+  "2",
+  "3"
+ ],
+ "initial": [
+  "0"
+ ],
+ "edges": [
+  [
+   "0",
+   "State::phase1a",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase1a",
+   "2"
+  ],
+  [
+   "1",
+   "State::phase1b",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase2a",
+   "1"
+  ],
+  [
+   "1",
+   "State::phase2b",
+   "1"
+  ],
+  [
+   "2",
+   "State::phase1a",
+   "3"
+  ],
+  [
+   "2",
+   "State::phase1b",
+   "2"
+  ],
+  [
+   "2",
+   "State::phase2a",
+   "2"
+  ],
+  [
+   "2",
+   "State::phase2b",
+   "2"
+  ],
+  [
+   "3",
+   "State::phase1b",
+   "3"
+  ],
+  [
+   "3",
+   "State::phase2a",
+   "3"
+  ],
+  [
+   "3",
+   "State::phase2b",
+   "3"
+  ]
+ ],
+ "marks": {
+  "State::inv1": {
+   "breaks": [],
+   "mayBreak": []
+  },
+  "State::inv2": {
+   "breaks": [],
+   "mayBreak": []
+  },
+  "State::inv3": {
+   "breaks": [],
+   "mayBreak": []
+  },
+  "State::inv5": {
+   "breaks": [],
+   "mayBreak": []
+  }
+ },
+ "runs": 1,
+ "seconds": 7.848,
+ "notes": "One `spock check --dump-graph` run of a patched spock (3f3ee09 + graph-dump.patch): 2.39 s wall (median of 10), 233,203,946 bytes of JSON lines; the rest of `seconds` is the Python projection. Explored states = spock check's 185,369; every step's endpoints exist and every non-initial state has a step into it. Edges are over steps that change the full state, between explored states. Step properties checked on every step: ['refines voting::main via State::as_voting']; broken by some step: []."
+}

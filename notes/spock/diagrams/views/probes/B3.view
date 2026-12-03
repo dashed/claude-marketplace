@@ -1,0 +1,1 @@
+(match self.tm_state { Init => 0, Done { committed } => if committed { 10 } else { 20 } }) + (match self.rm_state[r1] { Working => 0, Prepared => 1, Committed => 2, Aborted => 3 })

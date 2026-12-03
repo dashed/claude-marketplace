@@ -1,0 +1,46 @@
+{
+ "bench": "B1",
+ "approach": "P5+inline",
+ "states": [
+  "Busy",
+  "Idle"
+ ],
+ "initial": [
+  "Idle"
+ ],
+ "edges": [
+  [
+   "Busy",
+   "State::finish",
+   "Busy"
+  ],
+  [
+   "Busy",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Busy",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::finish",
+   "Idle"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Busy"
+  ],
+  [
+   "Idle",
+   "State::take",
+   "Idle"
+  ]
+ ],
+ "runs": 0,
+ "seconds": 0.0043,
+ "notes": "static reading of jobs.spock, model finishes, no model checking; 6 arrows, 0 with an undecided guard or update on the view; every arrow is unchecked. Measured afterwards with one spock probe per arrow: 6 of 6 arrows are real, 0 can't happen; brute force over all 8 (from, action, to) found 0 missed. Handled: `any x: T` split into the view key and the others, `any { .. }`, `require let C(..) = x`, `require let` on another key (independent of the view), call of an action, guard `x == C`, guard on another key (independent of the view), map `{ k -> C for k: T }`, update `.update(k, C(..))`. Defeated: none."
+}

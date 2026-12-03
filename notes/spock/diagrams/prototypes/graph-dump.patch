@@ -1,0 +1,846 @@
+diff --git a/crates/spock/src/main.rs b/crates/spock/src/main.rs
+index 973c692..004a34a 100644
+--- a/crates/spock/src/main.rs
++++ b/crates/spock/src/main.rs
+@@ -139,6 +139,11 @@ struct CheckArgs {
+     /// Print the SMT-LIB2 transcript when running `--symbolic`.
+     #[arg(long)]
+     dump_smt: bool,
++    /// Write the model's state graph to FILE as JSON lines, exploring past every violation,
++    /// with the checks each state and step breaks, instead of reporting the first violation.
++    /// Liveness isn't checked, and a model with a symmetry is refused.
++    #[arg(long, value_name = "FILE", conflicts_with_all = ["json", "gpu", "symbolic", "ir"])]
++    dump_graph: Option<PathBuf>,
+ }
+ 
+ fn main() -> ExitCode {
+@@ -245,6 +250,9 @@ fn check(args: CheckArgs) -> ExitCode {
+         };
+         return prove::run_symbolic(spec, &source, &program, options, args.json);
+     }
++    if let Some(path) = &args.dump_graph {
++        return dump_graph(spec, &source, &program, &options, path);
++    }
+     let cache = cache.as_deref().and_then(Cache::open);
+     let report = run_check(&program, &options, cache.as_ref(), args.gpu);
+     let color = in_color(&std::io::stdout());
+@@ -261,6 +269,73 @@ fn check(args: CheckArgs) -> ExitCode {
+     ExitCode::from(u8::try_from(report.outcome.exit_code()).unwrap_or(SPEC_ERROR))
+ }
+ 
++/// Writes the model's state graph to `path` as JSON lines (`spock_engine::dump`), then a last
++/// line `{"end": {..}}` with the counts, and says what it wrote. A dump that stops leaves no
++/// file. It never answers from the cache.
++fn dump_graph(
++    spec: &str,
++    source: &str,
++    program: &Program,
++    options: &Options,
++    path: &std::path::Path,
++) -> ExitCode {
++    use std::io::Write as _;
++    let file = match std::fs::File::create(path) {
++        Ok(file) => file,
++        Err(err) => {
++            eprintln!("spock: {}: {err}", path.display());
++            return ExitCode::from(SPEC_ERROR);
++        }
++    };
++    let mut out = std::io::BufWriter::new(file);
++    let (mut states, mut outside, mut steps, mut breaking, mut breaking_steps) = (0, 0, 0, 0, 0);
++    let mut sink = |dumped: spock_engine::Dumped| {
++        match &dumped {
++            spock_engine::Dumped::State { outside: out, breaks, .. } => {
++                states += 1;
++                outside += u64::from(*out);
++                breaking += u64::from(!breaks.is_empty());
++            }
++            spock_engine::Dumped::Step { breaks, .. } => {
++                steps += 1;
++                breaking_steps += u64::from(!breaks.is_empty());
++            }
++            spock_engine::Dumped::Checks { .. } => {}
++        }
++        writeln!(out, "{}", json::graph_line(program, &dumped))
++    };
++    let report = spock_engine::dump(program, options, &mut sink);
++    let end = serde_json::json!({ "end": {
++        "states": states, "outside": outside, "steps": steps, "distinct": report.distinct,
++        "generated": report.generated, "depth": report.depth,
++        "seconds": report.elapsed.as_secs_f64(), "unchecked": report.unchecked,
++    }});
++    let written = writeln!(out, "{end}").and_then(|()| out.flush());
++    let color = in_color(&std::io::stdout());
++    let sources = Sources { spec, source, program, color };
++    if report.outcome != Outcome::Ok || written.is_err() {
++        drop(out);
++        let _ = std::fs::remove_file(path);
++        if let Err(err) = written {
++            eprintln!("spock: {}: {err}", path.display());
++        }
++        print!("{}", spock_report::check(&sources, &report));
++        return ExitCode::from(SPEC_ERROR);
++    }
++    println!(
++        "{}: graph of {states} states ({outside} not explored) and {steps} steps written to {}; \
++         {breaking} states and {breaking_steps} steps break a check ({} generated in {:.2} s)",
++        program.model.name,
++        path.display(),
++        report.generated,
++        report.elapsed.as_secs_f64(),
++    );
++    if !report.unchecked.is_empty() {
++        println!("not checked: {}", report.unchecked.join(", "));
++    }
++    ExitCode::SUCCESS
++}
++
+ fn gpu_label() -> &'static str {
+     if cfg!(target_os = "macos") {
+         "Metal GPU"
+diff --git a/crates/spock_engine/src/lib.rs b/crates/spock_engine/src/lib.rs
+index 6d0588a..92a66d3 100644
+--- a/crates/spock_engine/src/lib.rs
++++ b/crates/spock_engine/src/lib.rs
+@@ -25,7 +25,7 @@ pub mod trace;
+ pub(crate) mod types;
+ pub(crate) mod vm;
+ 
+-pub use report::{Ending, Options, Outcome, Report, State, Value};
++pub use report::{DEADLOCK, Dumped, Ending, Options, Outcome, Report, State, Value};
+ pub use search::Seed;
+ 
+ /// What runs a model's compiled code (RFD0004, RFD0011). Both give the same answers; the
+@@ -62,6 +62,21 @@ pub fn check_on(program: &spock_ir::Program, options: &Options, backend: Backend
+     search::check(program, options, backend)
+ }
+ 
++/// Explores every state of `program`'s model, as [`check`] does, but past every state and step
++/// that breaks a check, and then hands `sink` each state and each step it found: the states the
++/// search explored in TLC's order, each followed by its steps, and the states those steps reach
++/// that it didn't explore. Each says which checks it breaks. The report's outcome is `Ok` when
++/// the graph is whole, and says nothing about the checks; liveness isn't checked. A model with a
++/// symmetry is refused, since its graph would be of classes of states. An error from `sink`
++/// stops the dump, as an [`Outcome::Error`].
++pub fn dump(
++    program: &spock_ir::Program,
++    options: &Options,
++    sink: &mut (dyn FnMut(Dumped) -> std::io::Result<()> + Send),
++) -> Report {
++    search::dump(program, options, Backend::default(), sink)
++}
++
+ /// Evaluates `program`'s constants, assumptions, and initial states (checking `TypeOK`,
+ /// invariants, and state constraints on every initial state with full TLC parity), returning
+ /// either a finished [`Report`] or the decoded constants and initial frontier states for an
+diff --git a/crates/spock_engine/src/report.rs b/crates/spock_engine/src/report.rs
+index 3d4d982..8ffe7be 100644
+--- a/crates/spock_engine/src/report.rs
++++ b/crates/spock_engine/src/report.rs
+@@ -132,6 +132,45 @@ pub struct State {
+     pub fields: Vec<Value>,
+ }
+ 
++/// The name of a deadlock among the checks a dumped state breaks.
++pub const DEADLOCK: &str = "deadlock";
++
++/// A state or a step of the state graph that [`crate::dump`] hands out.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum Dumped {
++    /// What the dump checks, handed out first: the model's invariants and step properties,
++    /// with the safety parts of its temporal properties, and whether a state with no step is
++    /// a deadlock. Field ranges are checked too.
++    Checks { invariants: Vec<String>, step_properties: Vec<String>, deadlock: bool },
++    State {
++        /// Its number. The states the search explored come first, in TLC's order, so 0 is
++        /// the first initial state. The states it found but didn't explore come after them.
++        id: u64,
++        initial: bool,
++        /// Not explored: the constraints exclude it, or only steps that the step
++        /// constraints exclude reach it. RFD0001 checks it, as TLC does, but doesn't count it.
++        outside: bool,
++        /// The fields of the state struct, in declared order.
++        fields: Vec<Value>,
++        /// The field ranges and invariants it breaks, in the model's order, and then
++        /// [`DEADLOCK`] if it is an explored state with no step that the model doesn't allow
++        /// to stop.
++        breaks: Vec<String>,
++    },
++    Step {
++        from: u64,
++        to: u64,
++        /// The innermost action that took it, as a trace names it.
++        action: Option<ActionId>,
++        /// The action's arguments after `self`, in order.
++        args: Vec<Value>,
++        /// The step constraints exclude it.
++        outside: bool,
++        /// The step properties it breaks. A step that doesn't change the state breaks none.
++        breaks: Vec<String>,
++    },
++}
++
+ /// The value the word `w`, of type `ty`, is.
+ pub(crate) fn decode(program: &Program, store: &Store, w: Word, ty: Ty) -> Value {
+     let all = |words: &[Word], ty: Ty| -> Vec<Value> {
+diff --git a/crates/spock_engine/src/search.rs b/crates/spock_engine/src/search.rs
+index 2ac2411..31eb8e5 100644
+--- a/crates/spock_engine/src/search.rs
++++ b/crates/spock_engine/src/search.rs
+@@ -16,6 +16,7 @@
+ //! violation doesn't cut the level then; the first problem is chosen after it.
+ 
+ use std::{
++    collections::{HashMap, HashSet},
+     panic::AssertUnwindSafe,
+     sync::{
+         Arc, Barrier, Condvar, Mutex,
+@@ -35,8 +36,8 @@ use crate::{
+     hash, live,
+     properties::{self, Live},
+     report::{
+-        ENGINE_FAILED, Ending, Options, Outcome, Report, State, Value, decode, decode_fields,
+-        decode_overflowing, decode_state,
++        DEADLOCK, Dumped, ENGINE_FAILED, Ending, Options, Outcome, Report, State, Value, decode,
++        decode_fields, decode_overflowing, decode_state,
+     },
+     rt::{Error, Heap},
+     seen::{Inserted, SeenSet, StateId},
+@@ -181,6 +182,9 @@ struct Shared<'a> {
+     done: AtomicBool,
+     /// Whether to record the steps explored, for the liveness check (RFD0006).
+     record: bool,
++    /// Whether to explore past every state and step that breaks a check, for a dump of the
++    /// graph: the dump checks each one, and the search checks none.
++    explore_all: bool,
+     /// Where a seen-set entry's key starts, in `u32`s: 0 when the key is the state.
+     key_at: usize,
+ }
+@@ -381,13 +385,36 @@ fn overflowing(
+     }
+ }
+ 
++/// Where a dump hands each state and step of the graph.
++pub(crate) type GraphSink<'a> = &'a mut (dyn FnMut(Dumped) -> std::io::Result<()> + Send);
++
+ /// Compiles `program` and checks it on `options.workers` cores, with the safety parts of its
+ /// temporal properties.
+ pub(crate) fn check(program: &Program, options: &Options, backend: Backend) -> Report {
++    check_or_dump(program, options, backend, None)
++}
++
++/// Explores `program`'s graph past every violation and hands it to `sink` ([`crate::dump`]).
++pub(crate) fn dump(
++    program: &Program,
++    options: &Options,
++    backend: Backend,
++    sink: GraphSink,
++) -> Report {
++    check_or_dump(program, options, backend, Some(sink))
++}
++
++fn check_or_dump(
++    program: &Program,
++    options: &Options,
++    backend: Backend,
++    dump: Option<GraphSink>,
++) -> Report {
+     let started = Instant::now();
+     let lowered = properties::lower(program);
+     let (program, initial) = (&*lowered.program, &lowered.initial[..]);
+-    let joined = threads::on_big_stack(|| run(program, initial, &lowered.live, options, backend));
++    let joined =
++        threads::on_big_stack(|| run(program, initial, &lowered.live, options, backend, dump));
+     let (mut report, live) = joined.unwrap_or_else(|panic| {
+         let report = Report {
+             distinct: 0,
+@@ -470,6 +497,7 @@ pub(crate) fn seed(program: &Program, options: &Options, backend: Backend) -> Se
+         },
+         done: AtomicBool::new(false),
+         record: false,
++        explore_all: false,
+         key_at: 0,
+     };
+     std::thread::scope(|s| {
+@@ -534,6 +562,7 @@ fn run(
+     live: &Live,
+     options: &Options,
+     backend: Backend,
++    dump: Option<GraphSink>,
+ ) -> (Report, bool) {
+     let started = Instant::now();
+     let workers = threads::workers(options.workers);
+@@ -571,7 +600,20 @@ fn run(
+                 return (report(0, 0, 0, outcome), false);
+             }
+         };
+-    if compiled.symmetry.is_some() && !live.properties.is_empty() {
++    if compiled.symmetry.is_some() && dump.is_some() {
++        let message = "the engine doesn't dump the graph under symmetry: it would hold one state \
++                       for each class of states, and a step's arguments name the state it \
++                       reached, not its class's (RFD0007)";
++        let outcome = Outcome::Error {
++            message: message.into(),
++            span: Some(program.model.span),
++            trace: Vec::new(),
++        };
++        return (report(0, 0, 0, outcome), false);
++    }
++    // A dump doesn't check liveness: it reports no checks.
++    let liveness = dump.is_none() && !live.properties.is_empty();
++    if compiled.symmetry.is_some() && liveness {
+         let message = "the engine doesn't check liveness under symmetry yet: checking it on the \
+                        classes of states can miss violations under fairness (RFD0007)";
+         let outcome = Outcome::Error {
+@@ -604,7 +646,8 @@ fn run(
+             cv: Condvar::new(),
+         },
+         done: AtomicBool::new(false),
+-        record: !live.properties.is_empty(),
++        record: liveness,
++        explore_all: dump.is_some(),
+         key_at,
+     };
+     std::thread::scope(|s| {
+@@ -628,8 +671,13 @@ fn run(
+                 Some(stopped) => stopped,
+                 None => search.levels(),
+             };
++            if outcome == Outcome::Ok
++                && let Some(sink) = dump
++            {
++                return (search.dump(sink), depth, false);
++            }
+             // Liveness is checked once the safety search finds nothing (RFD0006).
+-            if outcome == Outcome::Ok && !live.properties.is_empty() {
++            if outcome == Outcome::Ok && liveness {
+                 return (search.liveness(live), depth, true);
+             }
+             (outcome, depth, false)
+@@ -917,22 +965,10 @@ impl Search<'_, '_> {
+         let vars = shared.compiled.vars;
+         let ids: Arc<[StateId]> = self.frontiers.iter().flat_map(|f| f.iter().copied()).collect();
+         let graph = {
+-            // Each state's number, by the worker that stored it and its place in that worker's
+-            // arena, which are dense: a table, not a map.
+-            let mut number: Vec<Vec<u32>> = Vec::new();
+-            for (n, id) in ids.iter().enumerate() {
+-                if number.len() <= id.worker() {
+-                    number.resize_with(id.worker() + 1, Vec::new);
+-                }
+-                let at = &mut number[id.worker()];
+-                if at.len() <= id.index() {
+-                    at.resize(id.index() + 1, u32::MAX);
+-                }
+-                at[id.index()] = n as u32;
+-            }
+-            let of = |id: &StateId| number[id.worker()][id.index()];
++            let number = Numbers::new(&ids);
+             let steps = std::mem::take(&mut self.steps);
+-            let steps: Vec<(u32, u32)> = steps.iter().map(|(s, t)| (of(s), of(t))).collect();
++            let steps: Vec<(u32, u32)> =
++                steps.iter().map(|(s, t)| (number.of(*s), number.of(*t))).collect();
+             live::Graph::new(ids.len(), &steps)
+         };
+         // SAFETY: every id here came from this set, and the workers wait.
+@@ -1056,18 +1092,148 @@ impl Search<'_, '_> {
+             return State { action: None, args: Vec::new(), fields };
+         };
+         // The emit stopped the run, so the registers still hold the action's arguments.
+-        let site = &shared.compiled.code.sites[site as usize];
+-        let action = &program.actions[site.action as usize];
+-        let skip = usize::from(action.locals.first().is_some_and(|l| l.name == "self"));
+-        let params = &action.locals[skip..action.params as usize];
+-        let layout = &shared.compiled.code.layout;
+-        let parent = Value::Struct(program.state, decode_fields(program, layout, store, &cur));
+-        let args = site.args.iter().zip(params).map(|(arg, param)| match arg {
+-            Arg::Reg(reg) => decode(program, store, self.walk.regs[*reg as usize], param.ty),
+-            Arg::Cur => parent.clone(),
+-            Arg::Next => Value::Struct(program.state, fields.clone()),
+-        });
+-        State { action: Some(ActionId(site.action)), args: args.collect(), fields }
++        let next = || Value::Struct(program.state, fields.clone());
++        let (action, args) = action_args(shared, store, site, &self.walk.regs, &cur, &next);
++        State { action: Some(action), args, fields }
++    }
++
++    /// The id of the state whose slots are `state`, if the search stored it. Not under a
++    /// symmetry, whose set is of keys.
++    fn lookup(&self, state: &[Word]) -> Option<StateId> {
++        debug_assert!(self.shared.compiled.symmetry.is_none());
++        let entry = as_u32(state);
++        self.shared.seen.find(entry, hash::words(entry))
++    }
++
++    /// Hands `sink` the graph the search explored past every violation ([`crate::dump`]).
++    fn dump(&mut self, sink: GraphSink) -> Outcome {
++        match self.dump_graph(sink) {
++            Ok(()) => Outcome::Ok,
++            Err(err) => Outcome::Error { message: err.message, span: err.span, trace: Vec::new() },
++        }
++    }
++
++    /// Each state the search explored, in TLC's order, with the checks it breaks, followed by
++    /// its steps, found by running `next` on it again, and the states they reach that the
++    /// search didn't explore, the first time a step reaches one. The initial states the
++    /// constraints exclude come first, found by running `init` again.
++    fn dump_graph(&mut self, sink: GraphSink) -> Result<(), Error> {
++        let shared = self.shared;
++        let (program, compiled, store) = (shared.program, shared.compiled, shared.store);
++        let vars = compiled.vars;
++        let ids: Vec<StateId> = self.frontiers.iter().flat_map(|f| f.iter().copied()).collect();
++        let number = Numbers::new(&ids);
++        let initial = self.frontiers[0].len();
++        let mut checks = Vm::new(&compiled.code, vars);
++        let mut write =
++            |dumped| sink(dumped).map_err(|err| Error::new(format!("writing the graph: {err}")));
++        let names = |checks: &[Predicate]| checks.iter().map(|c| c.name.clone()).collect();
++        let invariants = names(&compiled.invariants);
++        let step_properties = names(&compiled.step_properties);
++        write(Dumped::Checks { invariants, step_properties, deadlock: compiled.deadlock })?;
++        // The states found but not explored, by their slots, numbered after the explored ones.
++        let mut outside: HashMap<Vec<Word>, u64> = HashMap::new();
++        let mut states = Vec::new();
++        self.walk.run(&mut self.heap, &compiled.init, &[], &mut |_, state, _| {
++            states.push(state.to_vec());
++            Ok(true)
++        })?;
++        for state in states {
++            if self.lookup(&state).is_some() || outside.contains_key(&state) {
++                continue;
++            }
++            let id = (ids.len() + outside.len()) as u64;
++            let breaks = breaks(compiled, &mut checks, &mut self.heap, &state)?;
++            let fields = self.fields(&state);
++            write(Dumped::State { id, initial: true, outside: true, fields, breaks })?;
++            outside.insert(state, id);
++        }
++        let mut steps: Vec<(Vec<Word>, ActionId, Vec<Value>)> = Vec::new();
++        let mut emitted_before = HashSet::new();
++        for (n, &id) in ids.iter().enumerate() {
++            // SAFETY: every id here came from this set.
++            let cur = as_words(unsafe { shared.seen.get(id) })[..vars].to_vec();
++            let mut breaks_here = breaks(compiled, &mut checks, &mut self.heap, &cur)?;
++            emitted_before.clear();
++            let mut successors = 0u64;
++            self.walk.run(&mut self.heap, &compiled.next, &cur, &mut |_, succ, emitted| {
++                successors += 1;
++                // A step emitted again, with the same action and arguments, is the same step.
++                let site = &compiled.code.sites[emitted.site as usize];
++                let regs = site.args.iter().filter_map(|arg| match arg {
++                    Arg::Reg(reg) => Some(emitted.regs[*reg as usize]),
++                    Arg::Cur | Arg::Next => None,
++                });
++                if emitted_before.insert((succ.to_vec(), emitted.site, regs.collect::<Vec<_>>())) {
++                    let layout = &compiled.code.layout;
++                    let next = || {
++                        Value::Struct(program.state, decode_fields(program, layout, store, succ))
++                    };
++                    let (action, args) =
++                        action_args(shared, store, emitted.site, emitted.regs, &cur, &next);
++                    steps.push((succ.to_vec(), action, args));
++                }
++                Ok(true)
++            })?;
++            // As the search judges a deadlock: no successor at all, unless `terminal` holds.
++            if successors == 0 && compiled.deadlock {
++                let terminal = match &compiled.terminal {
++                    None => false,
++                    Some(t) => checks
++                        .holds(&mut self.heap, &t.entry, &cur, None)
++                        .map_err(|e| e.context(&t.name))?,
++                };
++                if !terminal {
++                    breaks_here.push(DEADLOCK.to_owned());
++                }
++            }
++            let (from, fields) = (n as u64, self.fields(&cur));
++            let initial = n < initial;
++            write(Dumped::State {
++                id: from,
++                initial,
++                outside: false,
++                fields,
++                breaks: breaks_here,
++            })?;
++            for (succ, action, args) in steps.drain(..) {
++                let to = match self.lookup(&succ) {
++                    Some(to) => u64::from(number.of(to)),
++                    None => match outside.get(&succ) {
++                        Some(to) => *to,
++                        None => {
++                            let to = (ids.len() + outside.len()) as u64;
++                            let breaks = breaks(compiled, &mut checks, &mut self.heap, &succ)?;
++                            let fields = self.fields(&succ);
++                            write(Dumped::State {
++                                id: to,
++                                initial: false,
++                                outside: true,
++                                fields,
++                                breaks,
++                            })?;
++                            outside.insert(succ.clone(), to);
++                            to
++                        }
++                    },
++                };
++                let heap = &mut self.heap;
++                let constraints = &compiled.step_constraints;
++                let outside =
++                    failing(&mut checks, heap, constraints, &cur, Some(&succ), Fields::ALL)?
++                        .is_some();
++                let mut breaks = Vec::new();
++                // A step that doesn't change the state satisfies every step property (RFD0001).
++                for check in compiled.step_properties.iter().filter(|_| succ != cur) {
++                    let held = checks.holds(heap, &check.entry, &cur, Some(&succ));
++                    if !held.map_err(|e| e.context(&check.name))? {
++                        breaks.push(check.name.clone());
++                    }
++                }
++                write(Dumped::Step { from, to, action: Some(action), args, outside, breaks })?;
++            }
++        }
++        Ok(())
+     }
+ 
+     /// The state found at `pos` in the frontier `level`, whose fields are `fields`, as a
+@@ -1178,6 +1344,74 @@ impl Search<'_, '_> {
+     }
+ }
+ 
++/// Each state's number, its place in a list of ids, by the worker that stored it and its place
++/// in that worker's arena, which are dense: a table, not a map.
++struct Numbers(Vec<Vec<u32>>);
++
++impl Numbers {
++    fn new(ids: &[StateId]) -> Numbers {
++        let mut number: Vec<Vec<u32>> = Vec::new();
++        for (n, id) in ids.iter().enumerate() {
++            if number.len() <= id.worker() {
++                number.resize_with(id.worker() + 1, Vec::new);
++            }
++            let at = &mut number[id.worker()];
++            if at.len() <= id.index() {
++                at.resize(id.index() + 1, u32::MAX);
++            }
++            at[id.index()] = n as u32;
++        }
++        Numbers(number)
++    }
++
++    fn of(&self, id: StateId) -> u32 {
++        self.0[id.worker()][id.index()]
++    }
++}
++
++/// The action that emit site `site` names, and its arguments after `self`, from the registers
++/// `regs` as they were at the emit, on the step from the state whose slots are `cur` to the
++/// state `next` gives.
++fn action_args(
++    shared: &Shared,
++    store: &Store,
++    site: u32,
++    regs: &[Word],
++    cur: &[Word],
++    next: &dyn Fn() -> Value,
++) -> (ActionId, Vec<Value>) {
++    let (program, compiled) = (shared.program, shared.compiled);
++    let site = &compiled.code.sites[site as usize];
++    let action = &program.actions[site.action as usize];
++    let skip = usize::from(action.locals.first().is_some_and(|l| l.name == "self"));
++    let params = &action.locals[skip..action.params as usize];
++    let layout = &compiled.code.layout;
++    let args = site.args.iter().zip(params).map(|(arg, param)| match arg {
++        Arg::Reg(reg) => decode(program, store, regs[*reg as usize], param.ty),
++        Arg::Cur => Value::Struct(program.state, decode_fields(program, layout, store, cur)),
++        Arg::Next => next(),
++    });
++    (ActionId(site.action), args.collect())
++}
++
++/// Every field range and invariant the state whose slots are `state` breaks, in order.
++fn breaks<'s>(
++    compiled: &Compiled,
++    vm: &mut Vm<'_, 's>,
++    heap: &mut Heap<'s>,
++    state: &[Word],
++) -> Result<Vec<String>, Error> {
++    let mut names: Vec<String> =
++        compiled.types.failing(heap.store, state, None).map(str::to_owned).into_iter().collect();
++    for check in &compiled.invariants {
++        let held = vm.holds(heap, &check.entry, state, None).map_err(|e| e.context(&check.name))?;
++        if !held {
++            names.push(check.name.clone());
++        }
++    }
++    Ok(names)
++}
++
+ /// A worker's own writers and VMs.
+ struct Worker<'c, 's> {
+     heap: Heap<'s>,
+@@ -1295,7 +1529,9 @@ fn find_initial<'c, 's>(
+             failing(checks, heap, &compiled.constraints, state, None, Fields::ALL)?.is_none();
+         if !in_model {
+             // RFD0001, as TLC: a state the constraints exclude is still checked.
+-            if let Some(violation) = violated(checks, heap, compiled, state, None, Fields::ALL)? {
++            if !shared.explore_all
++                && let Some(violation) = violated(checks, heap, compiled, state, None, Fields::ALL)?
++            {
+                 let fields = shared.fields(heap.store, state);
+                 found.event = Some((emit.pos, Problem::Invariant(violation, fields)));
+                 cut.fetch_min(emit.pos >> 32, Ordering::Relaxed);
+@@ -1307,7 +1543,10 @@ fn find_initial<'c, 's>(
+         match writer.insert(words, hash::words(&words[shared.key_at..]), emit.pos) {
+             Inserted::New(id) => {
+                 found.new.push(id);
+-                let checked = violated(checks, heap, compiled, state, None, Fields::ALL);
++                let checked = match shared.explore_all {
++                    false => violated(checks, heap, compiled, state, None, Fields::ALL),
++                    true => Ok(None),
++                };
+                 if !matches!(checked, Ok(None)) {
+                     found.violations.push((id, checked.map(|v| v.expect("a violation"))));
+                     // Under a symmetry, a state found later may replace this one.
+@@ -1503,6 +1742,7 @@ impl<'s> Look<'_, '_, '_, 's> {
+         // RFD0001, as TLC: a successor the constraints exclude is checked, and so is the step
+         // to it, below, but it isn't counted or explored.
+         if !in_model
++            && !shared.explore_all
+             && let Some(violation) = violated(checks, heap, compiled, succ, Some(cur), changed())?
+         {
+             let fields = shared.fields(heap.store, succ);
+@@ -1521,7 +1761,10 @@ impl<'s> Look<'_, '_, '_, 's> {
+                     if shared.record {
+                         found.steps.push((level.frontier[p], id));
+                     }
+-                    let checked = violated(checks, heap, compiled, succ, Some(cur), changed());
++                    let checked = match shared.explore_all {
++                        false => violated(checks, heap, compiled, succ, Some(cur), changed()),
++                        true => Ok(None),
++                    };
+                     if !matches!(checked, Ok(None)) {
+                         found.violations.push((id, checked.map(|v| v.expect("a violation"))));
+                         // Under a symmetry, a state found later in the level may replace this
+@@ -1549,6 +1792,7 @@ impl<'s> Look<'_, '_, '_, 's> {
+         // A state that violates a step property still counts as found, and a step that
+         // doesn't change the state satisfies every step property (RFD0001).
+         if !compiled.step_properties.is_empty()
++            && !shared.explore_all
+             && succ != cur
+             && let Some(name) =
+                 failing(checks, heap, &compiled.step_properties, cur, Some(succ), Fields::ALL)?
+@@ -1652,7 +1896,7 @@ fn expand_level<'s>(
+                     event: Some((k.min(u64::from(u32::MAX)) as u32, successor_error(err))),
+                 })),
+                 (None, Ok(_)) => look.flush(heap, batch).or_else(|| {
+-                    if k != 0 || !compiled.deadlock {
++                    if k != 0 || !compiled.deadlock || shared.explore_all {
+                         return None;
+                     }
+                     let Some(terminal) = &compiled.terminal else {
+diff --git a/crates/spock_engine/tests/dump.rs b/crates/spock_engine/tests/dump.rs
+new file mode 100644
+index 0000000..eb39c6e
+--- /dev/null
++++ b/crates/spock_engine/tests/dump.rs
+@@ -0,0 +1,129 @@
++//! A dump of the graph (`spock_engine::dump`) explores past every violation. It numbers the
++//! states in TLC's order, names each step's action as a trace does, and lists the checks that
++//! each state and step breaks. A state past a constraint is in it, and isn't explored. The
++//! dump is the same with 1 and 4 workers.
++
++mod common;
++
++use spock_engine::{Dumped, Options, Outcome, Value, dump};
++
++use common::load;
++
++const SPEC: &str = "struct State { x: Int }
++    impl State {
++        action init() -> State { State { x: 0 } }
++        action up(self) -> State { require self.x < 4; Self { ..self, x: self.x + 1 } }
++        action jump(self) -> State { require self.x < 3; Self { ..self, x: self.x + 2 } }
++        action next(self) -> State { any { self.up(), self.jump() } }
++        fn small(self) -> Bool { self.x < 2 }
++        fn bounded(self) -> Bool { self.x < 3 }
++        fn by_one(self, next: State) -> Bool { next.x == self.x + 1 }
++    }
++    model full {
++        init = State::init; next = State::next; deadlock = false;
++        invariants = [State::small]; step_properties = [State::by_one];
++    }
++    model bounded { ..full; constraints = [State::bounded]; }
++    model stops { ..full; invariants = []; step_properties = []; deadlock = true; }";
++
++/// The dump of `model` as lines, the same with 1 and 4 workers, and its outcome.
++fn lines(model: &str) -> (Outcome, Vec<String>) {
++    let program = load(SPEC, model);
++    let run = |workers| {
++        let options = Options { workers, progress: false, max_distinct: Some(100) };
++        let mut out = Vec::new();
++        let report = dump(&program, &options, &mut |d| {
++            out.push(d);
++            Ok(())
++        });
++        let line = |d: &Dumped| match d {
++            Dumped::Checks { invariants, step_properties, deadlock } => {
++                format!("checks {invariants:?} {step_properties:?} deadlock={deadlock}")
++            }
++            Dumped::State { id, initial, outside, fields, breaks } => {
++                let [Value::Int(x)] = fields[..] else { panic!("{fields:?}") };
++                format!("{id}: x={x} initial={initial} outside={outside} {breaks:?}")
++            }
++            Dumped::Step { from, to, action, args, outside, breaks } => {
++                let name = &program.actions[action.expect("an action").index()].name;
++                format!("{from}->{to} {name}{args:?} outside={outside} {breaks:?}")
++            }
++        };
++        (report.outcome, out.iter().map(line).collect::<Vec<_>>())
++    };
++    let one = run(1);
++    assert_eq!(one, run(4), "1 and 4 workers disagree");
++    one
++}
++
++#[test]
++fn the_dump_goes_past_every_violation() {
++    let (outcome, lines) = lines("full");
++    assert_eq!(outcome, Outcome::Ok);
++    assert_eq!(
++        lines,
++        [
++            r#"checks ["State::small"] ["State::by_one"] deadlock=false"#,
++            r#"0: x=0 initial=true outside=false []"#,
++            r#"0->1 State::up[] outside=false []"#,
++            r#"0->2 State::jump[] outside=false ["State::by_one"]"#,
++            r#"1: x=1 initial=false outside=false []"#,
++            r#"1->2 State::up[] outside=false []"#,
++            r#"1->3 State::jump[] outside=false ["State::by_one"]"#,
++            r#"2: x=2 initial=false outside=false ["State::small"]"#,
++            r#"2->3 State::up[] outside=false []"#,
++            r#"2->4 State::jump[] outside=false ["State::by_one"]"#,
++            r#"3: x=3 initial=false outside=false ["State::small"]"#,
++            r#"3->4 State::up[] outside=false []"#,
++            r#"4: x=4 initial=false outside=false ["State::small"]"#,
++        ]
++    );
++}
++
++#[test]
++fn a_state_past_a_constraint_is_dumped_but_not_explored() {
++    let (outcome, lines) = lines("bounded");
++    assert_eq!(outcome, Outcome::Ok);
++    assert_eq!(
++        lines,
++        [
++            r#"checks ["State::small"] ["State::by_one"] deadlock=false"#,
++            r#"0: x=0 initial=true outside=false []"#,
++            r#"0->1 State::up[] outside=false []"#,
++            r#"0->2 State::jump[] outside=false ["State::by_one"]"#,
++            r#"1: x=1 initial=false outside=false []"#,
++            r#"1->2 State::up[] outside=false []"#,
++            r#"3: x=3 initial=false outside=true ["State::small"]"#,
++            r#"1->3 State::jump[] outside=false ["State::by_one"]"#,
++            r#"2: x=2 initial=false outside=false ["State::small"]"#,
++            r#"2->3 State::up[] outside=false []"#,
++            r#"4: x=4 initial=false outside=true ["State::small"]"#,
++            r#"2->4 State::jump[] outside=false ["State::by_one"]"#,
++        ]
++    );
++}
++
++#[test]
++fn a_dump_under_symmetry_is_refused() {
++    let spec = "type P;
++        struct State { on: Set<P> }
++        impl State {
++            action init() -> State { State { on: {} } }
++            action next(self) -> State { any p: P { Self { ..self, on: self.on | {p} } } }
++        }
++        model m { type P = {a, b}; init = State::init; next = State::next; deadlock = false;
++            symmetry = [P]; }";
++    let options = Options { workers: 1, progress: false, max_distinct: None };
++    let report = dump(&load(spec, "m"), &options, &mut |_| Ok(()));
++    let Outcome::Error { message, .. } = report.outcome else { panic!("{:?}", report.outcome) };
++    assert!(message.contains("symmetry"), "{message}");
++}
++
++#[test]
++fn a_state_with_no_step_breaks_deadlock_when_the_model_checks_it() {
++    let (outcome, lines) = lines("stops");
++    assert_eq!(outcome, Outcome::Ok);
++    assert_eq!(lines[0], "checks [] [] deadlock=true");
++    assert_eq!(lines.last().unwrap(), r#"4: x=4 initial=false outside=false ["deadlock"]"#);
++    assert_eq!(lines.iter().filter(|l| l.contains("deadlock\"")).count(), 1);
++}
+diff --git a/crates/spock_report/src/json.rs b/crates/spock_report/src/json.rs
+index a0ebb4d..9a3be33 100644
+--- a/crates/spock_report/src/json.rs
++++ b/crates/spock_report/src/json.rs
+@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
+ 
+ use serde::{Serialize, Serializer, ser::SerializeMap as _};
+ use spock_engine::{
+-    Ending, Outcome, Report, State, Value,
++    Dumped, Ending, Outcome, Report, State, Value,
+     trace::{self, Difference, Matched, Miss, Why},
+ };
+ use spock_ir::{Field, Program, Seen, Trace, Ty, Type, TypeDefKind, positional};
+@@ -297,6 +297,56 @@ pub fn spec_error(
+     to_string(&json)
+ }
+ 
++/// A line of the graph `spock check --dump-graph` writes. A state is
++/// `{"id", "initial", "state", "breaks"}`, and a step `{"from", "to", "action", "args",
++/// "breaks"}`: `state`, `action` and `args` as a trace writes them, and `breaks` the names of
++/// the checks it breaks. Each has `"outside": true` when the constraints exclude it.
++pub fn graph_line(program: &Program, dumped: &Dumped) -> String {
++    serde_json::to_string(&GraphLine { program, dumped }).expect("a graph line is JSON")
++}
++
++struct GraphLine<'a> {
++    program: &'a Program,
++    dumped: &'a Dumped,
++}
++
++impl Serialize for GraphLine<'_> {
++    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
++        let program = self.program;
++        let mut map = s.serialize_map(None)?;
++        let (outside, breaks) = match self.dumped {
++            Dumped::Checks { invariants, step_properties, deadlock } => {
++                let checks = serde_json::json!({
++                    "invariants": invariants, "step_properties": step_properties,
++                    "deadlock": deadlock,
++                });
++                map.serialize_entry("checks", &checks)?;
++                return map.end();
++            }
++            Dumped::State { id, initial, outside, fields, breaks } => {
++                map.serialize_entry("id", id)?;
++                map.serialize_entry("initial", initial)?;
++                let fields = Fields { program, fields: program.state_fields(), values: fields };
++                map.serialize_entry("state", &fields)?;
++                (outside, breaks)
++            }
++            Dumped::Step { from, to, action, args, outside, breaks } => {
++                map.serialize_entry("from", from)?;
++                map.serialize_entry("to", to)?;
++                let action = action.map(|id| program.actions[id.index()].name.as_str());
++                map.serialize_entry("action", &action)?;
++                map.serialize_entry("args", &each(program, args).collect::<Vec<_>>())?;
++                (outside, breaks)
++            }
++        };
++        map.serialize_entry("breaks", breaks)?;
++        if *outside {
++            map.serialize_entry("outside", &true)?;
++        }
++        map.end()
++    }
++}
++
+ /// The step back of a behavior that loops: its action and arguments.
+ struct BackStep<'a> {
+     program: &'a Program,
