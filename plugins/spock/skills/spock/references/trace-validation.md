@@ -12,7 +12,7 @@ Each NDJSON line (or element of a JSON array) describes one observation:
 {"state":{"todo":[1,2],"done":[0]}}
 ```
 
-- **First line**: Treated as an initial state observation (unless it names an `"action"`, in which case `Init` is assumed unlogged before it).
+- **First line**: Treated as an initial state observation matching `init` (`"action"` on line 1, if supplied, must name `init` — `State::init` or `"init"`).
 - **Partial `state`**: Omitted struct fields are existential (anything allowed by the spec matches). Individual map keys or sequence indices can use dotted/bracketed paths (`{"status[w1]": "Idle", "log[0]": 42}`).
 - **Unknown arguments**: Pass `null` (`_` in spock notation) inside `"args"` for an unobserved positional parameter; outside `args`, JSON `null` encodes `Option::None` for `Option<T>` fields and errors on non-optional fields.
 - **Unnamed action (`"action"` omitted)**: Matches any single step of `next` OR a pure stutter (state unchanged).

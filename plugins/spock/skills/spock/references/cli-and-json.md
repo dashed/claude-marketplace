@@ -117,5 +117,8 @@ $ spock trace --json spec.spock run.jsonl > trace.json || python3 scripts/trace_
 $ python3 scripts/trace_to_mermaid.py run.jsonl --fields pc,rm --direction LR -o trace.mmd
 ```
 
-- Renders reachable traces (`check`, `--symbolic`, reachable `prove` witnesses, `trace`, raw `.jsonl`) from `[*]` and unreached `spock prove` CTIs without `[*]`, marking breaking/diverging nodes in red (`class ... breaks`) plus lasso back-edges on temporal violations.
-- Options: `--diff-only` (show only changed fields after the initial state), `--fields f1,f2`, `--failure-index N` (`prove` failures), `--direction TB|LR`, `--title TEXT`, and `-o FILE`.
+- Renders three input classes with distinct omitted-field semantics:
+  - **Complete model states** (`spock check --json`, `--symbolic --json`, `spock prove --json`): draws `[*]` for reachable traces/witnesses and omits `[*]` for unreached CTIs.
+  - **Reconstructed conforming behaviors** (`spock trace --json`): renders complete reconstructed `behavior` steps (including `L{line}` / `hidden` tags and `Diverge` misses).
+  - **Partial runtime observations** (raw `.jsonl` / NDJSON arrays): preserves action-only lines (`{"action":"increment"}`) as `(unobserved)` states with labeled edges, tracks cumulative last-observed values under `--diff-only`, and never mislabels omitted fields as `(removed)`.
+- Options: `--diff-only` (show only changed fields relative to previous state or last observed value), `--fields f1,f2`, `--failure-index N` (`prove` failures), `--direction TB|LR`, `--title TEXT`, and `-o FILE`.

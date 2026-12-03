@@ -18,7 +18,7 @@ By default, `statechart` checks all rules in full (up to TLC limits), but skips 
 4. **Layered spec split**:
    - Separate orthogonal layers (e.g., admission/ownership vs wire retry mechanics) into two focused specs rather than one cartesian product.
 5. **Escalate to `spock`** (see [`../SKILL.md`](../SKILL.md)):
-   - If your property requires proving invariants across **arbitrary unbounded `N`**, arithmetic overflow / extreme integers, or automated Rust `cargo test` conformance, use the `spock` skill (`spock prove` / `--symbolic` / `spock_trace`).
+   - If your property requires proving invariants across **arbitrary unbounded `N`**, large integer thresholds (with explicitly modeled checked-overflow, modular-wrapping, or saturating machine semantics — `--symbolic` uses mathematical `Int`, not automatic machine wraparound), or automated Rust `cargo test` conformance, use the `spock` skill (`spock prove` / `--symbolic` / `spock_trace`).
 
 ## 2. Writing High-Signal Python Views (`view.py`)
 

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- spock 1.1.2: adds `references/language-guide.md` (RFD0001 `#guide-level-explanation` walkthrough, `lost_update.spock`, and Spock ↔ TLA+ translation table)
 - spock 1.1.0: adds six reference guides under `plugins/spock/skills/spock/references/` (`effective-specs-and-proofs.md`, `language-reference.md`, `cli-and-json.md`, `proofs-and-symbolic.md`, `trace-validation.md`, `refinement-and-liveness.md`) with `leostera/spock/specs` and `tlaplus/Examples` links, plus `scripts/trace_to_mermaid.py` (`make test-spock`) for single-trace Mermaid rendering
 - spock 1.0.0: companion skill adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`, MIT, commit `afda2d8`) for `.spock` specifications, explicit/symbolic model checking (`spock check`, `--symbolic`), unbounded inductive proofs (`spock prove`), `spock test`, and runtime trace validation (`spock trace`, `spock_trace`), cross-routed with `statechart` and `code-walkthrough`
 - `scripts/install_antigravity_skills.py`: Antigravity skills symlink installer and interactive manager supporting global (`~/.gemini/config/skills`) and workspace (`<workspace>/.agents/skills`) installs, selective skill installation, `--dry-run`, `--force`, `--list`, `--enable`, `--disable`, `--uninstall`, and `--interactive` mode
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - comment-slop 1.7.0: a failure mode for comments that excuse a defect, a rule for repositories that ban comments, and a hand-off to delete-comment for repository-wide purges
 
 ### Fixed
+- spock 1.1.2 & statechart 1.4.1: require explicit modeling of checked/wrapping/saturating machine-integer semantics under SMT `--symbolic`/`prove`, teach the 4 CTI triage outcomes (separating bounded `--triage-depth` uncertainty and broken helper invariants from safety bugs and unreachable CTIs), fix first-line `init` trace docs, and update `scripts/trace_to_mermaid.py` to distinguish complete model states, reconstructed behaviors, and partial runtime observations (preventing false `(removed)` fields and preserving action-only observations)
 - spock 1.1.1: hardens `scripts/trace_to_mermaid.py` against unhandled I/O/UTF-8/`BrokenPipeError` crashes, malformed report fields, boolean `back_to`/`line` coercion, `spock test --json` fallthrough, 1-line NDJSON key collisions, and `0`/`False` diff drops
 
 ## [0.61.0] - 2026-11-18

@@ -10,7 +10,11 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+InputKind = Literal["complete_model", "reconstructed_behavior", "partial_observation"]
+
+_OBSERVATION_KEYS = frozenset({"action", "args", "state"})
 
 
 def _is_strict_int(value: Any) -> bool:
@@ -71,6 +75,8 @@ class TraceDiagram:
     edges: list[TraceEdge]
     starts_from_init: bool
     comments: list[str]
+    input_kind: InputKind = "complete_model"
+    init_label: str | None = None
 
 
 def _clean_text(text: str) -> str:
@@ -261,7 +267,13 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
             loop_label = "stutter (loops forever)"
         edges.append(TraceEdge(src=f"S{last_idx}", dst=f"S{back_to}", label=loop_label))
 
-    return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+    return TraceDiagram(
+        nodes=nodes,
+        edges=edges,
+        starts_from_init=True,
+        comments=[],
+        input_kind="complete_model",
+    )
 
 
 def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
@@ -333,7 +345,13 @@ def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
                         ),
                     )
                 )
-            return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+            return TraceDiagram(
+                nodes=nodes,
+                edges=edges,
+                starts_from_init=True,
+                comments=[],
+                input_kind="complete_model",
+            )
 
     raw_depth = (
         reach.get("depth")
@@ -392,7 +410,13 @@ def _from_prove(data: dict[str, Any], failure_index: int) -> TraceDiagram:
     else:
         raise TraceError(f"proof failure {failure_index} contains neither pre nor post state")
 
-    return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=False, comments=[])
+    return TraceDiagram(
+        nodes=nodes,
+        edges=edges,
+        starts_from_init=False,
+        comments=[],
+        input_kind="complete_model",
+    )
 
 
 def _from_trace(data: dict[str, Any]) -> TraceDiagram:
@@ -472,7 +496,31 @@ def _from_trace(data: dict[str, Any]) -> TraceDiagram:
         edges=edges,
         starts_from_init=bool(behavior),
         comments=comments,
+        input_kind="reconstructed_behavior",
     )
+
+
+def _extract_observation(obj: dict[str, Any], idx: int) -> tuple[dict[str, Any], str | None, Any]:
+    if not set(obj.keys()) <= _OBSERVATION_KEYS:
+        return dict(obj), None, None
+
+    raw_state = obj.get("state")
+    if raw_state is None:
+        state: dict[str, Any] = {}
+    elif isinstance(raw_state, dict):
+        state = dict(raw_state)
+    else:
+        raise TraceError(f"observation step {idx} 'state' must be a JSON object")
+
+    raw_action = obj.get("action")
+    if raw_action is not None and not isinstance(raw_action, str):
+        raise TraceError(f"observation step {idx} 'action' must be a string")
+
+    raw_args = obj.get("args")
+    if raw_args is not None and not isinstance(raw_args, list):
+        raise TraceError(f"observation step {idx} 'args' must be a JSON array")
+
+    return state, raw_action, raw_args
 
 
 def _from_ndjson_steps(items: list[dict[str, Any]]) -> TraceDiagram:
@@ -480,17 +528,15 @@ def _from_ndjson_steps(items: list[dict[str, Any]]) -> TraceDiagram:
         raise TraceError("empty trace input")
     nodes: list[TraceNode] = []
     edges: list[TraceEdge] = []
+    init_label: str | None = None
+
     for idx, obj in enumerate(items):
-        if "state" in obj and isinstance(obj["state"], dict):
-            state = obj["state"]
-            action = obj.get("action")
-            args = obj.get("args")
-        else:
-            state = obj
-            action = None
-            args = None
+        state, action, args = _extract_observation(obj, idx)
         nodes.append(TraceNode(node_id=f"S{idx}", header=f"Step {idx}", state=state))
-        if idx > 0:
+        if idx == 0:
+            if action is not None:
+                init_label = format_action(action, args, default="init")
+        else:
             edges.append(
                 TraceEdge(
                     src=f"S{idx - 1}",
@@ -498,7 +544,14 @@ def _from_ndjson_steps(items: list[dict[str, Any]]) -> TraceDiagram:
                     label=format_action(action, args, default="step"),
                 )
             )
-    return TraceDiagram(nodes=nodes, edges=edges, starts_from_init=True, comments=[])
+    return TraceDiagram(
+        nodes=nodes,
+        edges=edges,
+        starts_from_init=True,
+        comments=["partial runtime observations (omitted fields are unobserved)"],
+        input_kind="partial_observation",
+        init_label=init_label,
+    )
 
 
 def parse_input(raw_text: str, *, failure_index: int = 0) -> TraceDiagram:
@@ -563,8 +616,21 @@ def _select_fields(
     *,
     fields_filter: Sequence[str] | None,
     diff_only: bool,
+    input_kind: InputKind,
 ) -> list[str]:
     keys = [k for k in fields_filter if k in state] if fields_filter else list(state.keys())
+    if input_kind == "partial_observation":
+        if not keys:
+            return ["(unobserved)"]
+        if not diff_only or prev_state is None:
+            return [f"{k} = {format_value(state[k])}" for k in keys]
+        changed = [
+            f"{k} = {format_value(state[k])}"
+            for k in keys
+            if k not in prev_state or not _json_equal(state[k], prev_state[k])
+        ]
+        return changed or ["(unchanged)"]
+
     if not diff_only or prev_state is None:
         lines = [f"{k} = {format_value(state[k])}" for k in keys]
         return lines or ["(empty)"]
@@ -609,9 +675,15 @@ def render_mermaid(
                 prev_state,
                 fields_filter=fields,
                 diff_only=diff_only,
+                input_kind=diagram.input_kind,
             )
             pieces.extend(_escape_state_piece(entry) for entry in field_lines)
-            prev_state = node.state
+            if diagram.input_kind == "partial_observation":
+                prev_state = (
+                    dict(node.state) if prev_state is None else {**prev_state, **node.state}
+                )
+            else:
+                prev_state = node.state
         label = "<br/>".join(pieces)
         lines.append(f'  state "{label}" as {node.node_id}')
         if node.note:
@@ -620,7 +692,8 @@ def render_mermaid(
             break_nodes.append(node.node_id)
 
     if diagram.starts_from_init and diagram.nodes:
-        lines.append(f"  [*] --> {diagram.nodes[0].node_id}")
+        suffix = f" : {diagram.init_label}" if diagram.init_label else ""
+        lines.append(f"  [*] --> {diagram.nodes[0].node_id}{suffix}")
 
     for edge in diagram.edges:
         suffix = f" : {edge.label}" if edge.label else ""

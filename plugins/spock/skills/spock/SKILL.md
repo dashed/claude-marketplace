@@ -28,6 +28,7 @@ Read the reference file that fits what you are authoring or debugging:
 | Reference | Read when you need |
 |---|---|
 | [references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md) | Modeling discipline (writers, atomicity, over-approximation), mutation checks, writing inductive invariants from CTIs, and avoiding solver `unknown`s |
+| [references/language-guide.md](references/language-guide.md) | End-to-end RFD0001 language walkthrough (`lost_update.spock`), Spock ↔ TLA+ operator table, actions (`one_of`, `require let`), temporal/fairness examples, and full `model` guide |
 | [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
 | [references/cli-and-json.md](references/cli-and-json.md) | All CLI options (`check`, `prove`, `trace`, `test`, `skill`), environment variables, exit codes (`0`–`150`), and exact `--json` schemas |
 | [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and `spock 0.10.0` SMT boundaries |
@@ -191,7 +192,7 @@ other branch of an `if`.
 | Type | Values |
 |---|---|
 | `Bool` | `true`, `false` |
-| `Int` | 64-bit integers; overflow is an error in `spock check` (`spock prove` and `--symbolic` use unbounded integers) |
+| `Int` | 64-bit signed integers (`spock check` stops with error on overflow); `--symbolic` and `spock prove` use mathematical unbounded integers (model overflow, wrapping, or saturation explicitly) |
 | `lo..hi`, `lo..=hi` | integers in a range, with constant bounds |
 | `Set<T>`, `Map<K, V>`, `Seq<T>` | finite sets, maps and sequences; sequences index from 0 |
 | `(A, B)`, `Option<T>` | tuples, and `None` or `Some(x)` |
@@ -396,8 +397,10 @@ hidden and logged state or step along the trace (exiting 12 or 13 on a violation
   `--require-all-fields`, `--require-fields f,g`, and `--max-stutters N` (exit 16 on a
   coverage failure; `--json` always includes `"coverage"`).
 - On a failed `spock prove`, spock automatically triages CTI pre-states up to
-  `--triage-depth N` (default 6; 0 disables) to tell you whether a pre-state is reachable
-  (real bug, with witness trace) or unreachable within N steps (strengthen `inductive`).
+  `--triage-depth N` (default 6; 0 disables): a reachable witness on a safety obligation
+  is a modeled bug, a reachable witness on an `inductive` helper means the helper is false,
+  and `"unreachable within N steps"` only means unreached within depth `N` (not proven
+  unreachable beyond `N` — verify semantically before strengthening `inductive`).
 
 In a Rust test, with `spock_trace` and `serde_json`:
 

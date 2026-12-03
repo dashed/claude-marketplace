@@ -1,6 +1,6 @@
 # Spock Language Reference
 
-Verified against `spock 0.10.0` (`crates/spock_syntax/src/lexer.rs` & RFD0001).
+Verified against `spock 0.10.0` (`crates/spock_syntax/src/lexer.rs` & RFD0001). See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table.
 
 ## Lexical Structure & Keywords
 
@@ -40,7 +40,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 | Type | Semantics |
 |---|---|
 | `Bool` | `true`, `false` |
-| `Int` | 64-bit signed integer in `spock check` (overflow stops with error); mathematical unbounded integer in `--symbolic` and `spock prove` |
+| `Int` | 64-bit signed integer in `spock check` (overflow stops with error `exit 150`); mathematical unbounded integer in `--symbolic` and `spock prove` (does not wrap, saturate, or trap — model machine semantics explicitly) |
 | `lo..hi`, `lo..=hi` | Integer subrange with constant bounds (`lo..hi` excludes `hi`, empty if `hi <= lo`; `lo..=hi` includes `hi`, empty if `hi < lo`) |
 | `Set<T>` | Finite set of `T` |
 | `Map<K, V>` | Finite partial function `K -> V` |

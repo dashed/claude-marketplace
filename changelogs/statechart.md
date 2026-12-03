@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.4.1] - 2026-12-02
+
+### Fixed
+- Clarified in `SKILL.md` and `references/large-models-and-views.md` that routing overflow/wrapping/saturation checks to `spock check --symbolic` / `spock prove` requires modeling machine-integer bounds, wrapping, or saturation explicitly because `spock` SMT modes use mathematical unbounded `Int`.
+
 ## [1.4.0] - 2026-12-02
 
 ### Added

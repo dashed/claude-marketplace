@@ -479,3 +479,104 @@ def test_audit_regressions(
     stderr_text = proc.stderr.read().decode("utf-8")
     assert proc.wait() == 0
     assert stderr_text == ""
+
+
+def test_partial_observations_action_only_and_input_kinds(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. Exact case from review: partial trace with --diff-only must NOT emit y = (removed)
+    partial_raw = '{"state":{"x":0,"y":0}}\n{"action":"increment","state":{"x":1}}\n'
+    partial_diagram = ttm.parse_input(partial_raw)
+    assert partial_diagram.input_kind == "partial_observation"
+    out = ttm.render_mermaid(partial_diagram, diff_only=True)
+    assert "%% partial runtime observations (omitted fields are unobserved)" in out
+    assert "(removed)" not in out
+    assert "S0 --> S1 : increment" in out
+    s1_line = next(line for line in out.splitlines() if "as S1" in line)
+    assert "x = 1" in s1_line
+    assert "y =" not in s1_line
+
+    # 2. Cumulative last-observed tracking across 3 partial steps
+    cumulative = _render_json(
+        '{"state":{"x":0,"y":0}}\n'
+        '{"action":"increment","state":{"x":1}}\n'
+        '{"action":"check","state":{"y":0}}\n',
+        diff_only=True,
+    )
+    assert "(removed)" not in cumulative
+    s2_line = next(line for line in cumulative.splitlines() if "as S2" in line)
+    assert "(unchanged)" in s2_line
+
+    # 3. Action-only observations render "(unobserved)" state with action edge label
+    action_only = _render_json(
+        '{"state":{"x":0,"y":0}}\n'
+        '{"action":"increment"}\n'
+        '{"action":"take","args":["w1"],"state":{"x":2}}\n',
+        diff_only=True,
+    )
+    assert "(removed)" not in action_only
+    assert "action = increment" not in action_only
+    assert "S0 --> S1 : increment" in action_only
+    assert "S1 --> S2 : take(w1)" in action_only
+    a_s1 = next(line for line in action_only.splitlines() if "as S1" in line)
+    a_s2 = next(line for line in action_only.splitlines() if "as S2" in line)
+    assert "(unobserved)" in a_s1
+    assert "x = 2" in a_s2
+
+    # Without --diff-only, action-only also shows (unobserved)
+    action_only_full = _render_json('{"state":{"x":0}}\n{"action":"increment"}\n')
+    assert "(unobserved)" in next(line for line in action_only_full.splitlines() if "as S1" in line)
+
+    # 4. Line 0 explicit action labels [*] --> S0 edge
+    init_action_out = _render_json('{"action":"State::init","state":{"x":0}}\n')
+    assert "  [*] --> S0 : init" in init_action_out
+
+    # 5. Distinct input_kind tags across check / prove / trace / ndjson
+    assert (
+        ttm.parse_input(
+            json.dumps(
+                {
+                    "version": 1,
+                    "outcome": {"kind": "invariant", "name": "safe"},
+                    "trace": [{"action": None, "args": [], "state": {"x": 0}}],
+                }
+            )
+        ).input_kind
+        == "complete_model"
+    )
+    assert (
+        ttm.parse_input(
+            json.dumps(
+                {
+                    "version": 1,
+                    "outcome": {"kind": "failed"},
+                    "obligations": 1,
+                    "failures": [{"kind": "step_inductive", "pre": {"state": {"x": 0}}}],
+                }
+            )
+        ).input_kind
+        == "complete_model"
+    )
+    assert (
+        ttm.parse_input(
+            json.dumps(
+                {
+                    "version": 1,
+                    "outcome": {"kind": "matches"},
+                    "behavior": [{"line": 1, "action": None, "args": [], "state": {"x": 0}}],
+                }
+            )
+        ).input_kind
+        == "reconstructed_behavior"
+    )
+
+    # 6. Invalid observation envelope field types return clean exit 1
+    for bad_obs in [
+        '{"action": 123}\n',
+        '{"action": "go", "args": "bad"}\n',
+        '{"state": 42}\n',
+    ]:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(bad_obs))
+        assert ttm.main([]) == 1
+        assert "error:" in capsys.readouterr().err

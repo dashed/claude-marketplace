@@ -42,21 +42,23 @@ Run `spock test`: the suite fails unless `bug_missing_lock` actually breaks `Sta
 | Question | Mode | Why |
 |---|---|---|
 | Fast exploration / liveness / refinement on small sizes | `spock check` | Native machine-code search, checks liveness & temporal formulas |
-| Bug at extreme 64-bit / unbounded `Int` values | `spock check --symbolic --depth N` | Unbounded Z3/cvc5 integer solving without enumerating values |
+| Extreme `Int` thresholds / machine arithmetic | `spock check --symbolic --depth N` | Unbounded Z3/cvc5 integer solving; model checked bounds, wraparound, or saturation explicitly |
 | Proof across ALL sizes (`type RM;`, `const N: Int;`) | `spock prove` | Inductive proof via EPR + Z3/cvc5; decodes concrete CTIs |
 | Rust implementation matches the spec | `spock_trace` / `spock trace` | Checks `tracing` / `log` / NDJSON runs line by line with coverage gates |
 
-Remember: finite `spock check` treats `Int` as signed 64-bit integers and errors on overflow; `--symbolic` and `spock prove` use mathematical unbounded integers (`Int`), so explicitly add bounds invariants (e.g., `<= I64_MAX`) if testing overflow safety via SMT.
+Remember: finite `spock check` treats `Int` as signed 64-bit integers and exits `150` on overflow; `--symbolic` and `spock prove` use **mathematical unbounded integers (`Int`)** and never overflow, wrap, or saturate automatically (`I64_MAX + 1` evaluates to `9_223_372_036_854_775_808`, not `-9_223_372_036_854_775_808`). Explicitly model the production code's exact integer semantics (checked bounds, modular wrapping helper, or saturating clamp helper — see [`proofs-and-symbolic.md`](proofs-and-symbolic.md)) before claiming overflow, wrapping, or saturation is verified.
 
 ## 4. Writing Strong Inductive Invariants (`spock prove`)
 
 Safety invariants are rarely inductive by themselves — `P` holds on reachable states, yet an unreachable pre-state satisfying `P` can step into `!P`. Follow this CTI loop:
 
 1. Start with `invariants = [State::safety]` (and `deadlock = false;`) and run `spock prove`.
-2. Inspect each failure and its automatic `--triage-depth` output:
-   - **`triage: pre-state is reachable in K steps (real bug)`** → Fix the protocol/spec; the safety rule itself is broken.
-   - **`triage: pre-state is unreachable within 6 steps (strengthen inductive)`** → Read the `pre-state` printed in spock syntax and identify the impossible state combination that allowed `step` to break `safety`.
-3. Add the missing structural fact to `fn ind_inv(self) -> Bool` and put it in `inductive = [State::ind_inv]` (leaving `invariants = [State::safety]`).
+2. Inspect the failing obligation (`failures[].kind` / `target`) and its bounded `--triage-depth N` result carefully — do **not** treat a bounded search miss as proof of unreachability or confuse a broken helper invariant with a production bug:
+   - **Reachable safety violation (`safety_invariant` / `init_property` / `step_property` / `step_type` / `init_type` reachable)** → Real modeled bug; replay against code and fix the protocol/code/spec.
+   - **Reachable inductive helper violation (`init_inductive` / `step_inductive` reachable while `invariants` hold)** → Your `inductive` helper predicate is false (too strong); fix or weaken `ind_inv` instead of altering production code.
+   - **`triage: pre-state is unreachable within N steps`** → Bounded check only: reachability beyond `N` steps is **unresolved**, not proven impossible. Inspect `pre-state` semantically (or test higher `--triage-depth` / finite `spock check` / `--symbolic --depth > N`) before assuming it is unreachable.
+   - **Confirmed unreachable CTI** → Add the missing structural fact to `fn ind_inv(self) -> Bool` in `inductive = [State::ind_inv]` (leaving `invariants = [State::safety]`).
+3. Keep iterating (note that strengthening `ind_inv` with an overly strong assumption pushes deep `> N`-step counterexamples closer to `Init` until `--triage-depth` catches them).
 
 Common inductive-strengthening archetypes:
 

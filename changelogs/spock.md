@@ -4,6 +4,16 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.1.2] - 2026-12-02
+
+### Added
+- `references/language-guide.md`: RFD0001 `#guide-level-explanation` language walkthrough (`lost_update.spock`), full Spock ↔ TLA+ operator table, action/property/fairness examples, and `model` overview linked from `SKILL.md` and `references/language-reference.md`.
+
+### Fixed
+- **Machine-integer vs mathematical `Int` guidance** (`references/proofs-and-symbolic.md`, `references/effective-specs-and-proofs.md`, `references/language-reference.md`, `SKILL.md`): clarified that `--symbolic` and `spock prove` use mathematical unbounded integers rather than machine integers, with explicit `.spock` helper patterns for checked bounds, linear modular wrapping, and saturating arithmetic.
+- **4-outcome CTI triage semantics** (`references/proofs-and-symbolic.md`, `references/effective-specs-and-proofs.md`, `SKILL.md`): distinguished reachable safety bugs, reachable false `inductive` helpers, bounded `--triage-depth N` unresolved reachability, and genuinely unreachable CTIs; also fixed `references/trace-validation.md` on first-line `init` requirements.
+- **Partial runtime observations in `scripts/trace_to_mermaid.py`** (`references/cli-and-json.md`): separated `complete_model`, `reconstructed_behavior`, and `partial_observation` modes so omitted fields in partial traces are never labeled `(removed)` under `--diff-only`, cumulative last-observed values are tracked across steps, and action-only lines (`{"action": "increment"}`) preserve transition labels with `(unobserved)` state.
+
 ## [1.1.1] - 2026-12-02
 
 ### Fixed
