@@ -267,10 +267,10 @@ def _find_runner(cwd: str, engine: str = "auto") -> _Runner:
             "npm install -g everystate, or cargo install everystate) or set EVERYSTATE to "
             "the binary path."
         )
-    if jar:
-        return _Runner([java or "java"], jar, "tlc")
     if es_bin and _everystate_works(es_bin, cwd):
         return _Runner([es_bin, "java"], None, "everystate")
+    if jar:
+        return _Runner([java or "java"], jar, "tlc")
     return _find_mise_tlc(cwd)
 
 

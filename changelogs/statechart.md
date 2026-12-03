@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.1] - 2026-12-02
+
+### Changed
+- `--engine auto` (default) now prefers a working native `everystate` binary (`EVERYSTATE` env var or `everystate` on `PATH` supporting `everystate java -version`) first when available, before falling back to `TLA2TOOLS` or `mise` Java TLC (`--engine tlc` forces Java TLC).
+
 ## [1.5.0] - 2026-12-02
 
 ### Added

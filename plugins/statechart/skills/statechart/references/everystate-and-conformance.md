@@ -8,7 +8,7 @@ Reference for running `statechart` with native `everystate`, random simulation o
 
 | `--engine` value | Resolution order | Notes |
 |---|---|---|
-| `auto` (default) | 1. `TLA2TOOLS` env var (with `JAVA` or `java`) → 2. Native `everystate` (`EVERYSTATE` env var or `everystate` on `PATH` where `everystate java -version` exits `0`) → 3. `mise` Java + `tla2tools.jar` | Preserves `TLA2TOOLS` CI/corpus replay precedence while picking up native `everystate` automatically locally |
+| `auto` (default) | 1. Native `everystate` (`EVERYSTATE` env var or `everystate` on `PATH` where `everystate java -version` exits `0`) → 2. `TLA2TOOLS` env var (with `JAVA` or `java`) → 3. `mise` Java + `tla2tools.jar` | Prefers native `everystate` first whenever available; falls back to Java TLC (`TLA2TOOLS`, then `mise`) |
 | `everystate` | Requires `EVERYSTATE` or `everystate` on `PATH` supporting `java -version` shim | Exits `2` if only WASM/missing binary is found; eliminates JVM startup (~10x+ faster on sub-second models) |
 | `tlc` | `TLA2TOOLS` (with `JAVA` or `java`) → `mise` | Forces Java TLC even when `everystate` is installed |
 

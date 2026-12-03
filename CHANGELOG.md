@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make test-statechart` (with lint, type-check, and format targets) replays the statechart corpus offline and replays the command's lifecycle paths: SIGKILL at startup and during a check, Ctrl-C, a janitor that is gone, and a reader of stdout that goes away
 
 ### Changed
+- statechart 1.5.1: `--engine auto` (default) now prefers a working native `everystate` binary first (`EVERYSTATE` or `PATH`) before falling back to `TLA2TOOLS` or `mise` Java TLC (`--engine tlc` forces Java TLC)
 - statechart 1.4.0: adds `references/` guides (`effective-tla-specs.md`, `large-models-and-views.md`, `everystate-and-conformance.md`), `## When to use spock instead`, and frontmatter routing for unbounded proofs, symbolic arithmetic, Rust `spock_trace`, and refinement
 - statechart 1.3.0: adds optional native `everystate` engine support (`--engine auto|everystate|tlc`, `EVERYSTATE`), `--chart-budget N` + `--max-chart-states N` streaming two-pass `graph.dot` quotient projection for coarse views over large graphs, `--witness PRED` happy-path trace synthesis and reporting (`## Witness: PRED`), plus docs on the two-config pattern, `everystate -simulate`, `everystate conform -trace`, and `spock` cross-routing
 - code-walkthrough 1.7.1: updates `references/state-models.md` with the two-config pattern, `--chart-budget`/`--max-chart-states`/`--witness`, and `everystate conform -trace`, and adds `spock` to Related skills

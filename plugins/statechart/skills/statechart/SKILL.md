@@ -38,7 +38,7 @@ uv run --no-config --quiet --script <skill dir>/scripts/statechart.py SPEC.tla [
 
 `scripts/statechart.py` is a Python 3.10 script with no dependencies, and uv finds or installs a Python for it. On macOS and Linux, `<skill dir>/scripts/statechart` runs the same command.
 
-Engine selection (`--engine`): `auto` (default) uses `TLA2TOOLS` (plus `JAVA`) when `TLA2TOOLS` is set, otherwise uses a native `everystate` binary (`EVERYSTATE` env var or `everystate` on `PATH` supporting `everystate java -version`), and otherwise installs or runs TLC and Java with mise (needing the network on first run). Pass `--engine everystate` to require the optional fast native Rust engine (`brew install mattzcarey/tap/everystate`, `npm install -g everystate`, or `cargo install everystate`) without JVM startup overhead, or `--engine tlc` to force Java TLC. Set `EVERYSTATE=/path/to/everystate`, or `TLA2TOOLS=/path/to/tla2tools.jar` and `JAVA=/path/to/java` (Java 11+).
+Engine selection (`--engine`): `auto` (default) prefers a working native `everystate` binary first (`EVERYSTATE` env var or `everystate` on `PATH` supporting `everystate java -version`), otherwise uses `TLA2TOOLS` (plus `JAVA`) when `TLA2TOOLS` is set, and otherwise installs or runs TLC and Java with mise (needing the network on first run). Pass `--engine everystate` to require the optional fast native Rust engine (`brew install mattzcarey/tap/everystate`, `npm install -g everystate`, or `cargo install everystate`) without JVM startup overhead, or `--engine tlc` to force Java TLC even when `everystate` is installed. Set `EVERYSTATE=/path/to/everystate`, or `TLA2TOOLS=/path/to/tla2tools.jar` and `JAVA=/path/to/java` (Java 11+).
 
 Over-budget options:
 

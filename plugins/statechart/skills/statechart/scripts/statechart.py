@@ -27,7 +27,7 @@ from run import message_of
 
 USAGE = """Usage: statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR] [--chart-budget N] [--max-chart-states N] [--witness PRED] [--engine auto|everystate|tlc]
 
-Checks SPEC.tla with TLC (or everystate) and draws its state graph as Mermaid. Above
+Checks SPEC.tla with everystate (or TLC) and draws its state graph as Mermaid. Above
 500 states (or --chart-budget), the chart draws only the paths to the rules that break
 and any --witness path, and with neither there is no chart.mmd.
   --config FILE          TLC config. Default: SPEC.cfg beside the spec.
@@ -41,7 +41,8 @@ and any --witness path, and with neither there is no chart.mmd.
                          (default: 200 when --chart-budget > 500, otherwise unlimited).
   --witness PRED         Zero-arity state predicate in SPEC.tla; merges a shortest reaching path
                          into over-budget charts and reports ## Witness: PRED.
-  --engine MODE          Model checker backend: auto (default), everystate, or tlc.
+  --engine MODE          Model checker backend: auto (default; everystate first, then TLC),
+                         everystate, or tlc.
   --out DIR              Where to write report.md, chart.mmd, tlc.out, and tlc-RULE.out for each
                          property that breaks and each rule that breaks off the chart. The
                          folder must be new or empty. Default: SPEC-chart.

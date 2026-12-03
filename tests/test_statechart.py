@@ -43,7 +43,12 @@ def run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedPr
 
 
 def replay(case: Path, log: Path | None = None) -> dict[str, str]:
-    env = {"JAVA": str(FIXTURES / "java"), "TLA2TOOLS": "replay", "STATECHART_REPLAY": str(case)}
+    env = {
+        "JAVA": str(FIXTURES / "java"),
+        "TLA2TOOLS": "replay",
+        "EVERYSTATE": str(FIXTURES / "no-everystate"),
+        "STATECHART_REPLAY": str(case),
+    }
     if log:
         env["STATECHART_LOG"] = str(log)
     return env
@@ -302,7 +307,7 @@ def test_a_command_stopped_while_tlc_runs_leaves_no_check_and_no_folders(
 def test_corpus_case_gives_its_chart_and_report_when_tlc_runs(name: str, tmp_path: Path) -> None:
     case = CORPUS / name
     out = tmp_path / "out"
-    r = run(str(case / f"{name}.tla"), *view_args(case), "--out", str(out))
+    r = run(str(case / f"{name}.tla"), *view_args(case), "--engine", "tlc", "--out", str(out))
     assert r.stderr == ""
     assert r.returncode == expected_exit(case)
     assert read(out / "report.md") == read(case / "report.md")
@@ -600,7 +605,7 @@ def test_assume_sensitivity_with_real_tlc(tmp_path: Path) -> None:
     )
     (case / "Sub.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT NoPaidTrial\n", encoding="utf-8")
     out = tmp_path / "out"
-    r = run(str(case / "Sub.tla"), "--out", str(out))
+    r = run(str(case / "Sub.tla"), "--engine", "tlc", "--out", str(out))
     assert r.stderr == ""
     assert r.returncode == 0
     assert (out / "chart.mmd").is_file()
@@ -636,7 +641,7 @@ def test_assume_combined_interaction_with_real_tlc(tmp_path: Path) -> None:
     )
     (case / "Pair.cfg").write_text("INIT Init\nNEXT Next\nINVARIANT NoBad\n", encoding="utf-8")
     out = tmp_path / "out"
-    r = run(str(case / "Pair.tla"), "--out", str(out))
+    r = run(str(case / "Pair.tla"), "--engine", "tlc", "--out", str(out))
     assert r.stderr == ""
     assert r.returncode == 0
     report_text = read(out / "report.md")
@@ -738,13 +743,20 @@ def test_cli_option_validation(bad_args: list[str], expected_msg: str, tmp_path:
     assert not out.exists()
 
 
-def _make_fake_everystate(script: Path, *, works: bool) -> None:
+def _make_fake_everystate(script: Path, *, works: bool, marker: Path | None = None) -> None:
+    marker_code = (
+        f"    from pathlib import Path\n"
+        f"    Path({str(marker)!r}).write_text('used\\n', encoding='utf-8')\n"
+        if marker is not None
+        else ""
+    )
     code = (
         f"#!/usr/bin/env python3\n"
         f"import os, sys\n"
         f"if sys.argv[1:] == ['java', '-version']:\n"
         f"    sys.exit({0 if works else 1})\n"
         f"if len(sys.argv) >= 2 and sys.argv[1] == 'java':\n"
+        f"{marker_code}"
         f"    os.execv({str(FIXTURES / 'java')!r}, [{str(FIXTURES / 'java')!r}, *sys.argv[2:]])\n"
         f"sys.exit(2)\n"
     )
@@ -754,12 +766,29 @@ def _make_fake_everystate(script: Path, *, works: bool) -> None:
 
 def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
     case = CORPUS / "Counter"
-    good_es = tmp_path / "good-everystate"
+    explicit_marker = tmp_path / "explicit.used"
+    auto_marker = tmp_path / "auto.used"
+    prefer_marker = tmp_path / "prefer.used"
+    path_marker = tmp_path / "path.used"
+    tlc_marker = tmp_path / "tlc.used"
+
+    good_explicit = tmp_path / "good-explicit"
+    good_auto = tmp_path / "good-auto"
+    good_prefer = tmp_path / "good-prefer"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    path_es = bin_dir / "everystate"
+    good_tlc = tmp_path / "good-tlc"
     bad_es = tmp_path / "bad-everystate"
-    _make_fake_everystate(good_es, works=True)
+
+    _make_fake_everystate(good_explicit, works=True, marker=explicit_marker)
+    _make_fake_everystate(good_auto, works=True, marker=auto_marker)
+    _make_fake_everystate(good_prefer, works=True, marker=prefer_marker)
+    _make_fake_everystate(path_es, works=True, marker=path_marker)
+    _make_fake_everystate(good_tlc, works=True, marker=tlc_marker)
     _make_fake_everystate(bad_es, works=False)
 
-    # Explicit --engine everystate uses EVERYSTATE when TLA2TOOLS is absent.
+    # 1. Explicit --engine everystate uses EVERYSTATE when TLA2TOOLS is absent.
     out_explicit = tmp_path / "out-explicit"
     r_explicit = _run_clean_env(
         str(case / "Counter.tla"),
@@ -767,13 +796,14 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
         "everystate",
         "--out",
         str(out_explicit),
-        env={"EVERYSTATE": str(good_es), "STATECHART_REPLAY": str(case)},
+        env={"EVERYSTATE": str(good_explicit), "STATECHART_REPLAY": str(case)},
     )
     assert r_explicit.stderr == ""
     assert r_explicit.returncode == 0
+    assert explicit_marker.exists()
     assert read(out_explicit / "chart.mmd") == read(case / "chart.mmd")
 
-    # --engine auto falls back to EVERYSTATE when TLA2TOOLS is unset.
+    # 2. --engine auto uses EVERYSTATE when TLA2TOOLS is unset.
     out_auto = tmp_path / "out-auto"
     r_auto = _run_clean_env(
         str(case / "Counter.tla"),
@@ -781,13 +811,14 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
         "auto",
         "--out",
         str(out_auto),
-        env={"EVERYSTATE": str(good_es), "STATECHART_REPLAY": str(case)},
+        env={"EVERYSTATE": str(good_auto), "STATECHART_REPLAY": str(case)},
     )
     assert r_auto.stderr == ""
     assert r_auto.returncode == 0
+    assert auto_marker.exists()
     assert read(out_auto / "report.md") == read(case / "report.md")
 
-    # --engine auto prefers TLA2TOOLS over EVERYSTATE when TLA2TOOLS is set.
+    # 3. --engine auto prefers working EVERYSTATE over TLA2TOOLS when both are set.
     out_prefer = tmp_path / "out-prefer"
     r_prefer = _run_clean_env(
         str(case / "Counter.tla"),
@@ -795,12 +826,64 @@ def test_engine_selection_with_fake_everystate(tmp_path: Path) -> None:
         "auto",
         "--out",
         str(out_prefer),
-        env={**replay(case), "EVERYSTATE": str(bad_es)},
+        env={
+            "JAVA": str(tmp_path / "no-java"),
+            "TLA2TOOLS": "replay",
+            "EVERYSTATE": str(good_prefer),
+            "STATECHART_REPLAY": str(case),
+        },
     )
     assert r_prefer.stderr == ""
     assert r_prefer.returncode == 0
+    assert prefer_marker.exists()
 
-    # --engine everystate fails cleanly when binary does not support `java -version`.
+    # 4. --engine auto prefers working everystate on PATH over TLA2TOOLS when EVERYSTATE is unset.
+    out_path = tmp_path / "out-path"
+    r_path = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "auto",
+        "--out",
+        str(out_path),
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+            "JAVA": str(tmp_path / "no-java"),
+            "TLA2TOOLS": "replay",
+            "STATECHART_REPLAY": str(case),
+        },
+    )
+    assert r_path.stderr == ""
+    assert r_path.returncode == 0
+    assert path_marker.exists()
+
+    # 5. --engine auto falls back to TLA2TOOLS when EVERYSTATE fails `java -version`.
+    out_fallback = tmp_path / "out-fallback"
+    r_fallback = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "auto",
+        "--out",
+        str(out_fallback),
+        env={**replay(case), "EVERYSTATE": str(bad_es)},
+    )
+    assert r_fallback.stderr == ""
+    assert r_fallback.returncode == 0
+
+    # 6. --engine tlc uses TLA2TOOLS even when a working EVERYSTATE is set.
+    out_tlc = tmp_path / "out-tlc"
+    r_tlc = _run_clean_env(
+        str(case / "Counter.tla"),
+        "--engine",
+        "tlc",
+        "--out",
+        str(out_tlc),
+        env={**replay(case), "EVERYSTATE": str(good_tlc)},
+    )
+    assert r_tlc.stderr == ""
+    assert r_tlc.returncode == 0
+    assert not tlc_marker.exists()
+
+    # 7. --engine everystate fails cleanly when binary does not support `java -version`.
     out_fail = tmp_path / "out-fail"
     r_fail = _run_clean_env(
         str(case / "Counter.tla"),
