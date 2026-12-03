@@ -25,6 +25,7 @@ Read the reference guide that matches your task before writing specs or views:
 | [references/effective-tla-specs.md](references/effective-tla-specs.md) | Authoring accurate TLA+ specs from code: writer lists, guard provenance, non-atomic gaps, `Assume_*` refusal probes, mutation checks, safety vs liveness, and common TLA+ traps |
 | [references/large-models-and-views.md](references/large-models-and-views.md) | Over-budget strategies (two-config, `--chart-budget`/`--max-chart-states`, `--witness`, layered splits), writing readable Python `view.py` modules, parent lifting, parallel regions, and full-clause labels |
 | [references/everystate-and-conformance.md](references/everystate-and-conformance.md) | Engine selection (`--engine auto\|everystate\|tlc`), verified TLC parity differences, `everystate -simulate`, and `everystate conform -trace run.jsonl` schema/flags |
+| [references/examples/README.md](references/examples/README.md) | Locally verified `tlaplus/Examples` TLA+ reference specs (`TCommit`, `TwoPhase`, allocators, `EWD840`, `Simple`, `Paxos` tower) |
 | [references/render.md](references/render.md) | Rendering `.mmd` files to light/dark SVGs with `pele@1.9.0` and styling `breaks`, `mayBreak`, `bugPath`, and `repeats` |
 
 ## Run

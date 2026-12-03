@@ -1,0 +1,95 @@
+// Two-phase commit: a transaction manager collects the resource managers' votes and decides.
+// A port of tlaplus/Examples specifications/transaction_commit/TwoPhase.tla.
+
+type RM;
+
+type RMState = | Working | Prepared | Committed | Aborted
+
+type TMState = | Init | Done { committed: Bool }
+
+type Message = | PreparedMsg { rm: RM } | Commit | Abort
+
+struct State {
+    rm_state: Map<RM, RMState>,
+    tm_state: TMState,
+    tm_prepared: Set<RM>,
+    msgs: Set<Message>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            rm_state: { rm -> Working for rm: RM },
+            tm_state: Init,
+            tm_prepared: {},
+            msgs: {},
+        }
+    }
+
+    action tm_rcv_prepared(self, rm: RM) -> State {
+        require self.tm_state == Init && PreparedMsg { rm } in self.msgs;
+        Self { ..self, tm_prepared: self.tm_prepared | {rm} }
+    }
+
+    action tm_commit(self) -> State {
+        require self.tm_state == Init && all rm: RM { rm in self.tm_prepared };
+        Self { ..self, tm_state: Done { committed: true }, msgs: self.msgs | {Commit} }
+    }
+
+    action tm_abort(self) -> State {
+        require self.tm_state == Init;
+        Self { ..self, tm_state: Done { committed: false }, msgs: self.msgs | {Abort} }
+    }
+
+    action rm_prepare(self, rm: RM) -> State {
+        require self.rm_state[rm] == Working;
+        Self {
+            ..self,
+            rm_state: self.rm_state.update(rm, Prepared),
+            msgs: self.msgs | {PreparedMsg { rm }},
+        }
+    }
+
+    action rm_choose_to_abort(self, rm: RM) -> State {
+        require self.rm_state[rm] == Working;
+        Self { ..self, rm_state: self.rm_state.update(rm, Aborted) }
+    }
+
+    action rm_rcv_commit(self, rm: RM) -> State {
+        require Commit in self.msgs;
+        Self { ..self, rm_state: self.rm_state.update(rm, Committed) }
+    }
+
+    action rm_rcv_abort(self, rm: RM) -> State {
+        require Abort in self.msgs;
+        Self { ..self, rm_state: self.rm_state.update(rm, Aborted) }
+    }
+
+    action next(self) -> State {
+        any {
+            self.tm_commit(),
+            self.tm_abort(),
+            any rm: RM {
+                any {
+                    self.tm_rcv_prepared(rm),
+                    self.rm_prepare(rm),
+                    self.rm_choose_to_abort(rm),
+                    self.rm_rcv_commit(rm),
+                    self.rm_rcv_abort(rm),
+                }
+            },
+        }
+    }
+
+    fn consistent(self) -> Bool {
+        all rm1: RM, rm2: RM { !(self.rm_state[rm1] == Aborted && self.rm_state[rm2] == Committed) }
+    }
+}
+
+// TLC: TwoPhase.cfg, with TCommit's consistency as an invariant too.
+model three_rms {
+    type RM = {r1, r2, r3};
+    init = State::init;
+    next = State::next;
+    invariants = [State::consistent];
+}

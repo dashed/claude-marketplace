@@ -1600,7 +1600,7 @@
     },
     {
       "name": "statechart",
-      "version": "1.4.1",
+      "version": "1.5.0",
       "source": "./plugins/statechart",
       "description": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC or everystate, and draw it as a Mermaid statechart in the reader's words, with the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine or protocol with TLA+, or wants a bug shown as a path through states. Python, run with uv; adapted from Lauren Tan's pstack (Cursor).",
       "author": {
@@ -1627,7 +1627,7 @@
     },
     {
       "name": "spock",
-      "version": "1.1.2",
+      "version": "1.2.0",
       "source": "./plugins/spock",
       "description": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
       "author": {

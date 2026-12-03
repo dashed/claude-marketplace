@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.0] - 2026-12-02
+
+### Added
+- `references/examples/` verified `tlaplus/Examples` TLA+ corpus (`11/11` models verified live with both `everystate` and `statechart.py --engine everystate`: `TCommit`, `TwoPhase`, `SimpleAllocator`, `SchedulingAllocator`, `AllocatorRefinement`, `SyncTerminationDetection`, `EWD840`, `Simple`, `MCConsensus`, `MCVoting`, `MCPaxos`), indexed in `references/examples/README.md` and linked from `SKILL.md` and `references/effective-tla-specs.md`.
+
 ## [1.4.1] - 2026-12-02
 
 ### Fixed

@@ -1,0 +1,136 @@
+// Dijkstra's termination detection in a ring (EWD 840): a token goes around the ring and
+// comes back white only if every node is passive. A port of tlaplus/Examples
+// specifications/ewd840/EWD840.tla, with EWD840.cfg, which checks that it refines
+// SyncTerminationDetection (TDSpec), and EWD840_json.cfg.
+
+const N: Int;
+
+type Node = 0..N;
+
+use sync_termination_detection { const N = N; }
+
+type Color = | White | Black
+
+// NAssumption: at least one node.
+fn n_assumption() -> Bool {
+    N >= 1
+}
+
+struct State {
+    active: Map<Node, Bool>,
+    color: Map<Node, Color>,
+    tpos: Node,
+    tcolor: Color,
+}
+
+impl State {
+    action init() -> State {
+        let active = one_of(maps(0..N, {true, false}));
+        let color = one_of(maps(0..N, {White, Black}));
+        let tpos = one_of(0..N);
+        State { active, color, tpos, tcolor: Black }
+    }
+
+    action initiate_probe(self) -> State {
+        require self.tpos == 0;
+        require self.tcolor == Black || self.color[0] == Black;
+        Self { ..self, tpos: N - 1, tcolor: White, color: self.color.update(0, White) }
+    }
+
+    action pass_token(self, i: Node) -> State {
+        require self.tpos == i;
+        require !self.active[i] || self.color[i] == Black || self.tcolor == Black;
+        Self {
+            ..self,
+            tpos: i - 1,
+            tcolor: if self.color[i] == Black { Black } else { self.tcolor },
+            color: self.color.update(i, White),
+        }
+    }
+
+    action system(self) -> State {
+        any {
+            self.initiate_probe(),
+            any i in (0..N) - {0} { self.pass_token(i) },
+        }
+    }
+
+    action send_msg(self, i: Node) -> State {
+        require self.active[i];
+        any j in (0..N) - {i} {
+            Self {
+                ..self,
+                active: self.active.update(j, true),
+                color: self.color.update(i, if j > i { Black } else { self.color[i] }),
+            }
+        }
+    }
+
+    action deactivate(self, i: Node) -> State {
+        require self.active[i];
+        Self { ..self, active: self.active.update(i, false) }
+    }
+
+    action environment(self) -> State {
+        any i: Node { any { self.send_msg(i), self.deactivate(i) } }
+    }
+
+    action next(self) -> State {
+        any { self.system(), self.environment() }
+    }
+
+    fn terminated(self) -> Bool {
+        all i: Node { !self.active[i] }
+    }
+
+    fn termination_detected(self) -> Bool {
+        self.tpos == 0 && self.tcolor == White && self.color[0] == White && !self.active[0]
+    }
+
+    fn termination_detection(self) -> Bool {
+        self.termination_detected() ==> self.terminated()
+    }
+
+    // TD: SyncTerminationDetection's active is the nodes', and it detected termination when
+    // EWD840 did.
+    fn as_td(self) -> sync_termination_detection::State {
+        sync_termination_detection::State {
+            active: self.active,
+            termination_detected: self.termination_detected(),
+        }
+    }
+
+    fn inv(self) -> Bool {
+        all i: Node { self.tpos < i ==> !self.active[i] }
+            || any j in 0..=self.tpos { self.color[j] == Black }
+            || self.tcolor == Black
+    }
+
+    fn liveness() -> Temporal {
+        leads_to(State::terminated, State::termination_detected)
+    }
+}
+
+// TLC: EWD840.cfg, without TDSpec.
+model ring_of_3 {
+    const N = 3;
+    init = State::init;
+    next = State::next;
+    assumptions = [n_assumption];
+    invariants = [State::termination_detection, State::inv];
+    properties = [State::liveness];
+    fairness = [weakly_fair(State::system)];
+    refines = [sync_termination_detection::main via State::as_td];
+    deadlock = false;
+}
+
+// EWD840_json.cfg, four nodes: its JsonInv is Inv, or else the trace exported as JSON, which
+// TLC evaluates only once Inv fails.
+model json {
+    const N = 4;
+    init = State::init;
+    next = State::next;
+    assumptions = [n_assumption];
+    invariants = [State::inv];
+    deadlock = false;
+}

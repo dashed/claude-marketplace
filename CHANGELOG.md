@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- spock 1.2.0 & statechart 1.5.0: bundle locally verified runnable reference specs under `references/examples/` (`11` `.spock` specs / `18` models passing `spock test --no-cache` including `tcommit_unbounded.spock`, and `11` `tlaplus/Examples` TLA+ models passing both `everystate` and `statechart.py --engine everystate`)
 - spock 1.1.2: adds `references/language-guide.md` (RFD0001 `#guide-level-explanation` walkthrough, `lost_update.spock`, and Spock ↔ TLA+ translation table)
 - spock 1.1.0: adds six reference guides under `plugins/spock/skills/spock/references/` (`effective-specs-and-proofs.md`, `language-reference.md`, `cli-and-json.md`, `proofs-and-symbolic.md`, `trace-validation.md`, `refinement-and-liveness.md`) with `leostera/spock/specs` and `tlaplus/Examples` links, plus `scripts/trace_to_mermaid.py` (`make test-spock`) for single-trace Mermaid rendering
 - spock 1.0.0: companion skill adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`, MIT, commit `afda2d8`) for `.spock` specifications, explicit/symbolic model checking (`spock check`, `--symbolic`), unbounded inductive proofs (`spock prove`), `spock test`, and runtime trace validation (`spock trace`, `spock_trace`), cross-routed with `statechart` and `code-walkthrough`

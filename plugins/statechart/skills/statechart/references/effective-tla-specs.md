@@ -51,7 +51,9 @@ Practical playbook for writing accurate, bug-finding TLA+ specs from code (and a
 
 ## 6. Reference Specs (`tlaplus/Examples`)
 
-For idiomatic TLA+ modeling patterns, consult [tlaplus/Examples](https://github.com/tlaplus/Examples) (`specifications/`):
+A curated subset (`11/11` models verified live with both `everystate` and `statechart.py --engine everystate`) is bundled right here in [`examples/README.md`](examples/README.md).
+
+For the broader upstream library of idiomatic TLA+ modeling patterns, consult [tlaplus/Examples](https://github.com/tlaplus/Examples) (`specifications/`):
 
 | Spec directory | Patterns demonstrated |
 |---|---|

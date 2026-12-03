@@ -85,7 +85,9 @@ Common inductive-strengthening archetypes:
 
 ## 7. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)
 
-For real `.spock` idioms alongside their upstream TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) (128 specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
+A curated, locally verified runnable subset (`18/18` passing models, including `tcommit_unbounded.spock` for `spock prove`) is bundled right here in [`examples/README.md`](examples/README.md).
+
+For the full 128-spec upstream corpus alongside its TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
 
 | `.spock` spec (`leostera/spock/specs`) | Concepts demonstrated |
 |---|---|

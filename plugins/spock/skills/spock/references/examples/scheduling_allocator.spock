@@ -1,0 +1,172 @@
+// A resource allocator that schedules: clients with outstanding requests join a schedule in
+// any order, and a client gets resources only if no client before it in the schedule wants
+// them, which keeps every client from starving. A port of tlaplus/Examples
+// specifications/allocator/SchedulingAllocator.tla with SchedulingAllocator.cfg and
+// AllocatorRefinement.cfg, which checks that it refines SimpleAllocator. TypeOK is the
+// declared types.
+
+type Client;
+
+type Resource;
+
+use simple_allocator { type Client = Client; type Resource = Resource; }
+
+struct State {
+    // The resources each client still waits for, and those it holds.
+    unsat: Map<Client, Set<Resource>>,
+    alloc: Map<Client, Set<Resource>>,
+    sched: Seq<Client>,
+}
+
+// Every order of the elements of s.
+fn perm_seqs(s: Set<Client>) -> Set<Seq<Client>> {
+    if s.is_empty() {
+        {[]}
+    } else {
+        { sq.push(x) for x in s, sq in perm_seqs(s - {x}) }
+    }
+}
+
+impl State {
+    fn available(self) -> Set<Resource> {
+        { r for r: Resource } - { self.alloc[c] for c: Client }.flatten()
+    }
+
+    fn scheduled(self) -> Set<Client> {
+        self.sched.elements()
+    }
+
+    fn to_schedule(self) -> Set<Client> {
+        { c for c: Client if !self.unsat[c].is_empty() && !(c in self.scheduled()) }
+    }
+
+    action init() -> State {
+        State { unsat: { c -> {} for c: Client }, alloc: { c -> {} for c: Client }, sched: [] }
+    }
+
+    action request(self, c: Client, s: Set<Resource>) -> State {
+        require self.unsat[c].is_empty() && self.alloc[c].is_empty() && !s.is_empty();
+        Self { ..self, unsat: self.unsat.update(c, s) }
+    }
+
+    action allocate(self, c: Client, s: Set<Resource>) -> State {
+        require !s.is_empty() && s <= self.available() & self.unsat[c];
+        any i in 0..self.sched.len() {
+            require self.sched[i] == c;
+            require all j in 0..i { (self.unsat[self.sched[j]] & s).is_empty() };
+            let sched = if s == self.unsat[c] {
+                self.sched.slice(0, i) ++ self.sched.slice(i + 1, self.sched.len())
+            } else {
+                self.sched
+            };
+            Self {
+                ..self,
+                sched,
+                alloc: self.alloc.update(c, self.alloc[c] | s),
+                unsat: self.unsat.update(c, self.unsat[c] - s),
+            }
+        }
+    }
+
+    action release(self, c: Client, s: Set<Resource>) -> State {
+        require !s.is_empty() && s <= self.alloc[c];
+        Self { ..self, alloc: self.alloc.update(c, self.alloc[c] - s) }
+    }
+
+    action schedule(self) -> State {
+        let to_schedule = self.to_schedule();
+        require !to_schedule.is_empty();
+        any sq in perm_seqs(to_schedule) { Self { ..self, sched: self.sched ++ sq } }
+    }
+
+    action next(self) -> State {
+        any {
+            any c: Client, s: Set<Resource> {
+                any { self.request(c, s), self.allocate(c, s), self.release(c, s) }
+            },
+            self.schedule(),
+        }
+    }
+
+    // A client that waits for nothing more returns all it holds.
+    action release_all(self, c: Client) -> State {
+        require self.unsat[c].is_empty();
+        self.release(c, self.alloc[c])
+    }
+
+    fn resource_mutex(self) -> Bool {
+        all c1: Client, c2: Client { c1 != c2 ==> (self.alloc[c1] & self.alloc[c2]).is_empty() }
+    }
+
+    fn prev_resources(self, i: Int) -> Set<Resource> {
+        self.available()
+            | { self.unsat[self.sched[j]] | self.alloc[self.sched[j]] for j in 0..i }.flatten()
+            | { self.alloc[c] for c: Client if !(c in self.scheduled()) }.flatten()
+    }
+
+    fn allocator_invariant(self) -> Bool {
+        let n = self.sched.len();
+        all i in 0..n { !self.unsat[self.sched[i]].is_empty() }
+            && all c in self.to_schedule() { !self.unsat[c].is_empty() }
+            && all i in 0..n, j in 0..i {
+                (self.alloc[self.sched[i]] & self.unsat[self.sched[j]]).is_empty()
+            }
+            && all i in 0..n { self.unsat[self.sched[i]] <= self.prev_resources(i) }
+    }
+
+    fn clients_will_return() -> Temporal {
+        all c: Client {
+            leads_to(|s: State| s.unsat[c].is_empty(), |s: State| s.alloc[c].is_empty())
+        }
+    }
+
+    fn clients_will_obtain() -> Temporal {
+        all c: Client, r: Resource {
+            leads_to(|s: State| r in s.unsat[c], |s: State| r in s.alloc[c])
+        }
+    }
+
+    fn inf_often_satisfied() -> Temporal {
+        all c: Client { always(eventually(|s: State| s.unsat[c].is_empty())) }
+    }
+
+    // AllocatorRefinement's Simple: the simple allocator's state, without the schedule.
+    fn as_simple(self) -> simple_allocator::State {
+        simple_allocator::State { unsat: self.unsat, alloc: self.alloc }
+    }
+
+    fn liveness() -> Fairness {
+        [
+            all c: Client { weakly_fair(|s: State| s.release_all(c)) },
+            all c: Client { weakly_fair(|s: State| any r: Set<Resource> { s.allocate(c, r) }) },
+            weakly_fair(State::schedule),
+        ]
+    }
+}
+
+// SchedulingAllocator's Allocator, which allocator_implementation.spock refines.
+spec main {
+    init = State::init;
+    next = State::next;
+    fairness = State::liveness;
+}
+
+model three_clients {
+    type Client = {c1, c2, c3};
+    type Resource = {r1, r2};
+    spec = main;
+    invariants = [State::resource_mutex, State::allocator_invariant];
+    properties = [
+        State::clients_will_return,
+        State::inf_often_satisfied,
+        State::clients_will_obtain,
+    ];
+}
+
+// AllocatorRefinement.cfg checks only the refinement of SimpleAllocator.
+model refinement {
+    type Client = {c1, c2, c3};
+    type Resource = {r1, r2};
+    spec = main;
+    refines = [simple_allocator::main via State::as_simple];
+}

@@ -1,0 +1,242 @@
+// Paxos without explicit leaders or learners (Lamport): acceptors vote in numbered ballots,
+// and a value is chosen once a quorum votes for it in one ballot. A port of tlaplus/Examples
+// specifications/Paxos/Paxos.tla with MCPaxos's model, and of
+// PaxosHowToWinATuringAward/Paxos.tla with MCPaxosTiny and MCPaxosSmall. That Paxos has the
+// same actions; its Inv is inv1 to inv3 and inv5, without Voting's invariant.
+//
+// TLA+ keeps one set of records with a `type` field; here each kind of message has its own
+// set, which determines the same state graph. Inv's conjuncts are TypeOK, the declared types,
+// and inv2 to inv4, with Voting's definitions over the votes the 2b messages record. Each
+// model checks that it refines Voting (VotingSpecBar, V!Spec). MCPaxos's symmetry permutes
+// one acceptor and one value: the identity alone.
+
+type Acceptor;
+
+type Value;
+
+// Every two quorums share an acceptor.
+const QUORUMS: Set<Set<Acceptor>>;
+
+const MAX_BALLOT: Int;
+
+use voting {
+    type Acceptor = Acceptor;
+    type Value = Value;
+    const QUORUMS = QUORUMS;
+    const MAX_BALLOT = MAX_BALLOT;
+}
+
+type Ballot = 0..=MAX_BALLOT;
+
+// A ballot an acceptor joined or voted in, or -1 for none.
+type Voted = -1..=MAX_BALLOT;
+
+// An acceptor's promise in ballot bal, with its last vote.
+struct Phase1b { acc: Acceptor, bal: Ballot, mbal: Voted, mval: Option<Value> }
+
+struct Phase2a { bal: Ballot, val: Value }
+
+struct Phase2b { acc: Acceptor, bal: Ballot, val: Value }
+
+// QuorumAssumption: every two quorums share an acceptor. That each quorum is a set of
+// acceptors is QUORUMS's type.
+fn quorum_assumption() -> Bool {
+    all q1 in QUORUMS, q2 in QUORUMS { !(q1 & q2).is_empty() }
+}
+
+struct State {
+    max_bal: Map<Acceptor, Voted>,
+    // max_vbal[a] and max_val[a] are a's vote in its highest ballot, or -1 and None.
+    max_vbal: Map<Acceptor, Voted>,
+    max_val: Map<Acceptor, Option<Value>>,
+    // The messages ever sent; a 1a message is its ballot.
+    phase1a: Set<Ballot>,
+    phase1b: Set<Phase1b>,
+    phase2a: Set<Phase2a>,
+    phase2b: Set<Phase2b>,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            max_bal: { a -> -1 for a: Acceptor },
+            max_vbal: { a -> -1 for a: Acceptor },
+            max_val: { a -> None for a: Acceptor },
+            phase1a: {},
+            phase1b: {},
+            phase2a: {},
+            phase2b: {},
+        }
+    }
+
+    action phase1a(self, b: Ballot) -> State {
+        Self { ..self, phase1a: self.phase1a | {b} }
+    }
+
+    action phase1b(self, a: Acceptor) -> State {
+        any b in self.phase1a {
+            require b > self.max_bal[a];
+            let promise = Phase1b { acc: a, bal: b, mbal: self.max_vbal[a], mval: self.max_val[a] };
+            Self { ..self, max_bal: self.max_bal.update(a, b), phase1b: self.phase1b | {promise} }
+        }
+    }
+
+    // With promises from a quorum, the leader of ballot b proposes v if no one in the quorum
+    // has voted, or v is the vote in the highest ballot any of them voted in.
+    action phase2a(self, b: Ballot, v: Value) -> State {
+        require !any m in self.phase2a { m.bal == b };
+        any q in QUORUMS {
+            let q1b = { m for m in self.phase1b if m.acc in q && m.bal == b };
+            let q1bv = { m for m in q1b if m.mbal >= 0 };
+            require all a in q { any m in q1b { m.acc == a } };
+            require q1bv.is_empty()
+                || any m in q1bv { m.mval == Some(v) && all mm in q1bv { m.mbal >= mm.mbal } };
+            Self { ..self, phase2a: self.phase2a | {Phase2a { bal: b, val: v }} }
+        }
+    }
+
+    action phase2b(self, a: Acceptor) -> State {
+        any m in self.phase2a {
+            require m.bal >= self.max_bal[a];
+            Self {
+                ..self,
+                max_bal: self.max_bal.update(a, m.bal),
+                max_vbal: self.max_vbal.update(a, m.bal),
+                max_val: self.max_val.update(a, Some(m.val)),
+                phase2b: self.phase2b | {Phase2b { acc: a, bal: m.bal, val: m.val }},
+            }
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            any b: Ballot {
+                any { self.phase1a(b), any v: Value { self.phase2a(b, v) } }
+            },
+            any a: Acceptor {
+                any { self.phase1b(a), self.phase2b(a) }
+            },
+        }
+    }
+
+    // Voting's votes, as the 2b messages record them.
+    fn voted_for(self, a: Acceptor, b: Int, v: Value) -> Bool {
+        Phase2b { acc: a, bal: b, val: v } in self.phase2b
+    }
+
+    fn did_not_vote_at(self, a: Acceptor, b: Int) -> Bool {
+        all v: Value { !self.voted_for(a, b, v) }
+    }
+
+    fn cannot_vote_at(self, a: Acceptor, b: Int) -> Bool {
+        self.max_bal[a] > b && self.did_not_vote_at(a, b)
+    }
+
+    fn none_other_choosable_at(self, b: Int, v: Value) -> Bool {
+        any q in QUORUMS { all a in q { self.voted_for(a, b, v) || self.cannot_vote_at(a, b) } }
+    }
+
+    fn safe_at(self, b: Int, v: Value) -> Bool {
+        all c in 0..b { self.none_other_choosable_at(c, v) }
+    }
+
+    fn shows_safe_at(self, q: Set<Acceptor>, b: Int, v: Value) -> Bool {
+        all a in q { self.max_bal[a] >= b }
+            && any c in -1..b {
+                (c != -1 ==> any a in q { self.voted_for(a, c, v) })
+                    && all d in c + 1..b, a in q { self.did_not_vote_at(a, d) }
+            }
+    }
+
+    // An acceptor votes only in a ballot it joined.
+    fn inv1(self) -> Bool {
+        all a: Acceptor { self.max_bal[a] >= self.max_vbal[a] }
+    }
+
+    // An acceptor's last vote is one of its votes.
+    // V: Voting's votes are the 2b messages each acceptor sent, and its max_bal is Paxos's.
+    fn as_voting(self) -> voting::State {
+        voting::State {
+            votes: { a -> { (m.bal, m.val) for m in self.phase2b if m.acc == a } for a: Acceptor },
+            max_bal: self.max_bal,
+        }
+    }
+
+    fn inv2(self) -> Bool {
+        all a: Acceptor {
+            match self.max_val[a] {
+                None => self.max_vbal[a] == -1,
+                Some(v) => self.max_vbal[a] != -1 && self.voted_for(a, self.max_vbal[a], v),
+            }
+        }
+    }
+
+    // What the messages say is true.
+    fn inv3(self) -> Bool {
+        all m in self.phase1b {
+            self.max_bal[m.acc] >= m.bal
+                && (m.mbal >= 0
+                    ==> match m.mval {
+                        Some(v) => self.voted_for(m.acc, m.mbal, v),
+                        None => false,
+                    })
+        } && all m in self.phase2a {
+            any q in QUORUMS { self.shows_safe_at(q, m.bal, m.val) }
+                && all mm in self.phase2a { mm.bal == m.bal ==> mm.val == m.val }
+        }
+    }
+
+    // A vote follows the acceptor's highest ballot and a 2a message.
+    fn inv5(self) -> Bool {
+        all m in self.phase2b {
+            self.max_vbal[m.acc] >= m.bal && Phase2a { bal: m.bal, val: m.val } in self.phase2a
+        }
+    }
+
+    // Voting's invariant, without its TypeOK: votes are safe, and one ballot has one value.
+    fn inv4(self) -> Bool {
+        all a: Acceptor, b: Ballot, v: Value { self.voted_for(a, b, v) ==> self.safe_at(b, v) }
+            && all a1: Acceptor, a2: Acceptor, b: Ballot, v1: Value, v2: Value {
+                (self.voted_for(a1, b, v1) && self.voted_for(a2, b, v2)) ==> v1 == v2
+            }
+    }
+}
+
+model one_acceptor {
+    type Acceptor = {a1};
+    type Value = {v1};
+    const QUORUMS = {{a1}};
+    const MAX_BALLOT = 1;
+    init = State::init;
+    next = State::next;
+    assumptions = [quorum_assumption];
+    invariants = [State::inv2, State::inv3, State::inv4];
+    refines = [voting::main via State::as_voting];
+    symmetry = [Acceptor, Value];
+}
+
+// PaxosHowToWinATuringAward's MCPaxosTiny.
+model three_acceptors {
+    type Acceptor = {a1, a2, a3};
+    type Value = {v1, v2};
+    const QUORUMS = {{a1, a2}, {a1, a3}, {a2, a3}};
+    const MAX_BALLOT = 1;
+    init = State::init;
+    next = State::next;
+    assumptions = [quorum_assumption];
+    invariants = [State::inv1, State::inv2, State::inv3, State::inv5];
+    refines = [voting::main via State::as_voting];
+}
+
+// PaxosHowToWinATuringAward's MCPaxosSmall.
+model three_ballots {
+    type Acceptor = {a1, a2, a3};
+    type Value = {v1, v2};
+    const QUORUMS = {{a1, a2}, {a1, a3}, {a2, a3}};
+    const MAX_BALLOT = 2;
+    init = State::init;
+    next = State::next;
+    assumptions = [quorum_assumption];
+    invariants = [State::inv1, State::inv2, State::inv3, State::inv5];
+    refines = [voting::main via State::as_voting];
+}

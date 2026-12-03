@@ -1,0 +1,59 @@
+// The transaction commit protocol: every resource manager commits or every one aborts.
+// A port of tlaplus/Examples specifications/transaction_commit/TCommit.tla.
+
+type RM;
+
+type RMState = | Working | Prepared | Committed | Aborted
+
+struct State {
+    rm_state: Map<RM, RMState>,
+}
+
+impl State {
+    action init() -> State {
+        State { rm_state: { rm -> Working for rm: RM } }
+    }
+
+    fn can_commit(self) -> Bool {
+        all rm: RM { self.rm_state[rm] == Prepared || self.rm_state[rm] == Committed }
+    }
+
+    fn not_committed(self) -> Bool {
+        all rm: RM { self.rm_state[rm] != Committed }
+    }
+
+    action prepare(self, rm: RM) -> State {
+        require self.rm_state[rm] == Working;
+        Self { ..self, rm_state: self.rm_state.update(rm, Prepared) }
+    }
+
+    action decide(self, rm: RM) -> State {
+        any {
+            {
+                require self.rm_state[rm] == Prepared && self.can_commit();
+                Self { ..self, rm_state: self.rm_state.update(rm, Committed) }
+            },
+            {
+                require self.rm_state[rm] in {Working, Prepared} && self.not_committed();
+                Self { ..self, rm_state: self.rm_state.update(rm, Aborted) }
+            },
+        }
+    }
+
+    action next(self) -> State {
+        any rm: RM { any { self.prepare(rm), self.decide(rm) } }
+    }
+
+    fn consistent(self) -> Bool {
+        all rm1: RM, rm2: RM { !(self.rm_state[rm1] == Aborted && self.rm_state[rm2] == Committed) }
+    }
+}
+
+// TLC: TCommit.cfg.
+model three_rms {
+    type RM = {r1, r2, r3};
+    init = State::init;
+    next = State::next;
+    invariants = [State::consistent];
+    deadlock = false;
+}

@@ -1,0 +1,92 @@
+// A resource allocator: clients request sets of resources, get them in parts, and return
+// them. A port of tlaplus/Examples specifications/allocator/SimpleAllocator.tla.
+
+type Client;
+type Resource;
+
+struct State {
+    unsat: Map<Client, Set<Resource>>,
+    alloc: Map<Client, Set<Resource>>,
+}
+
+impl State {
+    fn available(self) -> Set<Resource> {
+        { r for r: Resource } - { self.alloc[c] for c: Client }.flatten()
+    }
+
+    action init() -> State {
+        State { unsat: { c -> {} for c: Client }, alloc: { c -> {} for c: Client } }
+    }
+
+    action request(self, c: Client, s: Set<Resource>) -> State {
+        require self.unsat[c].is_empty() && self.alloc[c].is_empty() && !s.is_empty();
+        Self { ..self, unsat: self.unsat.update(c, s) }
+    }
+
+    action allocate(self, c: Client, s: Set<Resource>) -> State {
+        require !s.is_empty() && s <= self.available() & self.unsat[c];
+        Self {
+            ..self,
+            alloc: self.alloc.update(c, self.alloc[c] | s),
+            unsat: self.unsat.update(c, self.unsat[c] - s),
+        }
+    }
+
+    action release(self, c: Client, s: Set<Resource>) -> State {
+        require !s.is_empty() && s <= self.alloc[c];
+        Self { ..self, alloc: self.alloc.update(c, self.alloc[c] - s) }
+    }
+
+    action next(self) -> State {
+        any c: Client, s: Set<Resource> {
+            any { self.request(c, s), self.allocate(c, s), self.release(c, s) }
+        }
+    }
+
+    fn resource_mutex(self) -> Bool {
+        all c1: Client, c2: Client { c1 != c2 ==> (self.alloc[c1] & self.alloc[c2]).is_empty() }
+    }
+
+    fn clients_will_return() -> Temporal {
+        all c: Client {
+            leads_to(|s: State| s.unsat[c].is_empty(), |s: State| s.alloc[c].is_empty())
+        }
+    }
+
+    fn clients_will_obtain() -> Temporal {
+        all c: Client, r: Resource {
+            leads_to(|s: State| r in s.unsat[c], |s: State| r in s.alloc[c])
+        }
+    }
+
+    fn inf_often_satisfied() -> Temporal {
+        all c: Client { always(eventually(|s: State| s.unsat[c].is_empty())) }
+    }
+
+    fn fairness() -> Fairness {
+        [
+            all c: Client { weakly_fair(|s: State| s.release(c, s.alloc[c])) },
+            all c: Client { strongly_fair(|s: State| any r: Set<Resource> { s.allocate(c, r) }) },
+        ]
+    }
+}
+
+// SimpleAllocator, which scheduling_allocator.spock refines.
+spec main {
+    init = State::init;
+    next = State::next;
+    fairness = State::fairness;
+}
+
+// TLC: SimpleAllocator.cfg.
+model three_clients {
+    type Client = {c1, c2, c3};
+    type Resource = {r1, r2};
+    spec = main;
+    invariants = [State::resource_mutex];
+    properties = [
+        State::clients_will_return,
+        State::clients_will_obtain,
+        State::inf_often_satisfied,
+    ];
+}

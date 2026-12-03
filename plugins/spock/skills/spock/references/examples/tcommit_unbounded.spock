@@ -1,0 +1,67 @@
+// Two-phase commit protocol proved inductively across arbitrary unbounded resource managers
+// and positive constant N (adapted from leostera/spock prove integration suite, MIT).
+
+type RM;
+const N: Int;
+type RmState = | Working | Prepared | Committed | Aborted
+
+struct State {
+    rm: Map<RM, RmState>,
+    count: Int,
+}
+
+fn n_pos() -> Bool {
+    N >= 1
+}
+
+impl State {
+    action init() -> State {
+        State { rm: { r -> Working for r: RM }, count: 0 }
+    }
+
+    action prepare(self, r: RM) -> State {
+        require self.rm[r] == Working;
+        Self { ..self, rm: self.rm.update(r, Prepared), count: self.count + 1 }
+    }
+
+    action commit(self, r: RM) -> State {
+        require self.rm[r] == Prepared;
+        require all other: RM { self.rm[other] == Prepared || self.rm[other] == Committed };
+        Self { ..self, rm: self.rm.update(r, Committed) }
+    }
+
+    action abort(self, r: RM) -> State {
+        require self.rm[r] == Working || self.rm[r] == Prepared;
+        require all other: RM { self.rm[other] != Committed };
+        Self { ..self, rm: self.rm.update(r, Aborted) }
+    }
+
+    action next(self) -> State {
+        any r: RM {
+            any {
+                self.prepare(r),
+                self.commit(r),
+                self.abort(r),
+            }
+        }
+    }
+
+    fn consistent(self) -> Bool {
+        all r1: RM, r2: RM { !(self.rm[r1] == Aborted && self.rm[r2] == Committed) }
+    }
+
+    fn ind_inv(self) -> Bool {
+        self.consistent()
+            && self.count >= 0
+            && (all r: RM { self.rm[r] == Committed ==> all o: RM { self.rm[o] != Working } })
+    }
+}
+
+model unbounded {
+    init = State::init;
+    next = State::next;
+    assumptions = [n_pos];
+    invariants = [State::consistent];
+    inductive = [State::ind_inv];
+    deadlock = false;
+}

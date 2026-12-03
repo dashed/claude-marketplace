@@ -34,6 +34,7 @@ Read the reference file that fits what you are authoring or debugging:
 | [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and `spock 0.10.0` SMT boundaries |
 | [references/trace-validation.md](references/trace-validation.md) | NDJSON partial/hidden traces, coverage gates (`exit 16`), `spock_trace` Rust API (`tracing::Layer`, `log::Logger`, JSON/OTel adapters, `CoverageSuite`) |
 | [references/refinement-and-liveness.md](references/refinement-and-liveness.md) | Multi-file `use`, `spec` & typed `refines`, temporal/fairness rules (`leads_to`, `weakly_fair`, `strongly_fair`), lassos, and `symmetry` traps |
+| [references/examples/README.md](references/examples/README.md) | Runnable, verified `.spock` reference corpus (`tcommit`, `tcommit_unbounded` proof, `two_phase`, allocators, `ewd840`, `paxos` tower, `disruptor_spmc`) |
 | [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) | Render a single `spock check`/`prove`/`trace` `--json` report (or raw `.jsonl` trace) as a Mermaid `stateDiagram-v2` |
 
 ## Install

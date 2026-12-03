@@ -1,0 +1,89 @@
+// Termination detection in its most abstract form: active nodes wake others up or go idle,
+// and termination may be detected, at once or later, only once every node is idle. A port of
+// tlaplus/Examples specifications/ewd840/SyncTerminationDetection.tla with its cfg. TypeOK is
+// the declared types.
+
+const N: Int;
+
+type Node = 0..N;
+
+const NODES: Set<Node> = { n for n: Node };
+
+// NAssumption: at least one node.
+fn n_assumption() -> Bool {
+    N >= 1
+}
+
+struct State {
+    active: Map<Node, Bool>,
+    termination_detected: Bool,
+}
+
+impl State {
+    fn terminated(self) -> Bool {
+        all n: Node { !self.active[n] }
+    }
+
+    action init() -> State {
+        any active in maps(NODES, {false, true}) {
+            let s = State { active, termination_detected: false };
+            any termination_detected in {false, s.terminated()} {
+                Self { ..s, termination_detected }
+            }
+        }
+    }
+
+    action terminate(self, i: Node) -> State {
+        require self.active[i];
+        let s = Self { ..self, active: self.active.update(i, false) };
+        any termination_detected in {self.termination_detected, s.terminated()} {
+            Self { ..s, termination_detected }
+        }
+    }
+
+    // Node i wakes node j up.
+    action wakeup(self, i: Node, j: Node) -> State {
+        require self.active[i];
+        Self { ..self, active: self.active.update(j, true) }
+    }
+
+    action detect_termination(self) -> State {
+        require self.terminated();
+        Self { ..self, termination_detected: true }
+    }
+
+    action next(self) -> State {
+        any {
+            any i: Node { self.terminate(i) },
+            any i: Node, j: Node { self.wakeup(i, j) },
+            self.detect_termination(),
+        }
+    }
+
+    fn td_correct(self) -> Bool {
+        self.termination_detected ==> self.terminated()
+    }
+
+    fn quiescence() -> Temporal {
+        always(State::terminated ==> always(State::terminated))
+    }
+
+    fn liveness() -> Temporal {
+        leads_to(State::terminated, |s: State| s.termination_detected)
+    }
+}
+
+// Spec, which ewd840.spock refines.
+spec main {
+    init = State::init;
+    next = State::next;
+    fairness = [weakly_fair(State::detect_termination)];
+}
+
+model seven {
+    const N = 7;
+    spec = main;
+    assumptions = [n_assumption];
+    invariants = [State::td_correct];
+    properties = [State::quiescence, State::liveness];
+}

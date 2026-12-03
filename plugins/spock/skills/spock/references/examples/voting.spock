@@ -1,0 +1,151 @@
+// The voting algorithm that Paxos refines (Lamport): acceptors join ballots and vote in them,
+// for values a quorum shows to be safe. A port of tlaplus/Examples
+// specifications/Paxos/Voting.tla with MCVoting's model, and of
+// PaxosHowToWinATuringAward/Voting.tla, the same spec, with that directory's MCVoting. Both
+// MCVotings check that it refines Consensus (ConsensusSpecBar, C!Spec). TypeOK is the
+// declared types. MCVoting's symmetry is `symmetry = [Acceptor, Value]`.
+
+type Acceptor;
+
+type Value;
+
+use consensus { type Value = Value; }
+
+// Every two quorums share an acceptor.
+const QUORUMS: Set<Set<Acceptor>>;
+
+const MAX_BALLOT: Int;
+
+type Ballot = 0..=MAX_BALLOT;
+
+// QuorumAssumption: every two quorums share an acceptor. That each quorum is a set of
+// acceptors is QUORUMS's type.
+fn quorum_assumption() -> Bool {
+    all q1 in QUORUMS, q2 in QUORUMS { !(q1 & q2).is_empty() }
+}
+
+// MCVoting assumes QuorumNonEmpty, a theorem of QuorumAssumption, to check it.
+fn quorum_non_empty() -> Bool {
+    all q in QUORUMS { !q.is_empty() }
+}
+
+struct State {
+    // The ballots and values of each acceptor's votes.
+    votes: Map<Acceptor, Set<(Ballot, Value)>>,
+    // The highest ballot each acceptor has joined, or -1.
+    max_bal: Map<Acceptor, -1..=MAX_BALLOT>,
+}
+
+impl State {
+    action init() -> State {
+        State { votes: { a -> {} for a: Acceptor }, max_bal: { a -> -1 for a: Acceptor } }
+    }
+
+    fn voted_for(self, a: Acceptor, b: Int, v: Value) -> Bool {
+        (b, v) in self.votes[a]
+    }
+
+    fn did_not_vote_at(self, a: Acceptor, b: Int) -> Bool {
+        all v: Value { !self.voted_for(a, b, v) }
+    }
+
+    fn cannot_vote_at(self, a: Acceptor, b: Int) -> Bool {
+        self.max_bal[a] > b && self.did_not_vote_at(a, b)
+    }
+
+    fn none_other_choosable_at(self, b: Int, v: Value) -> Bool {
+        any q in QUORUMS { all a in q { self.voted_for(a, b, v) || self.cannot_vote_at(a, b) } }
+    }
+
+    fn safe_at(self, b: Int, v: Value) -> Bool {
+        all c in 0..b { self.none_other_choosable_at(c, v) }
+    }
+
+    fn shows_safe_at(self, q: Set<Acceptor>, b: Int, v: Value) -> Bool {
+        all a in q { self.max_bal[a] >= b }
+            && any c in -1..b {
+                (c != -1 ==> any a in q { self.voted_for(a, c, v) })
+                    && all d in c + 1..b, a in q { self.did_not_vote_at(a, d) }
+            }
+    }
+
+    action increase_max_bal(self, a: Acceptor, b: Ballot) -> State {
+        require b > self.max_bal[a];
+        Self { ..self, max_bal: self.max_bal.update(a, b) }
+    }
+
+    action vote_for(self, a: Acceptor, b: Ballot, v: Value) -> State {
+        require self.max_bal[a] <= b;
+        require all vt in self.votes[a] { vt.0 != b };
+        require all c: Acceptor { c != a ==> all vt in self.votes[c] { vt.0 == b ==> vt.1 == v } };
+        require any q in QUORUMS { self.shows_safe_at(q, b, v) };
+        Self {
+            ..self,
+            votes: self.votes.update(a, self.votes[a] | {(b, v)}),
+            max_bal: self.max_bal.update(a, b),
+        }
+    }
+
+    action next(self) -> State {
+        any a: Acceptor, b: Ballot {
+            any {
+                self.increase_max_bal(a, b),
+                any v: Value { self.vote_for(a, b, v) },
+            }
+        }
+    }
+
+    // A quorum voted for v in ballot b.
+    fn chosen_at(self, b: Int, v: Value) -> Bool {
+        any q in QUORUMS { all a in q { self.voted_for(a, b, v) } }
+    }
+
+    fn chosen(self) -> Set<Value> {
+        { v for v: Value if any b: Ballot { self.chosen_at(b, v) } }
+    }
+
+    // C: Consensus's chosen values are those chosen in a ballot.
+    fn as_consensus(self) -> consensus::State {
+        consensus::State { chosen: self.chosen() }
+    }
+
+    // Inv without TypeOK: votes are safe, and a ballot has one value.
+    fn inv(self) -> Bool {
+        all a: Acceptor, b: Ballot, v: Value { self.voted_for(a, b, v) ==> self.safe_at(b, v) }
+            && all a1: Acceptor, a2: Acceptor, b: Ballot, v1: Value, v2: Value {
+                self.voted_for(a1, b, v1) && self.voted_for(a2, b, v2) ==> v1 == v2
+            }
+    }
+}
+
+// Spec, which paxos.spock refines.
+spec main {
+    init = State::init;
+    next = State::next;
+}
+
+model three_acceptors {
+    type Acceptor = {a1, a2, a3};
+    type Value = {v1, v2};
+    const QUORUMS = {{a1, a2}, {a1, a3}, {a2, a3}};
+    const MAX_BALLOT = 1;
+    spec = main;
+    assumptions = [quorum_assumption, quorum_non_empty];
+    invariants = [State::inv];
+    refines = [consensus::main via State::as_consensus];
+    symmetry = [Acceptor, Value];
+    deadlock = false;
+}
+
+// PaxosHowToWinATuringAward's MCVoting: ballots 0 to 2.
+model three_ballots {
+    type Acceptor = {a1, a2, a3};
+    type Value = {v1, v2};
+    const QUORUMS = {{a1, a2}, {a1, a3}, {a2, a3}};
+    const MAX_BALLOT = 2;
+    spec = main;
+    assumptions = [quorum_assumption, quorum_non_empty];
+    invariants = [State::inv];
+    refines = [consensus::main via State::as_consensus];
+    deadlock = false;
+}

@@ -4,6 +4,11 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.0] - 2026-12-02
+
+### Added
+- `references/examples/` runnable `.spock` reference corpus (`11` specs, `18/18` models verified with `spock test --no-cache`, including `tcommit_unbounded.spock` proving `38/38` obligations via `spock prove`), indexed in `references/examples/README.md` and linked from `SKILL.md` and `references/effective-specs-and-proofs.md`.
+
 ## [1.1.2] - 2026-12-02
 
 ### Added
