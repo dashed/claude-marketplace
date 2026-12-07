@@ -105,7 +105,9 @@ Follow these phases in order. Phases 1–2 protect fidelity; phases 3–4 build 
    - When the page names more than two versions (such as the base branch, an intermediate commit, the PR head, an unpushed alternative, or a proposed future design), list every version up front for a **Versions key**: its exact display name, its SHA (or unpushed/proposed status), one line on what it contains, and a "latest" marker. Name the base after its branch (for example, `main, before the change`), check whether that branch has moved since in the files that the page quotes, keep those exact version names everywhere on the page, and never use the change's own name for an intermediate commit.
 2. Define the audience contract: "no prior knowledge" means no knowledge of *this domain and this codebase* — include a glossary of domain terms, but do not teach the programming language.
 3. Identify the 1–3 **core mechanisms** the change builds on (pre-existing patterns the reader must understand first). These get their own foundations sections before any diff is shown.
-4. Decide whether the subject has a **state model**: a status or phase that the code changes, a lifecycle, a protocol, a lock or a queue, work that two actors do at the same time, or work that a signal or a crash can interrupt. If it has one, or the user asks for a statechart or a flowchart, plan Phase 2b and the state-model sections, and read [references/state-models.md](references/state-models.md).
+4. Decide whether the subject has a **state model**: a status or phase that the code changes, a lifecycle, a protocol, a lock or a queue, work that two actors do at the same time, or work that a signal or a crash can interrupt. Also count what happens around the code: a deploy that runs old and new code at the same time, a generator or a migration that runs again later, a cache or a registry that a process reads at startup, and work that waits in a queue while any of these change. If it has one, or the user asks for a statechart or a flowchart, plan Phase 2b and the state-model sections, and read [references/state-models.md](references/state-models.md).
+   - Do not skip Phase 2b because the changed code is a pure function. Check what the function's output feeds: a pure resolver whose answer is written to a file and read at import is part of a deploy-time state model. A finding about ordering, a re-run, or a deploy needs a model before the page proposes fixes for it.
+   - When the subject truly has no states, model its decisions in `spock` instead (soundness, and stability of the answer when an input changes), check them against real runs with `spock trace`, and say on the page why no statechart is needed.
 
 ### Phase 1 — Extract (fan out, read-only)
 
@@ -121,7 +123,7 @@ Never bake agent output into the document unverified. Independently re-read ever
 
 ### Phase 2b — Model (when the subject has states)
 
-Load the `statechart` skill. Model the code with the rules that the reader cares about, and check the model with TLC: before and after for a change explainer, the code as it is for a code explainer. Replay each bug path against the real code, and label it reproduced or model only. Model each proposed fix, each alternative, and each simpler design, and check each with the same rules. A claim that a fix or a design works needs the report of its run. [references/state-models.md](references/state-models.md) gives the steps.
+Load the `statechart` skill. Model the code with the rules that the reader cares about, and check the model with the statechart command, which runs the native everystate engine when it is installed and TLC otherwise (`--engine everystate` or `--engine tlc` forces one): before and after for a change explainer, the code as it is for a code explainer. Check real runs against the model with `everystate conform` (a run logged from the real code, or random walks whose answers come from the real code). Load the `spock` skill for the decisions inside the states (a pick, a route, a price): check their properties over every input, prove them with `spock prove` when the sizes are unbounded, and check logged real runs with `spock trace`. A page can use both: a statechart for what happens over time, and spock for what one decision answers. Replay each bug path against the real code, and label it reproduced or model only. Model each proposed fix, each alternative, and each simpler design, and check each with the same rules. A claim that a fix or a design works needs the report of its run. [references/state-models.md](references/state-models.md) gives the steps.
 
 ### Phase 3 — Structure (spiral pedagogy)
 
@@ -213,6 +215,7 @@ Write every fragment to the [prose rules](#prose-rules). Write the document as f
    - **Quoted ranges start where they claim**: print the first line of each quoted function or test. It must be its `def`, its `class`, or its first decorator. A range that starts on another test's decorator is a wrong range.
    - **Prose line numbers**: search the text outside `pre`, `code` and `.lbl` for `lines? \d+`. Each hit is a number that the next re-pin will leave stale.
    - **State models** (when the page has one): the checks at the end of [references/state-models.md](references/state-models.md#phase-5-checks).
+   - **No state model**: a page without one says why (Phase 0, step 4), so a reader or a reviewer can question the call.
    - **Source links** (when the page has the source block):
      - The hero links to the PR, and every quoted block from the repository has `data-path`.
      - `gh pr view <n> --json headRefOid` still equals the pinned head. If the PR moved, re-pin.
@@ -258,7 +261,7 @@ Load each one at the phase that needs it:
 |---|---|---|
 | `mermaid-cli` | 4 | Validate each diagram's source with `mmdc` before it goes into a fragment. |
 | `statechart` | 2b, 4 | Check a TLA+ model of the code's states with TLC, and write the `chart.mmd` and `report.md` that the state-model sections show. |
-| `spock` | 2b | Model, inductively prove (`spock prove`), and trace-check stateful protocols in statically typed `.spock` when TLA+ + Mermaid statecharts are not needed. |
+| `spock` | 2b | Model the decisions that the code makes (a pick, a route, a price) and their properties: soundness, and stability when an input changes. Prove them (`spock prove`), check mutations, and trace-check logged real runs (`spock trace`). Use it beside `statechart`, or alone when the subject has no states. |
 | Playwright MCP tools, `playwright`, `dev-browser`, or `chrome-cdp` | 5 | Serve the page, run the render checks, and take the light and dark screenshots. |
 | `dataviz`, when it is available | 4 | Draw a chart (numbers over time or across categories) as inline SVG that uses the page's colour variables, so it follows the theme. |
 | `show-me` | — | A quick visual in the chat or one focused page. It sends a request for an explainer file to this skill. |
@@ -274,6 +277,7 @@ Load each one at the phase that needs it:
 7. **cwd drift**: assembling fragments or running validation from the wrong working directory produces confusing "file not found" storms. Use absolute paths in assembly commands.
 8. **Re-pinning by line map**: when the PR moves, a `difflib` line map from the old file to the new one is wrong for a range that starts on a line that repeats, such as the decorator above every test: the range moves onto another test. Find each quoted function or test again by its name in the new file, then run the "quoted ranges start where they claim" check.
 9. **Chained replacements**: remapping numbers one pair at a time turns `243 → 245` and then the new `245 → 247`. Remap in one pass with a lookup table.
+10. **A diagram that fails on the page**: Mermaid 10.9.3, which the template loads, fails to parse a colon in a state's text, an arrow's label or a legend entry, and draws the diagram as an error graphic, so the chart walkers find no states. statechart 1.5.7 and later write such a colon as `#58;`; regenerate a `chart.mmd` that an older statechart wrote. `mmdc` bundles its own Mermaid, so trust the Phase 5 check for `aria-roledescription="error"`, not `mmdc`.
 
 ## Scaling notes
 

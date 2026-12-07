@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- code-walkthrough 1.7.4: Phase 0, step 4 counts deploys, re-runs of generators or migrations, startup-read files and queued work as state, so Phase 2b is no longer skipped for a pure function; Phase 2b names everystate, `everystate conform` and spock beside TLC; a page with no state model says why (#8)
+
 ### Fixed
 - statechart 1.5.7: a colon in a state's text, an arrow's label or a Legend entry is written as `#58;`, because Mermaid 10.9.3 and 11 fail to parse it and the code-walkthrough page showed every statechart as an error graphic (#8)
 - statechart 1.5.6: a chart that may not draw every state (paths mode, a stopped drawing run, the `--max-chart-states` fallback, or constraints with a merging view) no longer marks a state `breaks` from the drawn states alone; such charts give `mayBreak` at most and say in the Legend and `report.md` what they can't show. Full charts are unchanged. Modeled and proved in `notes/statechart/spock/marks.spock`

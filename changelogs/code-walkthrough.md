@@ -4,6 +4,17 @@ All notable changes to the code-walkthrough skill in this marketplace will be do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.4] - 2026-12-07
+
+### Changed
+- Phase 2b is harder to skip when the changed code is a pure function ([#8](https://github.com/dashed/claude-marketplace/issues/8)). Phase 0, step 4 also counts what happens around the code as state: a deploy that runs old and new code at the same time, a generator or a migration that runs again later, a cache or a registry that a process reads at startup, and work that waits in a queue meanwhile. It says to check what a pure function's output feeds, and, when the subject truly has no states, to model its decisions in `spock`, check them with `spock trace`, and say on the page why no statechart is needed.
+- Phase 2b says that the statechart command runs everystate when it is installed and TLC otherwise, names `everystate conform` for real runs, and names `spock` for the decisions inside the states (properties over every input, `spock prove`, `spock trace`). A page can use both.
+- The related-skills table describes `spock` as a tool used beside `statechart`, or alone when the subject has no states.
+
+### Added
+- Phase 5 check: a page with no state model says why.
+- Pitfall 10: a colon in a statechart label made Mermaid 10.9.3 draw the chart as an error graphic, while `mmdc` passed it. statechart 1.5.7 writes such a colon as `#58;`; the Phase 5 error-graphic check is the one to trust.
+
 ## [1.7.3] - 2026-12-03
 
 ### Fixed
