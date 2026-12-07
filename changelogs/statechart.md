@@ -4,6 +4,14 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.7] - 2026-12-07
+
+### Fixed
+- A colon in a label no longer breaks the chart. `chart.mmd` wrote a colon in a state's text, an arrow's label or a Legend entry as it was, and Mermaid 10.9.3 (which the code-walkthrough template loads) and Mermaid 11 both fail to parse it, so a page showed every statechart as an error graphic ([#8](https://github.com/dashed/claude-marketplace/issues/8)). Labels now write every colon as `#58;`, which Mermaid 10 and 11 and Pele 1.9.0 show as a colon (`backends/mermaid.py`). The title and charts with no colon in a label are unchanged.
+
+### Changed
+- `SKILL.md` says that a colon is safe in a label.
+
 ## [1.5.6] - 2026-12-03
 
 ### Fixed

@@ -101,7 +101,7 @@ The reader reads the chart, and the paths in the report, without the spec or the
 - Write in a label only what is true in each model state behind it. The marks show where a rule breaks, so do not write a rule as a fact: write "The command is dead, and TLC may still run", not "The command is dead, and TLC has stopped".
 - Keep variable names, action names, and code out of labels.
 
-Pele and Mermaid 11 wrap a label at about 200 pixels, so a full label makes a taller box, not a wider chart. Mermaid 10 does not wrap: render with Pele or Mermaid 11, or break the lines before you render, as the code-walkthrough template does. The chart text writes a semicolon as `#59;`, so use a comma.
+Pele and Mermaid 11 wrap a label at about 200 pixels, so a full label makes a taller box, not a wider chart. Mermaid 10 does not wrap: render with Pele or Mermaid 11, or break the lines before you render, as the code-walkthrough template does. The chart text writes a semicolon as `#59;`, so use a comma. It writes a colon as `#58;`, which Mermaid 10 and 11 and Pele show as a colon, so a colon is safe in a label.
 
 ## Read the report
 

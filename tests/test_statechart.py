@@ -1454,6 +1454,43 @@ def test_a_streamed_chart_under_constraints_with_a_merging_view_gets_the_same_ma
     assert read(out / "report.md").split("\n## ")[0] == head
 
 
+def test_a_colon_in_a_label_is_written_as_an_entity(tmp_path: Path) -> None:
+    # Mermaid 10.9.3, which the code-walkthrough template loads, and Mermaid 11 both fail to
+    # parse a colon in a state's text, an arrow's label or a legend entry (issue #8).
+    case = tmp_path / "flow"
+    _paths_case(case, ["s"], [("Init", [("s", '"init"')]), ("Fail", [("s", '"bad"')])])
+    (case / "view.py").write_text(
+        "def state(v):\n"
+        "    return ['Phase: one', 'Before: old code'] if v['s'] == 'init' else 'After:new code'\n"
+        "def step(action, from_, to):\n"
+        "    return 'deploy: step'\n"
+        "def group(v):\n"
+        "    return 'Deploy: before' if v['s'] == 'init' else 'Deploy: after'\n"
+        "colors = {'Deploy: before': 'blue', 'Deploy: after': 'orange'}\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    r = _run_clean_env(
+        str(case / "Flow.tla"), "--view", str(case / "view.py"), "--out", str(out), env=replay(case)
+    )
+    assert r.stderr == ""
+    assert r.returncode == 1
+    lines = read(out / "chart.mmd").splitlines()
+    for line in [
+        "    lg0: Deploy#58; before",
+        "    lg1: Deploy#58; after",
+        '  state "Phase#58; one" as s0 {',
+        "    s1: Before#58; old code",
+        "  s2: After#58;new code",
+        "  s1 --> s2: deploy#58; step",
+    ]:
+        assert line in lines
+    # Past the separator after the state's id or the arrow, no label keeps a raw colon.
+    labels = [line.split(": ", 1)[1] for line in lines if ": " in line and "classDef" not in line]
+    assert labels
+    assert not [label for label in labels if ":" in label]
+
+
 @pytest.mark.skipif(
     not (os.environ.get("TLA2TOOLS") or os.environ.get("EVERYSTATE")),
     reason="set TLA2TOOLS or EVERYSTATE to run live check",

@@ -142,7 +142,9 @@ _C4 = re.compile(r"C4(?=Container|Component|Dynamic|Deployment)")
 
 
 def _esc(s: str, quoted: bool = False) -> str:
-    plain = _code(s, lambda n: f"#{n};")
+    # Mermaid 10 and 11 fail to parse any colon in a state's text, an arrow's label or a
+    # legend entry, so a label writes every colon as an entity.
+    plain = _code(s, lambda n: f"#{n};").replace(":", "#58;")
     out = plain.replace('"', "#34;") if quoted else plain
     if not js.trim(out):
         return "#32;"
