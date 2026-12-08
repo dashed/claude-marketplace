@@ -1,0 +1,3 @@
+{"state":{"phase":"Open","n":0}}
+{"action":"grab","args":[0],"state":{"n":1}}
+{"action":"close","state":{"phase":"Locked"}}

@@ -156,7 +156,7 @@ impl State {
 
     // Each reachable state has a chart state in each region (kinds[r][i]).
     fn total(self) -> Bool {
-        all r: Region, m: MState { m in self.reach ==> any c: CState { (r, m, c) in self.shows } }
+        all r: Region, m: MState { m in self.reach ==> exists c: CState { (r, m, c) in self.shows } }
     }
 
     // Without state(), the view names each state by all its variables (walk's default_state).
@@ -173,7 +173,7 @@ impl State {
     // What the proofs use of the view: each reachable state has some chart state (`total`
     // implies it), and a view without state() draws each chart state for one model state.
     fn view_fits(self) -> Bool {
-        (all m: MState { m in self.reach ==> any r: Region, c: CState { (r, m, c) in self.shows } })
+        (all m: MState { m in self.reach ==> exists r: Region, c: CState { (r, m, c) in self.shows } })
             && (self.no_state ==> self.one_state_each())
     }
 
@@ -201,7 +201,7 @@ impl State {
     // drawing run misses the path. Only the bounded models assume it, which keeps the proofs
     // in EPR and makes them cover more charts.
     fn each_broken_rule_drawn(self) -> Bool {
-        all x: Rule { (any m: MState { (m, x) in self.breaks }) ==> any d: MState { (d, x) in self.marked } }
+        all x: Rule { (exists m: MState { (m, x) in self.breaks }) ==> exists d: MState { (d, x) in self.marked } }
     }
 
     fn one_end_per_rule(self) -> Bool {
@@ -228,7 +228,7 @@ impl State {
         let none: Set<MState> = {};
         let hd: Set<MState> = if FIXUP { { d for d: MState if s.hidden_of(d, w0) } } else { none };
         let w: Set<(Region, CState)> = {
-            (r, c) for (r, c) in w0 if !(any d: MState { d in hd && (r, d, c) in s.shows })
+            (r, c) for (r, c) in w0 if !(exists d: MState { d in hd && (r, d, c) in s.shows })
         };
         Self { ..s, phase: Done, works0: w0, hidden: hd, works: w }
     }
@@ -281,7 +281,7 @@ impl State {
 
     // tla[i].breaks is not empty
     fn recorded(self, m: MState) -> Bool {
-        any x: Rule { (m, x) in self.marked }
+        exists x: Rule { (m, x) in self.marked }
     }
 
     // combo_of(m) == combo_of(d)
@@ -292,12 +292,12 @@ impl State {
     // clean[i] == 1: no held state of i's combination records a break (`dirty`); the
     // fix makes every state unclean when Unseen is set
     fn clean(self, m: MState) -> Bool {
-        !self.unseen() && !(any d: MState { d in self.held && self.recorded(d) && self.same_combo(m, d) })
+        !self.unseen() && !(exists d: MState { d in self.held && self.recorded(d) && self.same_combo(m, d) })
     }
 
     // o.works = o.works or clean[i] == 1
     fn works0_of(self, r: Region, c: CState) -> Bool {
-        any m: MState { self.member(r, c, m) && self.clean(m) }
+        exists m: MState { self.member(r, c, m) && self.clean(m) }
     }
 
     // d's combination is dirty and each of its chart states works (`if all(s.works for s in ps)`)
@@ -308,7 +308,7 @@ impl State {
 
     // rule x is in s.breaks
     fn has_rule(self, r: Region, c: CState, x: Rule) -> Bool {
-        any m: MState { self.member(r, c, m) && (m, x) in self.marked }
+        exists m: MState { self.member(r, c, m) && (m, x) in self.marked }
     }
 
     // ChartBreak.always: every member records x; the fix adds `not capped`
@@ -319,12 +319,12 @@ impl State {
 
     // mermaid.py: mark = "mayBreak" if leaf.breaks and not leaf.works
     fn may_break(self, r: Region, c: CState) -> Bool {
-        (any x: Rule { self.has_rule(r, c, x) }) && !((r, c) in self.works)
+        (exists x: Rule { self.has_rule(r, c, x) }) && !((r, c) in self.works)
     }
 
     // mermaid.py: mark = "breaks" if any(b.always for b in leaf.breaks)
     fn breaks_mark(self, r: Region, c: CState) -> Bool {
-        self.may_break(r, c) && any x: Rule { self.always(r, c, x) }
+        self.may_break(r, c) && exists x: Rule { self.always(r, c, x) }
     }
 
     // ---- what the marks mean ----
@@ -343,7 +343,7 @@ impl State {
     // breaks that rule.
     fn may_break_means_some_state(self) -> Bool {
         self.phase == Done ==> all r: Region, c: CState, x: Rule {
-            (self.may_break(r, c) && self.has_rule(r, c, x)) ==> any m: MState {
+            (self.may_break(r, c) && self.has_rule(r, c, x)) ==> exists m: MState {
                 m in self.reach && (r, m, c) in self.shows && (m, x) in self.breaks
             }
         }
@@ -356,7 +356,7 @@ impl State {
     fn uncaveated_chart_hides_no_break(self) -> Bool {
         (self.phase == Done && !self.unseen()) ==> all m: MState, d: MState, x: Rule {
             (m in self.reach && (m, x) in self.breaks && d in self.held && self.same_combo(m, d))
-                ==> any r: Region, c: CState { (r, m, c) in self.shows && self.may_break(r, c) }
+                ==> exists r: Region, c: CState { (r, m, c) in self.shows && self.may_break(r, c) }
         }
     }
 
@@ -365,7 +365,7 @@ impl State {
     // includes it can break a rule). Bounded models only: the claim is outside EPR.
     fn unmarked_has_clean_combination(self) -> Bool {
         (self.phase == Done && !self.unseen()) ==> all r: Region, c: CState {
-            ((any m: MState { self.member(r, c, m) }) && !self.may_break(r, c)) ==> any m: MState {
+            ((exists m: MState { self.member(r, c, m) }) && !self.may_break(r, c)) ==> exists m: MState {
                 self.member(r, c, m) && all d: MState, x: Rule {
                     (d in self.reach && self.same_combo(m, d)) ==> !((d, x) in self.breaks)
                 }
@@ -376,7 +376,7 @@ impl State {
     // In every mode, each break that the drawn graph records has a marked chart state.
     fn drawn_break_is_marked(self) -> Bool {
         self.phase == Done ==> all m: MState, x: Rule {
-            (m, x) in self.marked ==> any r: Region, c: CState {
+            (m, x) in self.marked ==> exists r: Region, c: CState {
                 (r, m, c) in self.shows && self.may_break(r, c)
             }
         }
@@ -393,10 +393,10 @@ impl State {
     // The rules in Unseen.rules, which the legend and the report name.
     fn disclosed(self, x: Rule) -> Bool {
         match self.mode {
-            Bounded => any d: MState { d in self.reach && !(d in self.held) && (d, x) in self.breaks },
-            Full => any d: MState { (d, x) in self.breaks },
-            Partial => any d: MState { (d, x) in self.breaks },
-            Paths => any d: MState { (d, x) in self.breaks },
+            Bounded => exists d: MState { d in self.reach && !(d in self.held) && (d, x) in self.breaks },
+            Full => exists d: MState { (d, x) in self.breaks },
+            Partial => exists d: MState { (d, x) in self.breaks },
+            Paths => exists d: MState { (d, x) in self.breaks },
         }
     }
 
@@ -412,7 +412,7 @@ impl State {
     // Bounded names fewer rules than every broken one (`witness_bounded_discloses_fewer_rules`).
     fn discloses_every_broken_rule(self) -> Bool {
         (self.phase == Done && self.unseen()) ==> all x: Rule {
-            (any d: MState { (d, x) in self.breaks }) ==> self.disclosed(x)
+            (exists d: MState { (d, x) in self.breaks }) ==> self.disclosed(x)
         }
     }
 
@@ -427,7 +427,7 @@ impl State {
     // finds such a mark, so this is false.
     fn unseen_marked_combinations_all_break(self) -> Bool {
         (self.phase == Done && self.unseen()) ==> all r: Region, c: CState, m: MState {
-            (self.may_break(r, c) && self.member(r, c, m)) ==> any d: MState, x: Rule {
+            (self.may_break(r, c) && self.member(r, c, m)) ==> exists d: MState, x: Rule {
                 d in self.reach && self.same_combo(m, d) && (d, x) in self.breaks
             }
         }

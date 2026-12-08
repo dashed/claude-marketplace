@@ -54,7 +54,7 @@ impl State {
     }
 
     fn none_other_choosable_at(self, b: Int, v: Value) -> Bool {
-        any q in QUORUMS { all a in q { self.voted_for(a, b, v) || self.cannot_vote_at(a, b) } }
+        exists q in QUORUMS { all a in q { self.voted_for(a, b, v) || self.cannot_vote_at(a, b) } }
     }
 
     fn safe_at(self, b: Int, v: Value) -> Bool {
@@ -63,8 +63,8 @@ impl State {
 
     fn shows_safe_at(self, q: Set<Acceptor>, b: Int, v: Value) -> Bool {
         all a in q { self.max_bal[a] >= b }
-            && any c in -1..b {
-                (c != -1 ==> any a in q { self.voted_for(a, c, v) })
+            && exists c in -1..b {
+                (c != -1 ==> exists a in q { self.voted_for(a, c, v) })
                     && all d in c + 1..b, a in q { self.did_not_vote_at(a, d) }
             }
     }
@@ -78,7 +78,7 @@ impl State {
         require self.max_bal[a] <= b;
         require all vt in self.votes[a] { vt.0 != b };
         require all c: Acceptor { c != a ==> all vt in self.votes[c] { vt.0 == b ==> vt.1 == v } };
-        require any q in QUORUMS { self.shows_safe_at(q, b, v) };
+        require exists q in QUORUMS { self.shows_safe_at(q, b, v) };
         Self {
             ..self,
             votes: self.votes.update(a, self.votes[a] | {(b, v)}),
@@ -97,11 +97,11 @@ impl State {
 
     // A quorum voted for v in ballot b.
     fn chosen_at(self, b: Int, v: Value) -> Bool {
-        any q in QUORUMS { all a in q { self.voted_for(a, b, v) } }
+        exists q in QUORUMS { all a in q { self.voted_for(a, b, v) } }
     }
 
     fn chosen(self) -> Set<Value> {
-        { v for v: Value if any b: Ballot { self.chosen_at(b, v) } }
+        { v for v: Value if exists b: Ballot { self.chosen_at(b, v) } }
     }
 
     // C: Consensus's chosen values are those chosen in a ballot.

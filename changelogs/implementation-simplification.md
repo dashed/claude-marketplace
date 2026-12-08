@@ -4,6 +4,11 @@ All notable changes to the implementation-simplification skill in this marketpla
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.0.1] - 2026-12-08
+
+### Fixed
+- `references/examples/redundant_guards/dispatch_simplify.spock` writes "there is" as `exists`, which spock `main` requires (a Boolean `any` is an error there). All `7/7` models pass with the same results.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added

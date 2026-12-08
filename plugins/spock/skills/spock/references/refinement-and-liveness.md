@@ -1,10 +1,16 @@
-# Refinement, Multi-File Specs, Liveness, & Symmetry
+# Refinement, Multi-File Specs, Temporal Properties, & Symmetry
 
-Covers `use`, `spec`, `refines`, temporal/fairness formulas, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`).
+Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock `main` at `888a5fd`.
 
 ## Multi-File Specs (`use`) & `spec` Blocks
 
-Share types/definitions or refine another `.spock` module in the same directory:
+Share types/definitions or refine another `.spock` module. Every `use` is read from one
+source root, not from the importing file's directory: the nearest directory named `spec`
+above the file being checked, else that file's directory, or `--root DIR`. A module path is
+slash-separated names with an implicit `.spock`: `use lib/counter as counter;` reads
+`lib/counter.spock` under the root. Absolute paths, `..`, links that escape the root, and
+cycles are errors; two modules may share a dependency. Files in the same directory as the
+entry (as below) still read each other with `use consensus`.
 
 ```rust
 // consensus.spock
@@ -43,6 +49,7 @@ model three_acceptors {
 - Every unbound `type T;` and `const C: Ty;` in the used module must be provided inside `{ ... }`. Models inside the used module are ignored.
 - Cross-module types remain distinct (`consensus::State != State`); share a type via alias (`type Buf = internal_memory::Buf;`) when both specs exchange identical values, and map variants explicitly via helper functions.
 - Cyclic `use` imports are rejected; cache keys hash every transitively `use`d file.
+- The 0.13.0 release reads `use other` from the importer's own directory and has no `--root`.
 
 ## Typed Refinement (`refines`)
 
@@ -72,7 +79,7 @@ impl State {
 }
 ```
 
-- **Operators**: `always(p)`, `eventually(p)`, `leads_to(p, q)` (stuttering-insensitive `always(p ==> eventually(q))`), plus `!`, `&&`, `||`, `==>`, and universal/existential quantifiers over constant finite domains.
+- **Operators**: `always(p)`, `eventually(p)`, `leads_to(p, q)` (stuttering-insensitive `always(p ==> eventually(q))`), plus `!`, `&&`, `||`, `==>`, and `all` / `exists` quantifiers over constant finite domains (`any` only chooses steps).
 - **Step closures `|s: State, next: State| ...`**: under `always` they match stuttering (`[P]_state`), under `eventually` they require a non-stuttering change (`<<P>>_state`). Placing a step closure outside `always`/`eventually` is rejected by level checking.
 - **Weak vs Strong fairness**:
   - `weakly_fair(|s: State| s.a())`: continuously enabled (meaning a step that changes `state` or a `changes:` view) implies eventually taken.
@@ -83,6 +90,83 @@ impl State {
   - `then stutters forever` → fairness missing or `terminal` halt reached (`back_to` points to last index in `--json`).
   - `then back to state N forever` → cycle back to 1-based state `N` (`back_to` + `back_step` in `--json`).
 
+## Branching, Past, & Probability Properties
+
+These are checked after the search is complete, on the graph of every reachable state. A
+model with one can't also have `symmetry`, a `view`, model `fairness`, `constraints` or
+`step_constraints`. `--gpu` checks it on the CPU, `spock prove` and `--symbolic` list it in
+`unchecked` (and refuse a model with `random`), and `spock trace` refuses the model. When one breaks, the others not yet checked go into `unchecked`, so a bug
+model that expects one of them should list only that one (or it fails its grade, exit `15`).
+
+### Branching (what can happen next)
+
+```rust
+fn both_exits() -> Temporal {
+    always(State::pending ==> (possibly(State::settled) && possibly(State::cancelled)))
+}
+fn must_settle() -> Temporal { inevitably(State::settled) }
+fn settles_soon() -> Temporal { within(2) { inevitably(State::settled) } }
+```
+
+- `possibly(P)`: some path from here reaches `P`. `inevitably(P)`: every path that keeps
+  changing the state reaches `P`. `possibly_next(P)`: one step that changes the state reaches
+  `P`. They hold at every initial state; `always(possibly(P))` says recovery stays possible
+  at every reachable state, not that every run recovers.
+- `within(k) { .. }` bounds the `possibly`, `inevitably` and `always` inside it to `k`
+  changes of state (a literal, not seconds); in `within(k) { leads_to(a, b) }` the bound is
+  on the response. A deadlock outside `P` breaks `inevitably(P)` whatever the bound.
+- The predicates are closed state predicates (`State::settled`, `|s: State| ..`); a
+  quantifier around a branching operator isn't supported.
+- A broken `possibly` reports a path to the state where it fails (JSON
+  `"trace_kind": "branching_prefix"`): no single run shows that a goal can't be reached. A
+  broken `inevitably` reports the path that avoids `P`, as a lasso or a deadlock.
+
+### Past (what happened before)
+
+```rust
+fn signed_before_shipping() -> Temporal { always(State::shipped ==> once(State::signed)) }
+```
+
+- The whole property is `always(H)`, where `H` uses `once(P)`, `historically(P)`,
+  `since(P, Q)`, `previously(P)` (false at the start), `weak_previously(P)` (true at the
+  start) and `prev_distinct(P)` (`P` at the last state before this run of equal states).
+- `once(State::signed)` must hold on that shipment's own path; another path through
+  `Signed` doesn't count.
+- The check pairs each state with its history, so the pairs can outnumber the states; it
+  stops at one million pairs unless `--max-distinct` says otherwise, and reaching the limit
+  is an error. A past property can't be mixed with future ones in one formula.
+
+### Probability (what happens almost surely)
+
+```rust
+action next(self) -> State {
+    any {
+        {
+            require self.status == Waiting;
+            random ack in {false, true} {
+                if ack { State { status: Delivered } } else { self }
+            }
+        },
+        { require CAN_PARK && self.status == Waiting; self },
+    }
+}
+fn arrives() -> Temporal { almost_surely(eventually(State::delivered)) }
+```
+
+- `random x in SET { STATE }` gives each member of a finite set a positive chance; spock
+  doesn't sample or weigh them. The scheduler picks an arm of `any`, not the draw's value.
+- `almost_surely(eventually(P))`: every scheduler reaches `P` with probability 1.
+  `positively_all(eventually(P))`: every scheduler reaches `P` with a positive chance.
+  `positively_exists(eventually(P))`: some scheduler does.
+- `next` is one arm or a top-level `any` of arms. Each arm is `let`s and `require`s, then one
+  state or one `random` draw of a state; no action calls, nested `any`, or draws in `init`
+  (`error: each arm of a random next must have only let or require prefixes, then one state
+  or one direct random draw`). A model with `random` may have only probability properties
+  (`error: a random model supports only whole qualitative probability properties`), so give
+  it a `next` of its own.
+- A broken probability property reports the initial state where it fails (JSON
+  `"trace_kind": "probability_initial"`).
+
 ## Symmetry & Views
 
 - **`symmetry = [Acceptor, Value];`**: canonicalizes states across all permutations of the named atom types (exponential reduction up to `n1! * n2!`).
@@ -91,4 +175,4 @@ impl State {
   - `spock` refuses constants that name individual symmetric atoms (e.g., `const LEADER: Acceptor = a1;`).
   - `choose x in s { p }` picks the least element in canonical order and breaks symmetry — never rely on `choose` over a symmetric type if the choice matters.
   - Permutation groups larger than `9! = 362,880` are rejected to avoid excessive per-state canonicalization cost.
-- **`view = State::view;`**: RFD0007 specifies state projection views (`view = ...`), though the upstream skill notes runtime `view` evaluation is not yet enabled in `spock 0.11.0`, which rejects a model with `view` (exit `150`: "the engine doesn't check views yet") (prefer explicit state fields or `statechart --view` when projection views are required).
+- **`view = State::view;`**: RFD0007 specifies state projection views (`view = ...`), but the engine on `main` still rejects a model with `view` (exit `150`: "the engine doesn't check views yet") (prefer explicit state fields or `statechart --view` when projection views are required).

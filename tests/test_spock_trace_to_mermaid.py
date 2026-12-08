@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import itertools
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,11 +23,27 @@ ttm = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = ttm
 spec.loader.exec_module(ttm)
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures/spock"
+MAIN = FIXTURES / "main"
+
 
 def _render_json(payload: Any, **kwargs: Any) -> str:
     raw = payload if isinstance(payload, str) else json.dumps(payload)
-    diagram = ttm.parse_input(raw, failure_index=kwargs.pop("failure_index", 0))
+    diagram = ttm.parse_input(
+        raw, failure_index=kwargs.pop("failure_index", 0), model=kwargs.pop("model", None)
+    )
     return ttm.render_mermaid(diagram, **kwargs)
+
+
+def _report_cases() -> list[tuple[Path, str | None]]:
+    """Each real report with something to draw: a 0.11.0 file, or one model's line on main."""
+    cases: list[tuple[Path, str | None]] = [(path, None) for path in FIXTURES.glob("*.json")]
+    for path in MAIN.glob("*.jsonl"):
+        for line in path.read_text().splitlines():
+            report = json.loads(line)
+            if report.get("trace") or report.get("failures"):
+                cases.append((path, report["model"]))
+    return sorted(cases, key=lambda case: (case[0].name, case[1] or ""))
 
 
 def test_check_invariant_with_maps_enums_diff_only_and_fields() -> None:
@@ -85,7 +103,7 @@ def test_check_invariant_with_maps_enums_diff_only_and_fields() -> None:
     assert "S0 --> S1 : take(w1)" in out
     s1_line = next(line for line in out.splitlines() if "as S1" in line)
     s2_line = next(line for line in out.splitlines() if "as S2" in line)
-    assert "status = {w1: Busy(0), w2: Pair(r1, Prepared)}" in s1_line
+    assert "status[w1] = Busy(0)<br/>status[w2] = Pair(r1, Prepared)" in s1_line
     assert "note =" not in s1_line
     assert "(unchanged)" in s2_line
     assert "S1 --> S2 : tick" in out
@@ -111,8 +129,14 @@ def test_check_temporal_lasso_explicit_and_stutter_back_step() -> None:
     )
     assert "S0 --> S1 : retry" in explicit
     assert "S1 --> S0 : reset(r1)" in explicit
-    assert "note right of S1 : breaks property eventually_done" in explicit
-    assert "class S1 breaks" in explicit
+    assert (
+        "note right of S1 : goes back to Init and repeats forever, so it breaks property "
+        "eventually_done" in explicit
+    )
+    assert "class S0 repeats" in explicit
+    assert "class S1 repeats" in explicit
+    assert "breaks" not in explicit.split("note right of")[0]
+    assert "classDef breaks" not in explicit
 
     stutter = _render_json(
         {
@@ -124,6 +148,11 @@ def test_check_temporal_lasso_explicit_and_stutter_back_step() -> None:
         }
     )
     assert "S1 --> S1 : stutter (loops forever)" in stutter
+    assert "note right of S1 : repeats here forever, so it breaks property eventually_done" in (
+        stutter
+    )
+    assert "class S1 repeats" in stutter
+    assert "class S0 repeats" not in stutter
 
 
 def test_symbolic_check_counterexample() -> None:
@@ -207,7 +236,7 @@ def test_prove_unreachable_and_reachable_cti() -> None:
     assert "CTI pre-state (unreached within depth 6)" in unreachable
     assert "CTI post-state" in unreachable
     assert "S0 --> S1 : abort(RM_0)" in unreachable
-    assert "note right of S1 : breaks step_inductive: ind_inv" in unreachable
+    assert "note right of S1 : breaks step_inductive#58; ind_inv" in unreachable
     assert "class S1 breaks" in unreachable
 
     reachable = _render_json(report, failure_index=1)
@@ -267,7 +296,7 @@ def test_trace_matches_hidden_and_diverges() -> None:
     )
     assert "  [*] --> S0" in diverges
     assert 'state "Line 4 diverges" as Diverge' in diverges
-    assert "S0 --> Diverge : pc[a]: seen Done != spec Working" in diverges
+    assert "S0 --> Diverge : pc[a]#58; seen Done != spec Working" in diverges
     assert "class Diverge breaks" in diverges
 
 
@@ -580,3 +609,263 @@ def test_partial_observations_action_only_and_input_kinds(
         monkeypatch.setattr(sys, "stdin", io.StringIO(bad_obs))
         assert ttm.main([]) == 1
         assert "error:" in capsys.readouterr().err
+
+
+def _box(out: str, node_id: str) -> str:
+    return next(line for line in out.splitlines() if line.endswith(f" as {node_id}"))
+
+
+def test_unchecked_rules_are_named_in_the_last_note(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = _render_json((FIXTURES / "check_two_owned_and_liveness.json").read_text())
+    assert (
+        "note right of S2 : breaks not_two_owned<br/>spock stops at the first rule it finds "
+        "broken, so other rules may break too<br/>this run did not check all of ends_locked" in out
+    )
+
+    matched = _render_json(
+        {
+            "version": 1,
+            "outcome": {"kind": "matches"},
+            "unchecked": ["State::a", "b"],
+            "behavior": [{"line": 1, "action": None, "args": [], "state": {"x": 0}}],
+        }
+    )
+    assert "note right of S0 : this run did not check all of a, b" in matched
+
+    for bad in ["State::a", [1]]:
+        payload = {
+            "version": 1,
+            "outcome": {"kind": "invariant", "name": "safe"},
+            "unchecked": bad,
+            "trace": [{"action": None, "args": [], "state": {"x": 0}}],
+        }
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+        assert ttm.main([]) == 1
+        assert "'unchecked'" in capsys.readouterr().err
+
+
+def test_real_lasso_marks_the_loop_not_a_state() -> None:
+    out = _render_json((FIXTURES / "check_liveness.json").read_text())
+    assert "S1 --> S0 : rotate" in out
+    assert (
+        "note right of S1 : goes back to Init and repeats forever, so it breaks property "
+        "ends_locked" in out
+    )
+    assert "class S0 repeats" in out and "class S1 repeats" in out
+    assert "classDef breaks" not in out
+
+
+@pytest.mark.parametrize(
+    ("path", "model"), _report_cases(), ids=lambda case: getattr(case, "stem", case)
+)
+def test_labels_and_notes_have_no_colon(path: Path, model: str | None) -> None:
+    # Mermaid 10 and 11 fail to parse a colon in an arrow's label or a note.
+    for diff_only in (False, True):
+        out = _render_json(path.read_text(), diff_only=diff_only, model=model)
+        for line in out.splitlines():
+            if " --> " in line or line.lstrip().startswith("note "):
+                head, sep, text = line.partition(" : ")
+                assert ":" not in text, line
+
+
+def test_colon_in_arguments_and_misses_is_an_entity() -> None:
+    out = _render_json((FIXTURES / "check_map_arg.json").read_text())
+    assert "S0 --> S1 : set_flags({0#58; true, 1#58; true})" in out
+
+    deadlock = _render_json((FIXTURES / "check_locked_deadlocks.json").read_text())
+    assert "note right of S2 : deadlock#58; no enabled action" in deadlock
+
+    diverges = _render_json((FIXTURES / "trace_run_bad.json").read_text())
+    assert "S1 --> Diverge : phase#58; seen Locked != spec Closed" in diverges
+
+    init = _render_json('{"action": "State::init", "args": [{"k": 1}], "state": {"x": 0}}\n')
+    assert "[*] --> S0 : init({k#58; 1})" in init
+
+
+def test_diff_only_prints_changed_map_entries() -> None:
+    out = _render_json((FIXTURES / "check_two_owned_and_liveness.json").read_text(), diff_only=True)
+    assert _box(out, "S1").endswith('"Step 1<br/>owner[0] = Some(0)<br/>n = 1" as S1')
+
+    entries = _render_json(
+        [
+            {"m": [["a", 1], ["b", 2], ["c", 3]]},
+            {"m": [["a", 1], ["b", 5], ["d", 4]]},
+        ],
+        diff_only=True,
+    )
+    assert "m[b] = 5<br/>m[d] = 4<br/>m[c] = (removed)" in _box(entries, "S1")
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "line"),
+    [
+        # A reordered sequence of pairs changes no entry.
+        ([[1, 0], [2, 1]], [[2, 1], [1, 0]], "q = {2: 1, 1: 0}"),
+        # A new entry in front: replaying it at the end gives another order.
+        ([[1, 0]], [[0, 0], [1, 0]], "q = {0: 0, 1: 0}"),
+        # Keys that repeat, and an empty list, aren't entries.
+        ([[1, 0], [1, 1]], [[1, 0]], "q = {1: 0}"),
+        ([], [[1, 0]], "q = {1: 0}"),
+        ([[1, 0]], [], "q = []"),
+    ],
+)
+def test_diff_only_prints_whole_value_when_entries_cannot_rebuild_it(
+    before: list[Any], after: list[Any], line: str
+) -> None:
+    out = _render_json([{"q": before}, {"q": after}], diff_only=True)
+    assert _box(out, "S1").endswith(f'"Step 1<br/>{line}" as S1')
+
+
+def _rebuild(read: list[list[int]], lines: list[str]) -> list[list[int]]:
+    """Replay a box's lines for field `q` as a reader does (notes/spock/trace_to_mermaid/)."""
+    if lines == ["(unchanged)"]:
+        return read
+    whole = [line for line in lines if line.startswith("q = ")]
+    if whole:
+        text = whole[0][len("q = ") :]
+        return [[int(k), int(v)] for k, v in re.findall(r"(\d+): (\d+)", text)]
+    out = [list(pair) for pair in read]
+    for line in lines:
+        match = re.fullmatch(r"q\[(\d+)\] = (.+)", line)
+        assert match is not None, line
+        key, value = match.groups()
+        at = next((i for i, pair in enumerate(out) if pair[0] == int(key)), None)
+        if value == "(removed)":
+            assert at is not None
+            del out[at]
+        elif at is None:
+            out.append([int(key), int(value)])
+        else:
+            out[at][1] = int(value)
+    return out
+
+
+def test_diff_only_lines_rebuild_every_value() -> None:
+    # The Python side of notes/spock/trace_to_mermaid/diff_only.spock: every list of up to three
+    # pairs over three keys and two values, then any other, is rebuilt from the lines alone.
+    pairs = [[k, v] for k in range(3) for v in range(2)]
+    values = [
+        list(map(list, combo)) for n in range(4) for combo in itertools.product(pairs, repeat=n)
+    ]
+    for before, after in itertools.product(values, repeat=2):
+        lines = ttm._select_fields(
+            {"q": after},
+            {"q": before},
+            fields_filter=None,
+            diff_only=True,
+            input_kind="complete_model",
+        )
+        assert _rebuild(before, lines) == after, (before, after, lines)
+
+
+def test_json_lines_of_reports_need_a_model_when_there_are_several(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lines = (MAIN / "check.jsonl").read_text()
+    with pytest.raises(ttm.TraceError, match="6 reports, for models fixed, skips_signoff, "):
+        ttm.parse_input(lines)
+    with pytest.raises(ttm.TraceError, match="no report for model 'nope'; the input has fixed"):
+        ttm.parse_input(lines, model="nope")
+
+    out = _render_json(lines, model="tries_wrap")
+    assert "S3 --> S4 : retry" in out and "class S4 breaks" in out
+    assert "%% expect = invariant(State.tries_not_zero): met" in out
+
+    one = next(line for line in lines.splitlines() if '"model":"tries_wrap"' in line)
+    assert _render_json(one) == out
+    with pytest.raises(ttm.TraceError, match="no report for model 'fixed'"):
+        ttm.parse_input(one, model="fixed")
+
+    other = one.replace('"spec":"features.spock"', '"spec":"other.spock"')
+    with pytest.raises(ttm.TraceError, match="2 reports for model 'tries_wrap', from features"):
+        ttm.parse_input(f"{one}\n{other}\n", model="tries_wrap")
+    with pytest.raises(ttm.TraceError, match="mixes spock reports with other JSON lines"):
+        ttm.parse_input(f'{one}\n{{"state": {{"x": 0}}}}\n')
+    with pytest.raises(ttm.TraceError, match="--model picks a spock report"):
+        ttm.parse_input('{"state": {"x": 0}}\n{"state": {"x": 1}}\n', model="m")
+
+    path = tmp_path / "check.jsonl"
+    path.write_text(lines)
+    assert ttm.main([str(path)]) == 1
+    assert "pick one with --model NAME" in capsys.readouterr().err
+    assert ttm.main([str(path), "--model", "tries_wrap"]) == 0
+    assert capsys.readouterr().out == out
+
+    proofs = (MAIN / "prove.jsonl").read_text()
+    unreached = _render_json(proofs, model="proof", failure_index=1)
+    assert 'state "CTI pre-state (unreached within depth 6)<br/>x = 2<br/>y = 0" as S0' in unreached
+    witness = _render_json(proofs, model="with_helper")
+    assert "S2 --> S3 : inc" in witness and "class S3 breaks" in witness
+
+
+def test_branching_and_probability_rules_say_what_they_are_about() -> None:
+    lines = (MAIN / "check.jsonl").read_text()
+    branching = _render_json(lines, model="may_cancel")
+    assert (
+        "note right of S1 : breaks property can_still_ship here#58; a branching rule, about the "
+        "paths that can start here" in branching
+    )
+    assert "class S1 breaks" in branching
+
+    chance = _render_json(lines, model="may_park")
+    assert (
+        "note right of S0 : breaks property ships from here#58; a probability rule, about all "
+        "the runs that start here" in chance
+    )
+
+    report = json.loads(next(line for line in lines.splitlines() if "may_park" in line))
+    report["trace_kind"] = "sideways"
+    with pytest.raises(ttm.TraceError, match="unknown 'trace_kind' 'sideways'"):
+        ttm.parse_input(json.dumps(report))
+
+
+def test_the_note_says_spock_stops_at_the_first_broken_rule() -> None:
+    lines = (MAIN / "check.jsonl").read_text()
+    queue = (MAIN / "check_queue.jsonl").read_text()
+    stops = ttm._STOPS_HERE  # noqa: SLF001
+    # The search stops at an invariant, a step property or a deadlock.
+    for text, model in [
+        (lines, "tries_wrap"),
+        (queue, "step_only"),
+        (queue, "locked_deadlocks"),
+        ((MAIN / "symbolic.jsonl").read_text(), "proof"),
+    ]:
+        assert stops in _render_json(text, model=model), model
+    # A temporal property is checked after the search, and a proof checks every obligation.
+    for text, model in [
+        (lines, "skips_signoff"),
+        (lines, "may_cancel"),
+        (lines, "may_park"),
+        (queue, "liveness"),
+        ((MAIN / "prove.jsonl").read_text(), "with_helper"),
+    ]:
+        assert stops not in _render_json(text, model=model), model
+
+    bad_run = _render_json((FIXTURES / "trace_run_bad.json").read_text())
+    assert stops not in bad_run
+    trace_break = _render_json(
+        {
+            "version": 1,
+            "outcome": {"kind": "invariant", "name": "safe"},
+            "behavior": [{"line": 1, "action": None, "args": [], "state": {"x": 0}}],
+        }
+    )
+    assert f"note right of S0 : breaks safe<br/>{stops}" in trace_break
+
+
+def test_expectation_is_a_comment_when_the_report_has_one() -> None:
+    queue = _render_json((MAIN / "check_queue.jsonl").read_text(), model="reorder")
+    assert "  %% expect = ok: not met" in queue
+    old = _render_json((FIXTURES / "check_reorder.json").read_text())
+    assert "%% expect" not in old
+
+
+def test_fixed_width_integers_print_as_spock_prints_them() -> None:
+    assert ttm.format_value({"type": "u8", "value": "254"}) == "254u8"
+    assert ttm.format_value({"type": "i64", "value": "-9"}) == "-9i64"
+    assert ttm.format_value({"type": "u9", "value": "1"}) == "{type: u9, value: 1}"
+    assert ttm.format_value({"type": "u8", "value": 1}) == "{type: u8, value: 1}"
+    out = _render_json((MAIN / "check.jsonl").read_text(), model="tries_wrap", diff_only=True)
+    assert 'state "Step 4<br/>tries = 0u8" as S4' in out

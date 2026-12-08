@@ -1,20 +1,20 @@
 # Spock Language Reference
 
-Verified against `spock 0.11.0` (`crates/spock_syntax/src/lexer.rs` & RFD0001). See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table.
+Verified against spock `main` at `888a5fd` (`crates/spock_syntax/src/lexer.rs`, RFD0001, RFD0018, RFD0019, RFD0020). The 0.13.0 release has no `exists`, `Nat` or rooted `use`. See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table.
 
 ## Lexical Structure & Keywords
 
 - Comments: `// line comments` and nested `/* block comments */`.
 - Identifiers: `[A-Za-z][A-Za-z0-9_]*` or `_[A-Za-z0-9_]+`; bare `_` is a wildcard pattern/argument placeholder.
-- Integer literals: decimal digits with optional `_` separators (`1_000_000`).
-- **Reserved keywords**: `action`, `all`, `any`, `as`, `choose`, `const`, `else`, `false`, `fn`, `for`, `if`, `impl`, `in`, `let`, `match`, `model`, `require`, `self`, `Self`, `spec`, `struct`, `true`, `type`, `use`.
+- Integer literals: decimal digits with optional `_` separators (`1_000_000`), and an optional fixed-width suffix (`255u8`, `-128i8`, `18446744073709551615u64`).
+- **Reserved keywords**: `action`, `all`, `any`, `as`, `choose`, `const`, `else`, `exists`, `false`, `fn`, `for`, `if`, `impl`, `in`, `let`, `match`, `model`, `require`, `self`, `Self`, `spec`, `struct`, `true`, `type`, `use`. A spec that names something `exists` must rename it.
 - **Contextual keyword**: `via` (reserved only inside `refines = [spec via mapping];`).
 
 ## Grammar Summary
 
 ```ebnf
 file        = { use | spec | const | type | struct | impl | fn | action | model } ;
-use         = "use" IDENT [ "as" IDENT ] ( "{" { given } "}" | ";" ) ;
+use         = "use" IDENT { "/" IDENT } [ "as" IDENT ] ( "{" { given } "}" | ";" ) ;
 given       = "type" IDENT "=" type_expr ";" | "const" IDENT "=" expr ";" ;
 spec        = "spec" IDENT "{" { "init" "=" path ";" | "next" "=" path ";" | "fairness" "=" expr ";" } "}" ;
 const       = "const" IDENT ":" type_expr [ "=" expr ] ";" ;
@@ -29,7 +29,8 @@ action      = "action" IDENT "(" params ")" "->" type_expr step_block ;
 statement   = "require" expr ";" | "require" "let" pattern "=" expr ";" | "let" pattern "=" expr ";" ;
 step        = expr
             | "any" "{" step_or_block { "," step_or_block } [ "," ] "}"
-            | "any" binders step_block
+            | "any" binders "{" step_or_block { "," step_or_block } [ "," ] "}"
+            | "random" binder "{" expr "}"                     (* an arm of a random next *)
             | "if" expr step_block "else" ( step_block | if_step )
             | "match" expr "{" { pattern "=>" step_or_block "," } "}" ;
 model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
@@ -41,7 +42,9 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 |---|---|
 | `Bool` | `true`, `false` |
 | `Int` | 64-bit signed integer in `spock check` (overflow stops with error `exit 150`); mathematical unbounded integer in `--symbolic` and `spock prove` (does not wrap, saturate, or trap — model machine semantics explicitly) |
+| `Nat` | Integer `>= 0`: an `i64` in `spock check`, an unbounded natural in SMT. Never clamped or wrapped |
 | `lo..hi`, `lo..=hi` | Integer subrange with constant bounds (`lo..hi` excludes `hi`, empty if `hi <= lo`; `lo..=hi` includes `hi`, empty if `hi < lo`) |
+| `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` | Fixed-width integers, a type of their own (not ranges); `spock check` only |
 | `Set<T>` | Finite set of `T` |
 | `Map<K, V>` | Finite partial function `K -> V` |
 | `Seq<T>` | Finite sequence (0-indexed!) |
@@ -52,6 +55,8 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - Every `const`, field, parameter, and return type must be explicitly typed.
 - Empty `{}`, `[]`, and `None` require an expected type from context (field, parameter, return type, `let x: T = ...`, or sibling `if`/`match` branch).
 - Any `State` field (or nested map/variant inside `State`) containing a range (`x: 0..=2`, `pc: Map<Proc, 0..N>`) is automatically checked on every reachable state before user `invariants` as `State.x: 0..=2`.
+- **`Nat`**: `Nat + Nat`, `*`, `/` and `%` give `Nat`; `-` and unary `-` give `Int`. An `Int` that goes where a `Nat` is expected, or through `.to_nat()`, is checked: a negative value stops the check (`-1 is not a Nat: a Nat is never negative`). `len()` stays `Int`; `min()`/`max()` of a `Set<Nat>` give `Nat`. A binder over all of `Nat` (`all n: Nat { .. }`) is rejected: bind a range or a set. Rename a user type called `Nat`. `--gpu` checks a model with `Nat` on the CPU.
+- **Fixed-width integers**: both operands of arithmetic or a comparison have the same type, with no implicit widening. `+`, `-` and `*` stop on overflow (`fixed-width integer overflow`); `.wrapping_add(..)` (and the other `wrapping_*`) wraps modulo 2ⁿ, and `.saturating_add(..)` clamps. `/` and `%` truncate and stop on zero or `MIN / -1`. `!` flips bits; `&`, `|`, `^`, `<<` and `>>` keep the width; shifts check the count (`.wrapping_shl`, `.wrapping_shr` don't). Convert with `.to_u8()` … `.to_i64()`, `.to_int()`, each checked. Enumerate an explicit set, never the whole type. `spock prove` and `--symbolic` refuse them (`SMT does not support fixed-width integers`), `--gpu` checks them on the CPU, and JSON writes them as `{"type": "u8", "value": "255"}`.
 - An `Option<Int>` value can be stored where an `Option<lo..=hi>` is expected (`let v: Option<Int> = Some(x); Self { ..self, o: v }`); the range is still checked, so `Some(7)` in `o: Option<0..=2>` violates `State.o: Option<0..=2>`.
 
 ## Operator Precedence & Evaluation Rules
@@ -80,7 +85,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - **Sets**: `{a, b}`, `{}`, `{ f(x) for x in s if p(x) }`, `s | t`, `s & t`, `s - t`, `s <= t` (subset), `x in s`, `s.len()`, `s.subsets()`, `s.min()`, `s.max()`.
 - **Maps**: `{ k -> v for k in s }`, `{ (a, b) -> 0 for a: A, b: B }`, `{a -> 1}`, `m[k]` (errors if key absent!), `m.keys()`, `m.update(k, v)`, `m.remove(k)` (no-op if absent), `maps(s, t)` (all total functions `s -> t`).
 - **Sequences (0-indexed!)**: `[a, b]`, `s ++ t`, `s.push(x)`, `s[i]`, `s.update(i, v)`, `s.slice(i, j)` (`0 <= i <= j <= s.len()`), `s.head()`, `s.tail()`, `s.len()`.
-- **Quantifiers & choice**: `all x in s { p }`, `any x: T { p }`, `choose x in s { p }` (deterministic least `x` in spock's canonical value order).
+- **Quantifiers & choice**: `all x in s { p }`, `exists x: T { p }`, `choose x in s { p }` (deterministic least `x` in spock's canonical value order). `any` is only for steps; a Boolean `any` is an error (`any` chooses steps, in an action; for a Boolean quantifier write `exists x: T { .. }`).
 - **Action inspection**: `enabled(self.act(x))`, `steps_to(self.act(x), next)`.
 
 ## Canonical Value Order & Runtime Errors
@@ -88,7 +93,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 Deterministic value order (`choose`, set display, tied shortest traces):
 `false < true` < integers < declaration order of atoms/constructors (then fields left-to-right) < struct/tuple fields left-to-right < collections shorter-first then lexicographically (`Map` as sorted `(key, value)` pairs).
 
-Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit integer overflow, division/modulo by zero, missing map key (`m[k]`), out-of-range sequence index/slice, `head`/`tail`/`choose` on an empty collection, duplicate key in a map literal, or recursion deeper than `100,000` calls.
+Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit integer overflow, fixed-width overflow, a negative `Nat`, division/modulo by zero, missing map key (`m[k]`), out-of-range sequence index/slice, `head`/`tail`/`choose` on an empty collection, duplicate key in a map literal, or recursion deeper than `100,000` calls.
 
 ## Complete `model` Settings
 
@@ -96,7 +101,7 @@ Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit in
 |---|---|
 | `..base;` | Inherit all types, constants, and settings from `base` in the same file (must appear first) |
 | `type T = {a, b};` | Bind atoms of an abstract `type T;` |
-| `const N = 3;` | Bind value of an unassigned `const N: Int;` |
+| `const N = 3;` | Bind value of an unassigned `const N: Int;` (or `Nat`) |
 | `spec = main;` | Reuse `init`, `next`, `fairness` from a `spec` block |
 | `init = ...;`, `next = ...;` | Initial states action and next-state transition action |
 | `assumptions = [f];` | `fn() -> Bool` over constants only (checked before state exploration; models with `assumptions` only may omit `init`/`next`) |
@@ -112,4 +117,4 @@ Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit in
 | `terminal = State::done;` | Valid halting states under `deadlock = true` (cannot combine with `deadlock = false;`) |
 | `hidden = [State::lose];` | Unlogged internal actions permitted between trace lines |
 | `refines = [abs::main via State::as_abs];` | Check typed refinement mapping |
-| `expect = ...;` | Expected outcome for `spock test`: `ok` (default), `deadlock`, `assumption[(name)]`, `invariant[(name)]`, `step_property[(name)]`, `property[(name)]` |
+| `expect = ...;` | Expected outcome that `spock check`, `prove` and `test` grade against: `ok` (default), `deadlock`, `assumption[(name)]`, `invariant[(name)]`, `step_property[(name)]`, `property[(name)]` |

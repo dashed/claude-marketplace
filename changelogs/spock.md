@@ -4,6 +4,41 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.3.0] - 2026-12-08
+
+### Changed
+- Recalibrated for spock built from upstream `main` at `888a5fd`, which is past the `v0.13.0` release and still calls itself `spock 0.13.0`. Every claim below was checked against that build.
+  - `SKILL.md` says which build it needs, how to install it (`cargo install --locked --git https://github.com/leostera/spock spock-cli`), and how the published 0.13.0 release differs.
+  - Language: `exists` for "there is" (a Boolean `any` is now an error), flat `any p: P { a(p), b(p) }`, `Nat`, fixed-width integers (`u8` … `i64`), and `use lib/other as o` read from one source root (`--root`).
+  - Running checks: `check` and `prove` take paths (default `./spec`) and grade each model's `expect` (exit `0`, `1`, `15` or `150`); `--ignore-expect` gives the raw exits; `--quiet`, `--root` and one `--workers` budget; `spock fmt`, `spock types` and `spock generate`.
+  - JSON: `check` and `prove --json` write a line per model, with `expected`, `expectation_matched` and `passed`; `trace_kind` marks a branching or probability trace; fixed-width integers are `{"type": "u8", "value": "255"}`.
+  - `references/refinement-and-liveness.md` covers branching (`possibly`, `inevitably`, `within`), past (`once`, `since`, `previously`) and probability (`random`, `almost_surely`) properties, with the models they refuse.
+  - `references/proofs-and-symbolic.md` says that `z3` must be on `PATH`, that `spock prove` grades only an `init` failure as an expected bug (never a counterexample to induction), and that SMT refuses fixed-width integers and `random`.
+  - `references/trace-validation.md` covers `spock types`, `spock generate`, the runner examples in upstream `integrations/`, and `spock_trace = "0.13"`.
+- `references/examples/`: Boolean `any` became `exists` in `ewd840.spock`, `paxos.spock` and `voting.spock`. All `18/18` models still pass, with the same state counts as on 0.11.0.
+- `scripts/trace_to_mermaid.py` reads JSON lines of reports and picks one with `--model NAME`. It notes when a branching rule is about the paths from a state (`trace_kind: branching_prefix`) and when a probability rule is about the runs from an initial state (`probability_initial`). It prints fixed-width integers as spock does (`254u8`), and writes the model's `expect` and whether the report meets it as a comment.
+
+### Fixed
+- `scripts/trace_to_mermaid.py`: when spock stopped at a broken invariant, step property or deadlock, the note now says `spock stops at the first rule it finds broken, so other rules may break too`. `unchecked` lists only temporal properties, so the other invariants a stopped run didn't check went unmentioned.
+
+### Added
+- `tests/fixtures/spock/main/`: real reports from `main` for `check` (branching, past, probability, fixed-width and expected bugs), `prove` (an unreachable and a reachable counterexample to induction), and `check --symbolic`, with the specs that make them.
+
+## [1.2.4] - 2026-12-07
+
+### Fixed
+- `scripts/trace_to_mermaid.py` no longer writes charts that Mermaid can't parse. A colon in an arrow's label or a note stops Mermaid 10 and 11, so every deadlock (`deadlock: no enabled action`), every `differs` divergence and every action with a map or struct argument gave a broken chart. The colon is now written as `#58;`, as statechart does since 1.5.7.
+- A liveness lasso no longer colors its last state `breaks`, as if that state broke the rule. Every state in the loop gets a dashed border (`repeats`, as in statechart), and the note says `goes back to Init and repeats forever, so it breaks property …`.
+- The rules a report lists in `unchecked` are no longer left out: the last state's note adds `this run did not check all of …`.
+- `--diff-only` prints only the entries of a map that changed (`status[w1] = Busy(0)`, `m[k] = (removed)`), as spock's text output does, in place of the whole map. A list of pairs whose entries can't replay the change, such as a reordered `Seq<(K, V)>`, still prints whole.
+
+### Added
+- `tests/fixtures/spock/`: seven reports from spock 0.11.0 and the spec that makes them, run by `make test-spock`.
+- `notes/spock/trace_to_mermaid/diff_only.spock` checks the `--diff-only` rule over every list of up to three pairs, with models for the first draft of the fix and for missing `(removed)` lines; `test_diff_only_lines_rebuild_every_value` checks the script on the same values.
+
+### Changed
+- `references/cli-and-json.md` describes the marks, the `unchecked` note, map entries under `--diff-only`, and why a list of pairs always shows as a map.
+
 ## [1.2.3] - 2026-12-03
 
 ### Changed

@@ -1,0 +1,141 @@
+// Real spock 0.11.0 reports for tests/test_spock_trace_to_mermaid.py. Regenerate them here:
+//   for m in liveness two_owned_and_liveness locked_deadlocks map_arg reorder; do
+//     spock check queue.spock --model $m --json --no-cache > check_$m.json; done
+//   for r in run_ok run_bad; do
+//     spock trace queue.spock $r.jsonl --model traced --json > trace_$r.json; done
+
+type Slot = 0..2;
+
+type Phase = | Open | Closed | Locked
+
+struct State {
+    queue: Seq<(Int, Int)>,
+    owner: Map<Slot, Option<Int>>,
+    flags: Map<Slot, Bool>,
+    phase: Phase,
+    n: 0..=3,
+}
+
+impl State {
+    action init() -> State {
+        State {
+            queue: [(1, 0), (2, 1)],
+            owner: { s -> None for s: Slot },
+            flags: { s -> false for s: Slot },
+            phase: Open,
+            n: 0,
+        }
+    }
+
+    action rotate(self) -> State {
+        require self.phase == Open;
+        Self { ..self, queue: self.queue.tail().push(self.queue.head()) }
+    }
+
+    action grab(self, s: Slot) -> State {
+        require self.phase == Open && self.owner[s] == None && self.n < 3;
+        Self { ..self, owner: self.owner.update(s, Some(self.n)), n: self.n + 1 }
+    }
+
+    action set_flags(self, m: Map<Slot, Bool>) -> State {
+        require self.phase == Open;
+        Self { ..self, flags: m }
+    }
+
+    action close(self) -> State {
+        require self.phase == Open;
+        Self { ..self, phase: Closed }
+    }
+
+    action lock(self) -> State {
+        require self.phase == Closed;
+        Self { ..self, phase: Locked }
+    }
+
+    action reopen(self) -> State {
+        require self.phase == Closed;
+        Self { ..self, phase: Open, n: 0 }
+    }
+
+    action next(self) -> State {
+        any {
+            self.rotate(),
+            any s: Slot { self.grab(s) },
+            any m in maps(0..2, {true, false}) { self.set_flags(m) },
+            self.close(),
+            self.lock(),
+            self.reopen(),
+        }
+    }
+
+    fn head_is_first(self) -> Bool {
+        self.queue.head().0 == 1
+    }
+
+    fn flags_off(self) -> Bool {
+        !(self.flags[0] && self.flags[1])
+    }
+
+    fn n_grows(self, next: State) -> Bool {
+        self.n <= next.n
+    }
+
+    fn not_two_owned(self) -> Bool {
+        !(self.owner[0] != None && self.owner[1] != None)
+    }
+
+    fn ends_locked() -> Temporal {
+        eventually(|s: State| s.phase == Locked)
+    }
+}
+
+model base {
+    init = State::init;
+    next = State::next;
+    deadlock = false;
+}
+
+model reorder {
+    ..base;
+    invariants = [State::head_is_first];
+}
+
+model map_arg {
+    ..base;
+    invariants = [State::flags_off];
+}
+
+model step_prop {
+    ..base;
+    invariants = [State::not_two_owned];
+    step_properties = [State::n_grows];
+}
+
+model two_owned_and_liveness {
+    ..base;
+    invariants = [State::not_two_owned];
+    properties = [State::ends_locked];
+    fairness = [weakly_fair(|s: State| s.next())];
+}
+
+model locked_deadlocks {
+    ..base;
+    deadlock = true;
+}
+
+model step_only {
+    ..base;
+    step_properties = [State::n_grows];
+}
+
+model liveness {
+    ..base;
+    properties = [State::ends_locked];
+    fairness = [weakly_fair(|s: State| s.next())];
+}
+
+model traced {
+    ..base;
+    invariants = [State::not_two_owned];
+    hidden = [State::rotate];
+}

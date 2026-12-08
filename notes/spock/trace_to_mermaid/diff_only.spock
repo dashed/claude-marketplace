@@ -1,0 +1,208 @@
+// The `--diff-only` lines of trace_to_mermaid.py for a field whose value is a list of
+// [key, value] pairs. spock's JSON writes a map that way, and a sequence of pairs too.
+//
+// Source: plugins/spock/skills/spock/scripts/trace_to_mermaid.py, `_pairs` and `_changed`.
+//
+// After the first box, a box prints nothing for a field that didn't change, prints it whole,
+// or prints one line per entry that changed: `f[k] = v` for a new or changed entry and
+// `f[k] = (removed)` for a removed one. The promise: a reader who replays each box's lines on
+// what they rebuilt so far has the field's real value, order included. The reader changes an
+// entry in place, drops a removed one, and puts a new one at the end.
+//
+// `test_diff_only_lines_rebuild_every_value` in tests/test_spock_trace_to_mermaid.py replays
+// the script's own lines on the same values: every list of up to three pairs over three keys
+// and two values, then any other.
+
+type Key = 0..3;
+type Val = 0..2;
+
+type Out = | Same | Whole | Entries
+
+// The longest value checked.
+const LEN: Int;
+// The fix: print entries only when replaying them on the value before gives the new value.
+const REPLAY_GUARD: Bool;
+// Print `f[k] = (removed)` lines.
+const REMOVED_LINES: Bool;
+
+const ALL: Set<Seq<(Key, Val)>> = seqs(LEN);
+
+fn seqs(n: Int) -> Set<Seq<(Key, Val)>> {
+    if n == 0 {
+        let e: Seq<(Key, Val)> = [];
+        { e }
+    } else {
+        let shorter = seqs(n - 1);
+        shorter | { s.push((k, v)) for s in shorter, k: Key, v: Val }
+    }
+}
+
+fn find(s: Seq<(Key, Val)>, k: Key) -> Option<Val> {
+    if s.len() == 0 {
+        None
+    } else if s.head().0 == k {
+        Some(s.head().1)
+    } else {
+        find(s.tail(), k)
+    }
+}
+
+fn unique(s: Seq<(Key, Val)>) -> Bool {
+    if s.len() == 0 { true } else { find(s.tail(), s.head().0) == None && unique(s.tail()) }
+}
+
+// `_pairs` is not None: a non-empty list of pairs with unique keys.
+fn pairs(s: Seq<(Key, Val)>) -> Bool {
+    s.len() > 0 && unique(s)
+}
+
+// `_changed`'s `replayed`: the entries of `before` that `after` has, with `after`'s values,
+// then the entries of `after` that `before` doesn't have, in `after`'s order.
+fn replay(before: Seq<(Key, Val)>, after: Seq<(Key, Val)>) -> Seq<(Key, Val)> {
+    kept(before, after) ++ added(after, before)
+}
+
+fn kept(on: Seq<(Key, Val)>, after: Seq<(Key, Val)>) -> Seq<(Key, Val)> {
+    if on.len() == 0 {
+        on
+    } else {
+        let rest = kept(on.tail(), after);
+        match find(after, on.head().0) {
+            Some(w) => [(on.head().0, w)] ++ rest,
+            None => rest,
+        }
+    }
+}
+
+fn added(after: Seq<(Key, Val)>, before: Seq<(Key, Val)>) -> Seq<(Key, Val)> {
+    if after.len() == 0 {
+        after
+    } else {
+        let rest = added(after.tail(), before);
+        if find(before, after.head().0) == None { [after.head()] ++ rest } else { rest }
+    }
+}
+
+// What the box prints for a field that was `before` and is `after`.
+fn out(before: Seq<(Key, Val)>, after: Seq<(Key, Val)>) -> Out {
+    if before == after {
+        Same
+    } else if pairs(before) && pairs(after) && (!REPLAY_GUARD || replay(before, after) == after) {
+        Entries
+    } else {
+        Whole
+    }
+}
+
+// The reader replays the entry lines on `read`, what they rebuilt so far.
+fn read_lines(
+    read: Seq<(Key, Val)>,
+    before: Seq<(Key, Val)>,
+    after: Seq<(Key, Val)>,
+) -> Seq<(Key, Val)> {
+    read_kept(read, before, after) ++ read_added(after, before, read)
+}
+
+// An entry with a line `f[k] = w` takes w; one with a line `f[k] = (removed)` goes.
+fn read_kept(
+    read: Seq<(Key, Val)>,
+    before: Seq<(Key, Val)>,
+    after: Seq<(Key, Val)>,
+) -> Seq<(Key, Val)> {
+    if read.len() == 0 {
+        read
+    } else {
+        let k = read.head().0;
+        let rest = read_kept(read.tail(), before, after);
+        match find(after, k) {
+            Some(w) => if find(before, k) != Some(w) { [(k, w)] ++ rest } else { [read.head()] ++ rest },
+            None => if REMOVED_LINES && find(before, k) != None { rest } else { [read.head()] ++ rest },
+        }
+    }
+}
+
+// A line `f[k] = w` for a key the reader doesn't have goes at the end, in the box's order.
+fn read_added(
+    after: Seq<(Key, Val)>,
+    before: Seq<(Key, Val)>,
+    read: Seq<(Key, Val)>,
+) -> Seq<(Key, Val)> {
+    if after.len() == 0 {
+        after
+    } else {
+        let k = after.head().0;
+        let rest = read_added(after.tail(), before, read);
+        if find(before, k) != Some(after.head().1) && find(read, k) == None {
+            [after.head()] ++ rest
+        } else {
+            rest
+        }
+    }
+}
+
+struct State {
+    real: Seq<(Key, Val)>,
+    read: Seq<(Key, Val)>,
+    out: Out,
+}
+
+impl State {
+    // The first box prints every field whole.
+    action init() -> State {
+        let v = one_of(ALL);
+        State { real: v, read: v, out: Whole }
+    }
+
+    action step(self) -> State {
+        let v = one_of(ALL);
+        let o = out(self.real, v);
+        let r = match o {
+            Same => self.read,
+            Whole => v,
+            Entries => read_lines(self.read, self.real, v),
+        };
+        State { real: v, read: r, out: o }
+    }
+
+    // The reader always has the field's real value.
+    fn reader_rebuilds_value(self) -> Bool {
+        self.read == self.real
+    }
+
+    // A witness that boxes print entries at all.
+    fn never_entries(self) -> Bool {
+        self.out != Entries
+    }
+}
+
+model fixed {
+    const LEN = 3;
+    const REPLAY_GUARD = true;
+    const REMOVED_LINES = true;
+    init = State::init;
+    next = State::step;
+    invariants = [State::reader_rebuilds_value];
+    deadlock = false;
+}
+
+// The first draft of the fix: entries for any two lists of pairs. A new entry ahead of old
+// ones goes at the end of what the reader rebuilds, and reordering a sequence of pairs changes
+// no entry, so the box says `(unchanged)`. spock's shortest behavior is the first:
+// [(0, 0)], then [(1, 0), (0, 0)].
+model bug_no_replay_guard {
+    ..fixed;
+    const REPLAY_GUARD = false;
+    expect = invariant(State::reader_rebuilds_value);
+}
+
+model bug_no_removed_lines {
+    ..fixed;
+    const REMOVED_LINES = false;
+    expect = invariant(State::reader_rebuilds_value);
+}
+
+model witness_entries {
+    ..fixed;
+    invariants = [State::never_entries];
+    expect = invariant(State::never_entries);
+}

@@ -102,7 +102,7 @@ impl State {
 
     fn inv(self) -> Bool {
         all i: Node { self.tpos < i ==> !self.active[i] }
-            || any j in 0..=self.tpos { self.color[j] == Black }
+            || exists j in 0..=self.tpos { self.color[j] == Black }
             || self.tcolor == Black
     }
 

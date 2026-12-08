@@ -45,7 +45,7 @@ impl State {
     // Every job is to do, being done, or done.
     fn no_job_lost(self) -> Bool {
         all j: Job {
-            j in self.todo || j in self.done || any w: Worker { self.status[w] == Busy(j) }
+            j in self.todo || j in self.done || exists w: Worker { self.status[w] == Busy(j) }
         }
     }
 
@@ -58,12 +58,12 @@ impl State {
     // Probes: can a step by `take` move w1 from Idle to Busy? Can `finish` move w1 from Idle to Busy?
     fn no_idle_to_busy_by_take(self, next: State) -> Bool {
         !(self.status[w1()] == Idle && next.status[w1()] != Idle
-          && any w: Worker { steps_to(self.take(w), next) })
+          && exists w: Worker { steps_to(self.take(w), next) })
     }
 
     fn no_idle_to_busy_by_finish(self, next: State) -> Bool {
         !(self.status[w1()] == Idle && next.status[w1()] != Idle
-          && any w: Worker { steps_to(self.finish(w), next) })
+          && exists w: Worker { steps_to(self.finish(w), next) })
     }
 
     fn all_done() -> Temporal {

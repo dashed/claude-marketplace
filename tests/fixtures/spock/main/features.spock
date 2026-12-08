@@ -1,0 +1,157 @@
+// Real reports from spock main (888a5fd, `spock --version` says 0.13.0) for
+// tests/test_spock_trace_to_mermaid.py. Regenerate them here:
+//   spock check features.spock --json --no-cache > check.jsonl
+//   spock check ../queue.spock --json --no-cache --ignore-expect > check_queue.jsonl
+// Each bug model expects what it breaks, so `spock test features.spock` passes. `spock trace
+// --json` writes the same report as 0.11.0 did, so ../trace_*.json stand for main too.
+
+type Stage = | Open | Signed | Ready | Shipped | Cancelled
+
+const SKIP_SIGNOFF: Bool;
+
+const CAN_PARK: Bool;
+
+const CAN_CANCEL: Bool;
+
+struct State {
+    stage: Stage,
+    tries: u8,
+    sent: Nat,
+}
+
+impl State {
+    action init() -> State {
+        State { stage: Open, tries: 254u8, sent: 0 }
+    }
+
+    action prepare(self) -> State {
+        any {
+            {
+                require self.stage == Open;
+                Self { ..self, stage: Signed }
+            },
+            {
+                require SKIP_SIGNOFF && self.stage == Open;
+                Self { ..self, stage: Ready }
+            },
+            {
+                require CAN_CANCEL && self.stage == Open;
+                Self { ..self, stage: Cancelled }
+            },
+            {
+                require self.stage == Signed;
+                Self { ..self, stage: Ready }
+            },
+        }
+    }
+
+    action ship(self) -> State {
+        require self.stage == Ready;
+        Self { ..self, stage: Shipped, sent: self.sent + 1 }
+    }
+
+    action retry(self) -> State {
+        require self.stage == Ready;
+        Self { ..self, tries: self.tries.wrapping_add(1u8) }
+    }
+
+    action next(self) -> State {
+        any { self.prepare(), self.ship(), self.retry() }
+    }
+
+    // A model with `random` checks only probability properties, and each arm of its next
+    // is one state or one draw, so it has a next of its own.
+    action next_by_chance(self) -> State {
+        any {
+            {
+                require self.stage == Open;
+                Self { ..self, stage: Signed }
+            },
+            {
+                require self.stage == Signed;
+                Self { ..self, stage: Ready }
+            },
+            {
+                require self.stage == Ready;
+                random ack in {false, true} {
+                    if ack {
+                        Self { ..self, stage: Shipped, sent: self.sent + 1 }
+                    } else {
+                        Self { ..self, tries: self.tries.wrapping_add(1u8) }
+                    }
+                }
+            },
+            {
+                require CAN_PARK && self.stage == Ready;
+                self
+            },
+        }
+    }
+
+    fn shipped(self) -> Bool {
+        self.stage == Shipped
+    }
+
+    fn signed(self) -> Bool {
+        self.stage == Signed
+    }
+
+    fn tries_not_zero(self) -> Bool {
+        self.tries != 0u8
+    }
+
+    fn signed_before_shipping() -> Temporal {
+        always(State::shipped ==> once(State::signed))
+    }
+
+    fn can_still_ship() -> Temporal {
+        always(possibly(State::shipped))
+    }
+
+    fn ships() -> Temporal {
+        almost_surely(eventually(State::shipped))
+    }
+}
+
+model fixed {
+    const SKIP_SIGNOFF = false;
+    const CAN_PARK = false;
+    const CAN_CANCEL = false;
+    init = State::init;
+    next = State::next;
+    properties = [State::signed_before_shipping, State::can_still_ship];
+    deadlock = false;
+}
+
+model skips_signoff {
+    ..fixed;
+    const SKIP_SIGNOFF = true;
+    properties = [State::signed_before_shipping];
+    expect = property(State::signed_before_shipping);
+}
+
+model may_cancel {
+    ..fixed;
+    const CAN_CANCEL = true;
+    properties = [State::can_still_ship];
+    expect = property(State::can_still_ship);
+}
+
+model tries_wrap {
+    ..fixed;
+    invariants = [State::tries_not_zero];
+    properties = [];
+    expect = invariant(State::tries_not_zero);
+}
+
+model by_chance {
+    ..fixed;
+    next = State::next_by_chance;
+    properties = [State::ships];
+}
+
+model may_park {
+    ..by_chance;
+    const CAN_PARK = true;
+    expect = property(State::ships);
+}

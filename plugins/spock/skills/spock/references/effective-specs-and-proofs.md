@@ -33,7 +33,7 @@ model bug_missing_lock {
 }
 ```
 
-Run `spock test`: the suite fails unless `bug_missing_lock` actually breaks `State::safe`.
+Run `spock test` (or `spock check`, which grades the same way): the suite fails unless `bug_missing_lock` actually breaks `State::safe`. Keep bug models finite: `spock prove` never grades a counterexample to induction as an expected violation. Give a bug model only the rule it expects to break; a second temporal property left in `unchecked` fails the grade.
 2. **Assert non-trivial reachability.** Temporarily add an inverted invariant (`fn never_commits(self) -> Bool { !(all r: RM { self.rm[r] == Committed }) }`) to verify the protocol can reach completion rather than deadlocking or getting stuck under overly tight guards.
 3. **Guard against trivial `expect = ok` on traces.** In `spock trace` and `spock_trace`, always pair conformance checks with `--require-all-actions` / `--require-all-fields` (or `assert_diverges!` on negative tests) so omitting a field never silently passes.
 
@@ -69,11 +69,11 @@ Common inductive-strengthening archetypes:
 
 ## 5. Keeping `spock prove` Fast & Decidable (Avoiding Exit `15` `unknown`)
 
-- **Prefer quantifiers over unsupported set cardinalities.** On unbounded sets/maps in `spock prove`, `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are supported directly. For quorum or general reasoning, express uniqueness/intersection with `all` / `any` quantifiers instead of arithmetic on `.len()`.
+- **Prefer quantifiers over unsupported set cardinalities.** On unbounded sets/maps in `spock prove`, `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are supported directly. For quorum or general reasoning, express uniqueness/intersection with `all` / `exists` quantifiers instead of arithmetic on `.len()`.
 - **Split long conjunctions into small named helpers** (`inductive = [State::inv_phase, State::inv_msgs, State::inv_owner]`) so obligations run cleanly in parallel and a failed obligation points straight to the weak conjunct.
 - **Minimize nonlinear arithmetic (`*`, `/`, `%` by non-constant variables)** in `inductive` formulas — linear arithmetic + arrays + equality (EPR/SMT) solves in milliseconds; modulo over an unbound `N` (`(p + N - 1) % N`) may need helper invariants or larger `--timeout`.
 - **Inspect stubborn obligations** with `spock prove spec.spock --dump-smt` or try `--solver cvc5`.
-- **Remember unchecked rules**: `spock prove` skips `deadlock` and liveness `properties` (reporting them in `unchecked`); keep `deadlock = false;` in proof models and verify deadlock + liveness on finite instances with `spock check`.
+- **Remember unchecked rules**: `spock prove` skips `deadlock` and temporal `properties` (liveness, branching, past, probability), reporting them in `unchecked`; keep `deadlock = false;` in proof models and verify deadlock + liveness on finite instances with `spock check`.
 
 ## 6. Model Hygiene Checklist Before Trusting Results
 
@@ -87,7 +87,7 @@ Common inductive-strengthening archetypes:
 
 A curated, locally verified runnable subset (`18/18` passing models, including `tcommit_unbounded.spock` for `spock prove`) is bundled right here in [`examples/README.md`](examples/README.md).
 
-For the full 128-spec upstream corpus alongside its TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
+For the full upstream corpus (132 specs on `main`, including `recovery_choices.spock` for branching, `shipping_history.spock` for past, `retrying_delivery.spock` for probability and `packet_sequence.spock` for fixed-width integers) alongside its TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
 
 | `.spock` spec (`leostera/spock/specs`) | Concepts demonstrated |
 |---|---|

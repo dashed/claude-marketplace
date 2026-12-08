@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import sys
@@ -15,6 +16,12 @@ from typing import Any, Literal
 InputKind = Literal["complete_model", "reconstructed_behavior", "partial_observation"]
 
 _OBSERVATION_KEYS = frozenset({"action", "args", "state"})
+
+_FIXED_WIDTH = frozenset({"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"})
+
+_TRACE_KINDS = frozenset({"branching_prefix", "probability_initial"})
+
+_STOPS_HERE = "spock stops at the first rule it finds broken, so other rules may break too"
 
 
 def _is_strict_int(value: Any) -> bool:
@@ -56,6 +63,7 @@ class TraceNode:
     state: dict[str, Any] | None
     note: str | None = None
     breaks: bool = False
+    repeats: bool = False
 
 
 @dataclass(frozen=True)
@@ -77,6 +85,8 @@ class TraceDiagram:
     comments: list[str]
     input_kind: InputKind = "complete_model"
     init_label: str | None = None
+    unchecked: tuple[str, ...] = ()
+    stopped_early: bool = False
 
 
 def _clean_text(text: str) -> str:
@@ -86,6 +96,11 @@ def _clean_text(text: str) -> str:
 
 def _escape_state_piece(text: str) -> str:
     return _clean_text(text).replace('"', "#quot;")
+
+
+def _mermaid_label(text: str) -> str:
+    # Mermaid 10 and 11 fail to parse a colon in an arrow's label or a note.
+    return text.replace(":", "#58;")
 
 
 def _sanitize_inline(text: str) -> str:
@@ -111,6 +126,13 @@ def format_value(value: Any) -> str:
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
+        if (
+            value.keys() == {"type", "value"}
+            and value["type"] in _FIXED_WIDTH
+            and isinstance(value["value"], str)
+        ):
+            # A fixed-width integer, which spock prints as `254u8`.
+            return f"{value['value']}{value['type']}"
         if len(value) == 1:
             key, inner = next(iter(value.items()))
             if isinstance(key, str) and key[:1].isupper():
@@ -230,17 +252,41 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
     nodes: list[TraceNode] = []
     edges: list[TraceEdge] = []
 
+    back_to = data.get("back_to")
+    if back_to is not None and (not _is_strict_int(back_to) or not (0 <= back_to < len(steps))):
+        raise TraceError(f"invalid 'back_to' loop index: {back_to!r}")
+    trace_kind = data.get("trace_kind")
+    if trace_kind is not None and trace_kind not in _TRACE_KINDS:
+        known = ", ".join(sorted(_TRACE_KINDS))
+        raise TraceError(f"unknown 'trace_kind' {trace_kind!r}; this script knows {known}")
+
+    def header_of(idx: int) -> str:
+        return "Init" if idx == 0 else f"Step {idx}"
+
+    reason = _format_violation_reason(outcome) if is_breaking else None
+    if reason is not None and trace_kind == "branching_prefix":
+        # The rule is about the paths that can follow the last state, not about this path.
+        reason = f"{reason} here: a branching rule, about the paths that can start here"
+    elif reason is not None and trace_kind == "probability_initial":
+        reason = f"{reason} from here: a probability rule, about all the runs that start here"
+    elif reason is not None and back_to is not None:
+        # A lasso breaks the rule by repeating forever, so the note names the loop, and no
+        # single state in it is marked as the one that breaks.
+        if back_to == last_idx:
+            reason = f"repeats here forever, so it {reason}"
+        else:
+            reason = f"goes back to {header_of(back_to)} and repeats forever, so it {reason}"
+
     for idx, step in enumerate(steps):
         state, action, args, _ = _extract_step(step, f"trace step {idx}")
-        header = "Init" if idx == 0 else f"Step {idx}"
-        note = _format_violation_reason(outcome) if (is_breaking and idx == last_idx) else None
         nodes.append(
             TraceNode(
                 node_id=f"S{idx}",
-                header=header,
+                header=header_of(idx),
                 state=state,
-                note=note,
-                breaks=is_breaking and idx == last_idx,
+                note=reason if idx == last_idx else None,
+                breaks=reason is not None and back_to is None and idx == last_idx,
+                repeats=back_to is not None and idx >= back_to,
             )
         )
         if idx > 0:
@@ -252,10 +298,7 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
                 )
             )
 
-    back_to = data.get("back_to")
     if back_to is not None:
-        if not _is_strict_int(back_to) or not (0 <= back_to < len(steps)):
-            raise TraceError(f"invalid 'back_to' loop index: {back_to!r}")
         back_step = data.get("back_step")
         if isinstance(back_step, dict):
             loop_label = format_action(
@@ -273,6 +316,10 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
         starts_from_init=True,
         comments=[],
         input_kind="complete_model",
+        # The search stops at the first state that breaks an invariant or a step property, or
+        # has no step. A temporal property is checked after the search is complete, and the
+        # report lists in `unchecked` those it then didn't get to.
+        stopped_early=kind in {"invariant", "step_property", "deadlock"},
     )
 
 
@@ -497,6 +544,7 @@ def _from_trace(data: dict[str, Any]) -> TraceDiagram:
         starts_from_init=bool(behavior),
         comments=comments,
         input_kind="reconstructed_behavior",
+        stopped_early=kind in {"invariant", "step_property"},
     )
 
 
@@ -554,8 +602,80 @@ def _from_ndjson_steps(items: list[dict[str, Any]]) -> TraceDiagram:
     )
 
 
-def parse_input(raw_text: str, *, failure_index: int = 0) -> TraceDiagram:
-    """Parse spock JSON report or raw NDJSON trace lines into a TraceDiagram."""
+def _unchecked(data: dict[str, Any]) -> tuple[str, ...]:
+    """The rules a spock report says the run did not check all of."""
+    raw = data.get("unchecked")
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(name, str) for name in raw):
+        raise TraceError("report 'unchecked' must be a JSON array of strings")
+    return tuple(_strip_action_prefix(name) for name in raw)
+
+
+def _expectation(data: dict[str, Any]) -> list[str]:
+    """A comment with the model's `expect` and whether the report meets it, if it says."""
+    expected, matched = data.get("expected"), data.get("expectation_matched")
+    if isinstance(expected, str) and isinstance(matched, bool):
+        return [f"expect = {expected}: {'met' if matched else 'not met'}"]
+    return []
+
+
+def _is_report(data: dict[str, Any]) -> bool:
+    has_report_version = _is_strict_int(data.get("version"))
+    has_outcome_obj = isinstance(data.get("outcome"), dict)
+    return (
+        has_report_version and ("outcome" in data or isinstance(data.get("results"), list))
+    ) or (
+        has_outcome_obj and any(k in data for k in ("behavior", "obligations", "failures", "trace"))
+    )
+
+
+def _pick_report(reports: list[dict[str, Any]], model: str | None) -> dict[str, Any]:
+    """The report for `model`, or the only report when `model` is None."""
+    names = ", ".join(str(r.get("model")) for r in reports)
+    if model is None:
+        if len(reports) == 1:
+            return reports[0]
+        raise TraceError(
+            f"the input has {len(reports)} reports, for models {names}; pick one with --model NAME"
+        )
+    found = [r for r in reports if r.get("model") == model]
+    if not found:
+        raise TraceError(f"no report for model {model!r}; the input has {names}")
+    if len(found) > 1:
+        specs = ", ".join(str(r.get("spec")) for r in found)
+        raise TraceError(
+            f"{len(found)} reports for model {model!r}, from {specs}; pass one spec's reports"
+        )
+    return found[0]
+
+
+def _from_report(data: dict[str, Any], *, failure_index: int) -> TraceDiagram:
+    unchecked = _unchecked(data)
+    if "behavior" in data:
+        diagram = _from_trace(data)
+    elif "obligations" in data or "failures" in data:
+        diagram = _from_prove(data, failure_index=failure_index)
+    elif "trace" in data and isinstance(data["trace"], list):
+        diagram = _from_check_or_symbolic(data)
+    elif isinstance(data.get("results"), list):
+        raise TraceError(
+            "spock test --json summary reports do not contain traces; "
+            "pass spock check/prove/trace --json output instead"
+        )
+    else:
+        raise TraceError("unrecognized spock JSON report format")
+    return dataclasses.replace(
+        diagram, unchecked=unchecked, comments=[*_expectation(data), *diagram.comments]
+    )
+
+
+def parse_input(raw_text: str, *, failure_index: int = 0, model: str | None = None) -> TraceDiagram:
+    """Parse spock JSON reports or raw NDJSON trace lines into a TraceDiagram.
+
+    The input is one report, JSON lines of reports (as `spock check` and `spock prove` write
+    them on main, one for each model), or a run's observations. `model` picks a report.
+    """
     stripped = raw_text.strip()
     if not stripped:
         raise TraceError("empty input")
@@ -563,7 +683,7 @@ def parse_input(raw_text: str, *, failure_index: int = 0) -> TraceDiagram:
     try:
         parsed = json.loads(stripped)
     except json.JSONDecodeError:
-        steps: list[dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
         for lineno, line in enumerate(raw_text.splitlines(), start=1):
             text = line.strip()
             if not text:
@@ -574,40 +694,83 @@ def parse_input(raw_text: str, *, failure_index: int = 0) -> TraceDiagram:
                 raise TraceError(f"invalid JSON on line {lineno}: {exc.msg}") from exc
             if not isinstance(obj, dict):
                 raise TraceError(f"NDJSON line {lineno} must be a JSON object")
-            steps.append(obj)
-        return _from_ndjson_steps(steps)
-
-    if isinstance(parsed, list):
-        if not all(isinstance(item, dict) for item in parsed):
+            items.append(obj)
+        reports = [obj for obj in items if _is_report(obj)]
+        if reports:
+            if len(reports) != len(items):
+                raise TraceError("the input mixes spock reports with other JSON lines")
+            return _from_report(_pick_report(reports, model), failure_index=failure_index)
+        parsed = items
+    else:
+        if isinstance(parsed, dict) and _is_report(parsed):
+            return _from_report(_pick_report([parsed], model), failure_index=failure_index)
+        if isinstance(parsed, dict):
+            parsed = [parsed]
+        elif not isinstance(parsed, list):
+            raise TraceError("expected a JSON object or NDJSON lines")
+        elif not all(isinstance(item, dict) for item in parsed):
             raise TraceError("JSON array input must contain objects")
-        return _from_ndjson_steps(parsed)
 
-    if not isinstance(parsed, dict):
-        raise TraceError("expected a JSON object or NDJSON lines")
+    if model is not None:
+        raise TraceError("--model picks a spock report; the input is a run's observations")
+    return _from_ndjson_steps(parsed)
 
-    has_report_version = _is_strict_int(parsed.get("version"))
-    has_outcome_obj = isinstance(parsed.get("outcome"), dict)
-    is_spock_report = (
-        has_report_version and ("outcome" in parsed or isinstance(parsed.get("results"), list))
-    ) or (
-        has_outcome_obj
-        and any(k in parsed for k in ("behavior", "obligations", "failures", "trace"))
-    )
 
-    if is_spock_report:
-        if "behavior" in parsed:
-            return _from_trace(parsed)
-        if "obligations" in parsed or "failures" in parsed:
-            return _from_prove(parsed, failure_index=failure_index)
-        if "trace" in parsed and isinstance(parsed["trace"], list):
-            return _from_check_or_symbolic(parsed)
-        if isinstance(parsed.get("results"), list):
-            raise TraceError(
-                "spock test --json summary reports do not contain traces; "
-                "pass spock check/prove/trace --json output instead"
-            )
-        raise TraceError("unrecognized spock JSON report format")
-    return _from_ndjson_steps([parsed])
+def _pairs(value: Any) -> dict[str, list[Any]] | None:
+    """The `[key, value]` pairs of a list, by printed key, or None if it isn't such a list.
+
+    spock writes a map as a list of pairs, and a sequence of pairs the same way, so either can
+    be here.
+    """
+    if not isinstance(value, list) or not value:
+        return None
+    pairs: dict[str, list[Any]] = {}
+    for item in value:
+        if not (
+            isinstance(item, list) and len(item) == 2 and isinstance(item[0], (str, int, bool))
+        ):
+            return None
+        key = format_value(item[0])
+        if key in pairs:
+            return None
+        pairs[key] = item
+    return pairs
+
+
+def _changed(key: str, value: Any, before: Any) -> list[str]:
+    """The lines for a field whose value changed.
+
+    For two lists of pairs with unique keys, the lines name only the entries that changed, if
+    replaying them on the value before gives the new value: a changed entry stays in its place,
+    a removed one goes, and a new one goes at the end. Otherwise, as for a reordered sequence
+    of pairs, the line is the whole value.
+    """
+    whole = [f"{key} = {format_value(value)}"]
+    new, old = _pairs(value), _pairs(before)
+    if new is None or old is None:
+        return whole
+    replayed = [new[k] for k in old if k in new] + [p for k, p in new.items() if k not in old]
+    if not _json_equal(replayed, value):
+        return whole
+    lines = [
+        f"{key}[{k}] = {format_value(p[1])}"
+        for k, p in new.items()
+        if k not in old or not _json_equal(p, old[k])
+    ]
+    lines.extend(f"{key}[{k}] = (removed)" for k in old if k not in new)
+    return lines
+
+
+def _changed_fields(
+    state: dict[str, Any], prev_state: dict[str, Any], keys: Sequence[str]
+) -> list[str]:
+    changed: list[str] = []
+    for k in keys:
+        if k not in prev_state:
+            changed.append(f"{k} = {format_value(state[k])}")
+        elif not _json_equal(state[k], prev_state[k]):
+            changed.extend(_changed(k, state[k], prev_state[k]))
+    return changed
 
 
 def _select_fields(
@@ -624,22 +787,14 @@ def _select_fields(
             return ["(unobserved)"]
         if not diff_only or prev_state is None:
             return [f"{k} = {format_value(state[k])}" for k in keys]
-        changed = [
-            f"{k} = {format_value(state[k])}"
-            for k in keys
-            if k not in prev_state or not _json_equal(state[k], prev_state[k])
-        ]
+        changed = _changed_fields(state, prev_state, keys)
         return changed or ["(unchanged)"]
 
     if not diff_only or prev_state is None:
         lines = [f"{k} = {format_value(state[k])}" for k in keys]
         return lines or ["(empty)"]
 
-    changed = [
-        f"{k} = {format_value(state[k])}"
-        for k in keys
-        if k not in prev_state or not _json_equal(state[k], prev_state[k])
-    ]
+    changed = _changed_fields(state, prev_state, keys)
     if not fields_filter:
         for removed in prev_state:
             if removed not in state:
@@ -665,7 +820,8 @@ def render_mermaid(
 
     prev_state: dict[str, Any] | None = None
     break_nodes: list[str] = []
-    notes: list[tuple[str, str]] = []
+    repeat_nodes: list[str] = []
+    notes: dict[str, list[str]] = {}
 
     for node in diagram.nodes:
         pieces = [_escape_state_piece(node.header)]
@@ -687,25 +843,40 @@ def render_mermaid(
         label = "<br/>".join(pieces)
         lines.append(f'  state "{label}" as {node.node_id}')
         if node.note:
-            notes.append((node.node_id, _sanitize_inline(node.note)))
+            notes.setdefault(node.node_id, []).append(node.note)
         if node.breaks:
             break_nodes.append(node.node_id)
+        if node.repeats:
+            repeat_nodes.append(node.node_id)
+
+    if diagram.stopped_early and diagram.nodes:
+        notes.setdefault(diagram.nodes[-1].node_id, []).append(_STOPS_HERE)
+    if diagram.unchecked and diagram.nodes:
+        names = ", ".join(diagram.unchecked)
+        notes.setdefault(diagram.nodes[-1].node_id, []).append(
+            f"this run did not check all of {names}"
+        )
 
     if diagram.starts_from_init and diagram.nodes:
-        suffix = f" : {diagram.init_label}" if diagram.init_label else ""
+        suffix = f" : {_mermaid_label(diagram.init_label)}" if diagram.init_label else ""
         lines.append(f"  [*] --> {diagram.nodes[0].node_id}{suffix}")
 
     for edge in diagram.edges:
-        suffix = f" : {edge.label}" if edge.label else ""
+        suffix = f" : {_mermaid_label(edge.label)}" if edge.label else ""
         lines.append(f"  {edge.src} --> {edge.dst}{suffix}")
 
-    for node_id, note_text in notes:
+    for node_id, texts in notes.items():
+        note_text = "<br/>".join(_mermaid_label(_sanitize_inline(text)) for text in texts)
         lines.append(f"  note right of {node_id} : {note_text}")
 
     if break_nodes:
         lines.append("  classDef breaks fill:#fee2e2,stroke:#dc2626,color:#7f1d1d")
         for node_id in break_nodes:
             lines.append(f"  class {node_id} breaks")
+    if repeat_nodes:
+        lines.append("  classDef repeats stroke:#9b35d6,stroke-width:2.5px,stroke-dasharray:6 3")
+        for node_id in repeat_nodes:
+            lines.append(f"  class {node_id} repeats")
 
     return "\n".join(lines) + "\n"
 
@@ -740,6 +911,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--fields",
         default=None,
         help="Comma-separated list of State fields to display in order",
+    )
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Model whose report to render, when the input has several (JSON lines)",
     )
     parser.add_argument(
         "--failure-index",
@@ -782,7 +958,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raw_text = sys.stdin.read()
         else:
             raw_text = Path(args.input).read_text(encoding="utf-8")
-        diagram = parse_input(raw_text, failure_index=args.failure_index)
+        diagram = parse_input(raw_text, failure_index=args.failure_index, model=args.model)
         fields = [f.strip() for f in args.fields.split(",") if f.strip()] if args.fields else None
         rendered = render_mermaid(
             diagram,

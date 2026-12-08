@@ -84,13 +84,13 @@ impl State {
     // With promises from a quorum, the leader of ballot b proposes v if no one in the quorum
     // has voted, or v is the vote in the highest ballot any of them voted in.
     action phase2a(self, b: Ballot, v: Value) -> State {
-        require !any m in self.phase2a { m.bal == b };
+        require !exists m in self.phase2a { m.bal == b };
         any q in QUORUMS {
             let q1b = { m for m in self.phase1b if m.acc in q && m.bal == b };
             let q1bv = { m for m in q1b if m.mbal >= 0 };
-            require all a in q { any m in q1b { m.acc == a } };
+            require all a in q { exists m in q1b { m.acc == a } };
             require q1bv.is_empty()
-                || any m in q1bv { m.mval == Some(v) && all mm in q1bv { m.mbal >= mm.mbal } };
+                || exists m in q1bv { m.mval == Some(v) && all mm in q1bv { m.mbal >= mm.mbal } };
             Self { ..self, phase2a: self.phase2a | {Phase2a { bal: b, val: v }} }
         }
     }
@@ -133,7 +133,7 @@ impl State {
     }
 
     fn none_other_choosable_at(self, b: Int, v: Value) -> Bool {
-        any q in QUORUMS { all a in q { self.voted_for(a, b, v) || self.cannot_vote_at(a, b) } }
+        exists q in QUORUMS { all a in q { self.voted_for(a, b, v) || self.cannot_vote_at(a, b) } }
     }
 
     fn safe_at(self, b: Int, v: Value) -> Bool {
@@ -142,8 +142,8 @@ impl State {
 
     fn shows_safe_at(self, q: Set<Acceptor>, b: Int, v: Value) -> Bool {
         all a in q { self.max_bal[a] >= b }
-            && any c in -1..b {
-                (c != -1 ==> any a in q { self.voted_for(a, c, v) })
+            && exists c in -1..b {
+                (c != -1 ==> exists a in q { self.voted_for(a, c, v) })
                     && all d in c + 1..b, a in q { self.did_not_vote_at(a, d) }
             }
     }
@@ -181,7 +181,7 @@ impl State {
                         None => false,
                     })
         } && all m in self.phase2a {
-            any q in QUORUMS { self.shows_safe_at(q, m.bal, m.val) }
+            exists q in QUORUMS { self.shows_safe_at(q, m.bal, m.val) }
                 && all mm in self.phase2a { mm.bal == m.bal ==> mm.val == m.val }
         }
     }

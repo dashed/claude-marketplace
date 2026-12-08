@@ -2,7 +2,7 @@
 
 Spock specifications extracted directly from [plugins/statechart/skills/statechart/scripts/](../../../plugins/statechart/skills/statechart/scripts/statechart.py) covering process lifecycle safety/liveness, `Assume_*` sensitivity checking, CLI engine & fallback routing, streaming 2-bucket group conflict detection, and the `breaks`/`mayBreak` marks of chart states.
 
-All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`27/27` models passed, `0` failed**).
+All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`27/27` models passed, `0` failed**). They write `exists` for "there is", so they need spock built from `main` (`888a5fd`); the 0.13.0 release rejects `exists`, and `main` rejects the Boolean `any` the specs used before.
 
 ## Modules & Verified Properties
 

@@ -24,11 +24,11 @@ Phases (each runs until a run finds nothing):
      `!(view == v && r)` (a state keeps r).
   4. arrows: per pair found and step-naming action a,
      `!(view(s) == from && view(next) == to && own_a(s, next))`, with the action's
-     parameters bound by `any p: T`. own_a excludes the steps of the actions a reaches by
+     parameters bound by `exists p: T`. own_a excludes the steps of the actions a reaches by
      tail calls on self, because spock names those steps after the inner action.
   spock skips steps that don't change the state, so self-loops are steps that change it.
   An action's arguments are bound as next binds them (`any i in S { self.a(i) }` gives
-  `any i in S { steps_to(s.a(i), next) }`), or by type with --args type.
+  `exists i in S { steps_to(s.a(i), next) }`), or by type with --args type.
 
 Cover mode (--cover --view-py twin.py): with a Python copy of the view, every run carries
 one probe per kind of fact, each true of the facts the chart already has: the states, one
@@ -617,12 +617,12 @@ def main() -> None:
             alts = []
             for binders, cargs in contexts[a.name]:
                 st = f"steps_to(s.{a.name}({', '.join(cargs)}), {nxt})"
-                alts.append(f"(any {', '.join(binders)} {{ {st} }})" if binders else st)
+                alts.append(f"(exists {', '.join(binders)} {{ {st} }})" if binders else st)
             return alts[0] if len(alts) == 1 else "(" + " || ".join(alts) + ")"
         if a.params:
             binders = ", ".join(f"p__{n}: {t}" for n, t in a.params)
             call = ", ".join(f"p__{n}" for n, _ in a.params)
-            return f"(any {binders} {{ steps_to(s.{a.name}({call}), {nxt}) }})"
+            return f"(exists {binders} {{ steps_to(s.{a.name}({call}), {nxt}) }})"
         return f"steps_to(s.{a.name}(), {nxt})"
 
     # next's actions in the order spock generates their steps (ignoring how arguments interleave).
@@ -648,7 +648,7 @@ def main() -> None:
             continue
         for _, t in actions[a].params:
             if t.strip() == "Int":
-                raise SystemExit(f"action {a} has an Int parameter: `any p: Int` can't be probed")
+                raise SystemExit(f"action {a} has an Int parameter: `exists p: Int` can't be probed")
     own_expr = {}
     for a in namers:
         expr = any_steps(actions[a])
@@ -680,12 +680,13 @@ def main() -> None:
 
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="probe_chart_"))
     workdir.mkdir(parents=True, exist_ok=True)
-    # The files the spec uses sit beside it: link them beside the probe file.
+    # The files the spec uses sit beside it: copy them beside the probe file. spock reads a
+    # `use` from the probe file's directory and refuses a link that leads out of it.
     for f in spec.parent.glob("*.spock"):
         if f != spec:
-            link = workdir / f.name
-            if not link.exists():
-                link.symlink_to(f)
+            copy = workdir / f.name
+            if not copy.exists():
+                shutil.copyfile(f, copy)
     cache = workdir / "cache"
     runner = Runner(args.spock, spec, args.model, workdir, header, model_extra, args.batch, cache)
 

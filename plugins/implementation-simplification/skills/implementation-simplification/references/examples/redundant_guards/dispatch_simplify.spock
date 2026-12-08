@@ -107,7 +107,7 @@ impl State {
 
     fn shadow_matches_running(self) -> Bool {
         all j: Job {
-            (j in self.active_jobs) == (any w: Worker { (w, j) in self.running })
+            (j in self.active_jobs) == (exists w: Worker { (w, j) in self.running })
         }
     }
 

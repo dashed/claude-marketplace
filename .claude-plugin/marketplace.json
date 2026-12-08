@@ -1627,7 +1627,7 @@
     },
     {
       "name": "spock",
-      "version": "1.2.3",
+      "version": "1.3.0",
       "source": "./plugins/spock",
       "description": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
       "author": {
@@ -1677,7 +1677,7 @@
     },
     {
       "name": "implementation-simplification",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "source": "./plugins/implementation-simplification",
       "description": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate states, shallow wrappers, and premature abstractions using subtractive verification with `statechart` and `spock` (falling back to compiler/tests only for trivial local dead code). Defaults to propose-and-verify with a Deletion Ledger before editing code.",
       "author": {

@@ -8,9 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- spock 1.3.0: recalibrated for spock built from upstream `main` (`888a5fd`, past `v0.13.0`): `exists`, `Nat`, fixed-width integers, rooted `use`, `expect`-graded `check` and `prove` with JSON lines, `spock fmt`/`types`/`generate`, and branching, past and probability properties; `trace_to_mermaid.py` reads JSON lines (`--model`), the new trace kinds and fixed-width values, and says when spock stopped at the first broken rule; examples corpus re-verified `18/18`; the `notes/` specs and the P6 probe prototype in `notes/spock/diagrams/` moved to `exists` too, and give the same results
+- implementation-simplification 1.0.1: `dispatch_simplify.spock` uses `exists`, which spock `main` requires
 - code-walkthrough 1.7.4: Phase 0, step 4 counts deploys, re-runs of generators or migrations, startup-read files and queued work as state, so Phase 2b is no longer skipped for a pure function; Phase 2b names everystate, `everystate conform` and spock beside TLC; a page with no state model says why (#8)
 
 ### Fixed
+- spock 1.2.4: `scripts/trace_to_mermaid.py` writes a colon in an arrow's label or a note as `#58;` (every deadlock, `differs` divergence and map argument gave a chart Mermaid can't parse), marks a liveness lasso's loop as repeating instead of coloring one state `breaks`, names the rules a report leaves `unchecked`, and prints only the changed entries of a map under `--diff-only`; real spock 0.11.0 reports in `tests/fixtures/spock/` and a spock model of the `--diff-only` rule in `notes/spock/trace_to_mermaid/`
 - statechart 1.5.7: a colon in a state's text, an arrow's label or a Legend entry is written as `#58;`, because Mermaid 10.9.3 and 11 fail to parse it and the code-walkthrough page showed every statechart as an error graphic (#8)
 - statechart 1.5.6: a chart that may not draw every state (paths mode, a stopped drawing run, the `--max-chart-states` fallback, or constraints with a merging view) no longer marks a state `breaks` from the drawn states alone; such charts give `mayBreak` at most and say in the Legend and `report.md` what they can't show. Full charts are unchanged. Modeled and proved in `notes/statechart/spock/marks.spock`
 

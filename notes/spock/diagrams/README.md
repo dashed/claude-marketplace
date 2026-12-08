@@ -8,6 +8,14 @@ Run on 2026-12-03 with spock 0.11.0 (the graph export patch applies to spock `3f
 everystate 0.4.6. Timings are rough: the prototypes ran side by side on a 10-core Mac whose
 load average often passed 50.
 
+On 2026-12-08 the bench specs and `probe_chart.py` moved to spock `main` (`888a5fd`), which
+rejects a Boolean `any`: they write `exists`, and `probe_chart.py` copies the files a spec uses
+instead of linking them, as `main` refuses a `use` through a link that leads out of the
+directory. P6 then gave the same charts in the same number of runs on B1–B5, in both modes, and
+P2 the same chart on B1. In `probe_example.spock`, `probe_take` breaks its step property on
+purpose (the break is the arrow), and spock rejects `three_workers`, which has symmetry over
+`Worker` and names the atom `W1`; 0.11.0 rejects it too.
+
 ## Answer
 
 1. **Full charts come from a state-graph export in spock (P3).** One run gives every state,

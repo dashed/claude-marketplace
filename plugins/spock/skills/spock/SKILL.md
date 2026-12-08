@@ -1,7 +1,7 @@
 ---
 name: spock
 license: MIT
-description: "Write, check, prove, and debug .spock specs with spock, a modern, statically typed, natively compiled model checking and proof language, and check system execution traces against a spec. Use when checking a concurrent, distributed, or stateful protocol in .spock, running inductive proofs across unbounded types/constants (spock prove), verifying bounded symbolic runs (--symbolic), checking refinement specs, or validating JSONL/Rust execution traces (spock trace / spock_trace). Not for drawing Mermaid statecharts of TLA+ specs (statechart) or building interactive HTML explainers (code-walkthrough)."
+description: "Write, check, prove, and debug .spock specs with spock, a modern, statically typed, natively compiled model checking and proof language, and check system execution traces against a spec. Use when checking a concurrent, distributed, or stateful protocol in .spock, running inductive proofs across unbounded types/constants (spock prove), verifying bounded symbolic runs (--symbolic), checking refinement specs or branching, past-time, or qualitative probability properties, or validating JSONL/Rust execution traces (spock trace / spock_trace). Not for drawing Mermaid statecharts of TLA+ specs (statechart) or building interactive HTML explainers (code-walkthrough)."
 ---
 
 # spock
@@ -17,7 +17,7 @@ run against the spec and its invariants.
 ## When to use spock vs statechart
 
 - **Use `spock`** when you want a statically typed `.spock` specification, native compiled model checking (`spock check`), unbounded inductive proofs (`spock prove`), bounded SMT symbolic checking (`spock check --symbolic --depth N`), spec refinement (`refines`), `expect`-driven regression test suites (`spock test`), or runtime Rust/`spock_trace` trace validation without needing a full-graph diagram.
-- **Diagram boundary (`spock 0.11.0`)**: `spock` emits only single counterexample, temporal lasso, CTI, or execution traces (human-readable text or `--json`); it does not dump the full reachable state graph or generate Mermaid statecharts. To render a single failing path or execution trace as a Mermaid `stateDiagram-v2`, pipe `--json` (or `.jsonl`) into [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) (e.g., `spock check --json spec.spock | python3 scripts/trace_to_mermaid.py --diff-only`).
+- **Diagram boundary**: `spock` emits only single counterexample, temporal lasso, CTI, or execution traces (human-readable text or `--json`); it does not dump the full reachable state graph or generate Mermaid statecharts. To render a single failing path or execution trace as a Mermaid `stateDiagram-v2`, pipe `--json` (or `.jsonl`) into [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) (e.g., `spock check spec.spock --json | python3 scripts/trace_to_mermaid.py --model bug --diff-only`).
 - **Use `statechart`** when you want to check a **TLA+** model (with TLC or `everystate`) and generate a **full reachable Mermaid statechart** in plain reader words (with Python views, `breaks`/`mayBreak` marks, `--chart-budget`/`--witness`, `Assume_*` sensitivity reruns, or embedding into an interactive `code-walkthrough` explainer).
 - **Use `abstraction-discovery`** when diagnosing recurring failure classes, distributed writers, or caller-enforced invariants to design, prove (`refines` / `spock prove`), and enforce a deeper abstraction while deleting displaced code.
 - **Use `implementation-simplification`** when applying subtractive verification (reachability witnesses, guard implication / `refines` proofs, boundary audits, and negative controls) to safely delete redundant guards, shadow state, locks, or premature abstractions.
@@ -31,26 +31,39 @@ Read the reference file that fits what you are authoring or debugging:
 |---|---|
 | [references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md) | Modeling discipline (writers, atomicity, over-approximation), mutation checks, writing inductive invariants from CTIs, and avoiding solver `unknown`s |
 | [references/language-guide.md](references/language-guide.md) | End-to-end RFD0001 language walkthrough (`lost_update.spock`), Spock ↔ TLA+ operator table, actions (`one_of`, `require let`), temporal/fairness examples, and full `model` guide |
-| [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
-| [references/cli-and-json.md](references/cli-and-json.md) | All CLI options (`check`, `prove`, `trace`, `test`, `skill`), environment variables, exit codes (`0`–`150`), and exact `--json` schemas |
-| [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and `spock 0.11.0` SMT boundaries |
-| [references/trace-validation.md](references/trace-validation.md) | NDJSON partial/hidden traces, coverage gates (`exit 16`), `spock_trace` Rust API (`tracing::Layer`, `log::Logger`, JSON/OTel adapters, `CoverageSuite`) |
-| [references/refinement-and-liveness.md](references/refinement-and-liveness.md) | Multi-file `use`, `spec` & typed `refines`, temporal/fairness rules (`leads_to`, `weakly_fair`, `strongly_fair`), lassos, and `symmetry` traps |
+| [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, `Nat` and fixed-width integers (`u8`…`i64`), operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
+| [references/cli-and-json.md](references/cli-and-json.md) | All CLI options (`check`, `prove`, `test`, `trace`, `fmt`, `types`, `generate`), `expect` grading and exit codes, and exact `--json` schemas |
+| [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and SMT boundaries |
+| [references/trace-validation.md](references/trace-validation.md) | NDJSON partial/hidden traces, coverage gates (`exit 16`), `spock types`, `spock generate`, `spock_trace` Rust API (`tracing::Layer`, `log::Logger`, JSON/OTel adapters) |
+| [references/refinement-and-liveness.md](references/refinement-and-liveness.md) | Rooted `use`, `spec` & typed `refines`, temporal/fairness rules (`leads_to`, `weakly_fair`, `strongly_fair`), branching (`possibly`, `inevitably`, `within`), past (`once`, `since`) and probability (`random`, `almost_surely`) rules, lassos, and `symmetry` traps |
 | [references/examples/README.md](references/examples/README.md) | Runnable, verified `.spock` reference corpus (`tcommit`, `tcommit_unbounded` proof, `two_phase`, allocators, `ewd840`, `paxos` tower, `disruptor_spmc`) |
 | [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) | Render a single `spock check`/`prove`/`trace` `--json` report (or raw `.jsonl` trace) as a Mermaid `stateDiagram-v2` |
 
 ## Install
 
+This skill is for spock built from upstream `main` (`888a5fd`, which still calls itself
+`spock 0.13.0`). Install that build:
+
 ```console
-$ cargo install --locked spock-cli
+$ cargo install --locked --git https://github.com/leostera/spock spock-cli
 ```
 
-Or from npm / Bun (prebuilt binaries for macOS, Linux and Windows): `bun add -D spock-cli`
-and then `bun run spock`.
+`cargo install --locked spock-cli` and `bun add -D spock-cli` install the published 0.13.0
+release, which differs from main as below. Check the build before you trust a claim here:
 
-The command is `spock`. Bare `spock` runs `spock test` on the current directory.
-`spock skill` prints the upstream skill text. `spock check --help`, `spock prove --help`,
-`spock test --help` and `spock trace --help` list every option.
+| On main | In the 0.13.0 release |
+|---|---|
+| `exists x: T { p }` says "there is"; a Boolean `any` is an error | a Boolean `any x: T { p }`; no `exists` |
+| `Nat`, the integers from 0 | no `Nat` |
+| `use lib/other as o { .. }` from one source root | `use other { .. }` from the importer's directory |
+| `check` and `prove` take paths and grade each model's `expect` (exit 0, 1, 15 or 150); `--ignore-expect` gives the raw exits | one file, raw exits (10 to 13 for a violation) |
+| `check` and `prove --json` print a JSON line per model, with `expected`, `expectation_matched` and `passed` | one JSON object |
+| bare `spock`, `check`, `prove` and `test` search `./spec` | bare `spock` tests `.` |
+| `spock fmt`, `spock generate`, `--quiet`, `--root` | none of them |
+
+The command is `spock`. `spock prove` and `spock check --symbolic` need `z3` (or `cvc5`) on
+`PATH`. `spock skill` prints the upstream skill text, and `spock <command> --help` lists
+every option.
 
 ## Work in this order
 
@@ -78,7 +91,7 @@ Workers take jobs from a pool and finish them. Save this as `jobs.spock`:
 
 type Worker;
 
-const JOBS: Int;
+const JOBS: Nat;
 type Job = 0..JOBS;
 
 type Status = | Idle | Busy(Job)
@@ -110,15 +123,13 @@ impl State {
     }
 
     action next(self) -> State {
-        any w: Worker {
-            any { self.take(w), self.finish(w) }
-        }
+        any w: Worker { self.take(w), self.finish(w) }
     }
 
     // Every job is to do, being done, or done.
     fn no_job_lost(self) -> Bool {
         all j: Job {
-            j in self.todo || j in self.done || any w: Worker { self.status[w] == Busy(j) }
+            j in self.todo || j in self.done || exists w: Worker { self.status[w] == Busy(j) }
         }
     }
 
@@ -155,16 +166,18 @@ model finishes {
 ```
 
 ```console
-$ spock check jobs.spock --model three_workers
+$ spock check jobs.spock
 three_workers: ok, 80 distinct states, depth 9 (321 generated in 0.01 s)
-$ spock check jobs.spock --model finishes
-finishes: ok, 44 distinct states, depth 7 (97 generated in 0.01 s)
+ok    jobs.spock three_workers (ok)
+finishes: ok, 44 distinct states, depth 7 (97 generated in 0.02 s)
+ok    jobs.spock finishes (ok)
+2 models: 2 passed, 0 failed (0.04 s)
 ```
 
 Without `require self.status[w] == Idle;`, a busy worker can take a second job and drop the
 first. `spock check jobs_bug.spock --model three_workers` reports the shortest behavior that
-violates `State::no_job_lost`. Without `fairness`, `finishes` violates `State::all_done` by
-stuttering immediately after `State::init`.
+violates `State::no_job_lost`, and exits 1 because the model expects `ok`. Without
+`fairness`, `finishes` violates `State::all_done` by stuttering immediately after `State::init`.
 
 ## The language
 
@@ -178,12 +191,14 @@ stuttering immediately after `State::init`.
   written bare (`Idle`) when its name is unique in the file or the type expected where it
   stands says which, as in `self.status[w] == Idle`, and as `Status::Idle` otherwise.
 - `struct State { .. }` is a struct. A model's state type is the struct its `init` returns.
-- `const N: Int;` is given by each model. `const LAST: Int = N - 1;` is derived, and may
+- `const N: Nat;` is given by each model. `const LAST: Int = N - 1;` is derived, and may
   call functions.
 - `type Job = 0..N;` is a range, 0 to N - 1, and `0..=N` includes N.
-- `use other { type T = T; const N = N; }` uses `other.spock`, from the same directory,
-  with those values. Its names then take its prefix, as in `other::State` and
-  `other::min(a, b)`, or a shorter one: `use random_access_file as raf { .. }`.
+- `use lib/other { type T = T; const N = N; }` uses `lib/other.spock` with those values.
+  Its names then take the last part as a prefix, as in `other::State`, or an alias:
+  `use lib/other as o { .. }`. Every `use` is read from one source root: the nearest
+  directory named `spec` above the file checked, else that file's directory, or `--root DIR`.
+  `..`, absolute paths and cycles are errors.
 
 Every declaration writes its type: struct fields, constants, and the parameters and result
 of every function and action. A `let` takes the type of its value. An empty `{}`, `[]` or
@@ -196,12 +211,20 @@ other branch of an `if`.
 |---|---|
 | `Bool` | `true`, `false` |
 | `Int` | 64-bit signed integers (`spock check` stops with error on overflow); `--symbolic` and `spock prove` use mathematical unbounded integers (model overflow, wrapping, or saturation explicitly) |
+| `Nat` | 0, 1, 2, …; a negative value is an error, never clamped |
 | `lo..hi`, `lo..=hi` | integers in a range, with constant bounds |
+| `u8` … `u64`, `i8` … `i64` | fixed-width integers, written `255u8`, `-128i8`; overflow is an error, `wrapping_add` wraps and `saturating_add` clamps |
 | `Set<T>`, `Map<K, V>`, `Seq<T>` | finite sets, maps and sequences; sequences index from 0 |
 | `(A, B)`, `Option<T>` | tuples, and `None` or `Some(x)` |
 
 A state's field whose type has a range in it is checked on every state reached, as TLC
 checks `TypeOK`. A state where `x: 0..=2` holds 3 violates the invariant `State.x: 0..=2`.
+
+`Nat + Nat`, `*`, `/` and `%` give a `Nat`; `-` gives an `Int`, and `.to_nat()` turns it back,
+or stops with an error if it is negative. `len()` is an `Int`. Fixed-width integers keep their
+type through arithmetic and bitwise operators; convert with `.to_u8()` or `.to_int()`.
+`spock prove` and `--symbolic` don't support them, and `--gpu` checks them on the CPU.
+Details are in [references/language-reference.md](references/language-reference.md).
 
 ### Functions and actions
 
@@ -233,8 +256,10 @@ action receive(self, p: Proc) -> State {
 - `m.update(k, v)` adds `k` to the map `m` or replaces its value, and `s.update(i, v)`
   replaces the element at index `i` of the sequence `s`, which must have one. A part of a
   part is an update in an update: `self.n.update(k, N { ..self.n[k], f: 2 })`.
-- `any { self.a(), self.b() }` takes either step, and `any p: Proc { self.a(p) }` takes a
-  step for each process. The successors are all of theirs.
+- `any { self.a(), self.b() }` takes either step, `any p: Proc { self.a(p) }` takes a step
+  for each process, and `any p: Proc { self.a(p), self.b(p) }` takes either, for each
+  process. The successors are all of theirs. `any` only chooses steps: for "there is", a
+  `Bool`, write `exists p: Proc { .. }`.
 - A step is named by the innermost action it reaches through calls on `self` in tail
   position. Reports and traces use that name.
 - A `fn` can't call an action, except inside `enabled(..)` and `steps_to(..)`, and actions
@@ -252,7 +277,7 @@ action receive(self, p: Proc) -> State {
 | `[a, b]`, `s ++ t`, `s.push(x)`, `s[i]`, `s.head()`, `s.tail()` | sequences |
 | `s.len()`, `s.subsets()`, `maps(s, t)` | size, all subsets, all maps from `s` to `t` |
 | `s.min()`, `s.max()` | the least and the greatest of a set of integers |
-| `all x in s { p }`, `any x: T { p }` | for all, there exists |
+| `all x in s { p }`, `exists x: T { p }` | for all, there exists |
 | `choose x in s { p }` | the least `x` with `p` |
 | `if c { a } else { b }`, `match e { P => a, .. }` | conditionals; `match` must cover every value |
 | `S { ..e, f: 1 }`, `m.update(k, v)`, `m.remove(k)`, `t.0` | update, tuple field |
@@ -279,6 +304,19 @@ Temporal formulas are built with `always(..)`, `eventually(..)`, `leads_to(a, b)
 `||` and `==>`, over closures of a state, `|s: State| ..`. A closure of a step,
 `|s: State, next: State| ..`, needs `always` or `eventually` around it.
 
+Three more kinds of property need a model without `symmetry`, `fairness` or `constraints`,
+and a model with `random` may have only probability properties (details in
+[references/refinement-and-liveness.md](references/refinement-and-liveness.md)):
+
+- **Branching**: `always(possibly(State::settled))` says that from every reachable state some
+  path can still settle; `inevitably(P)` says that every path does. `within(2) { .. }` allows
+  at most two changes of state.
+- **Past**: `always(State::shipped ==> once(State::signed))` says that every path that ships
+  signed first. Also `historically`, `since`, `previously` and `prev_distinct`.
+- **Probability**: `random ack in {false, true} { .. }` in an arm of `next` gives each value
+  a chance, and `almost_surely(eventually(P))`, `positively_all(..)` and
+  `positively_exists(..)` ask about every scheduler.
+
 ## Models
 
 A model picks the values to check with and what must hold. A file may have several.
@@ -301,7 +339,7 @@ A model picks the values to check with and what must hold. A file may have sever
 | `deadlock = false;` | a state with no step isn't a violation; it is by default |
 | `terminal = State::is_done;` | valid terminal states (`fn(self) -> Bool`) when `deadlock` is true |
 | `hidden = [State::lose];` | steps that a system's traces don't log |
-| `expect = invariant(State::safe);` | what `spock test` expects (`ok` by default) |
+| `expect = invariant(State::safe);` | what `check`, `prove` and `test` grade the model against (`ok` by default) |
 | `spec = main;`, `refines = [other::main via State::as_other];` | behavior spec and refinement checking |
 
 - **Model inheritance.** Start a bug or variant model from a base model with `..fixed;`
@@ -320,63 +358,55 @@ A model picks the values to check with and what must hold. A file may have sever
   a model may say `spec = main;` in place of `init`, `next` and `fairness`.
   `refines = [other::main via State::as_other];` checks that this spec implements `other`'s
   `main`, through a function from this state to the other's.
-- **Inductive invariants and unbounded proof models.** Set `inductive = [State::inv1, ..];`
-  when an inductive invariant is stronger than `invariants`. Models checked by `spock prove`
-  or `spock check --symbolic` may leave abstract types (`type RM;`) and constants
-  (`const N: Int;`) unbound to prove safety for all sizes. `spock` / `spock test`
-  automatically dispatches models with unbound types or constants to `spock prove` (matching
-  `expect`, and requiring `deadlock = false;` and no unchecked liveness properties to pass
-  `expect = ok`), so finite checks and unbounded proofs can live side by side in one `.spock`
-  file and both run in CI. On unbounded sets and maps in `spock prove`, `len() == 0`,
-  `len() <= 1`, `len() == 1`, and `len() >= 2` are supported directly; for larger
-  cardinalities, write `all`/`any` quantifiers.
+- **Unbounded proof models.** Set `inductive = [State::inv1, ..];` when an inductive
+  invariant is stronger than `invariants`. A model may leave types (`type RM;`) and
+  constants (`const N: Int;`) unbound to prove safety for all sizes: `spock check` and
+  `spock test` send it to `spock prove`, and `expect = ok` then needs `deadlock = false;`
+  and no liveness property. So finite checks and proofs live side by side in one file.
 
 ## Running checks
 
 | Command | Does |
 |---|---|
-| `spock` | defaults to `spock test` across `.` (skips dotfiles, `target`, `node_modules`, `dist`) |
-| `spock check FILE` | checks the file's only model |
-| `spock check FILE --model NAME` | checks one model of several |
-| `spock check FILE --gpu` | checks safety on the GPU (Metal on macOS, CUDA on Linux) when the model allows it, and on the CPU otherwise |
-| `spock check FILE --symbolic --depth N` | bounded symbolic model checking via SMT up to N steps |
-| `spock prove FILE [--model NAME]` | automatic inductive proof (pure-Rust EPR + Z3/cvc5) |
-| `spock test [PATHS...]` | runs every model in files/dirs in parallel against its `expect` |
-| `spock trace FILE TRACE` | checks a run log (file or `-` for stdin) against a model |
-| `--filter SUBSTR` | `spock test`: run only models whose `FILE MODEL` contains SUBSTR |
-| `--workers N` | uses N threads, one per core by default |
-| `--max-distinct N` | stops with an error after N distinct states |
-| `--json` | prints the report as one JSON object |
-| `--no-cache` | checks again, even when the cache has the answer |
+| `spock`, `spock test [PATHS..]` | checks every model under `./spec` (or the paths) against its `expect`, in parallel |
+| `spock check [PATHS..]` | checks every model in the files or directories, grades it against its `expect`, and prints each counterexample |
+| `spock check FILE --model NAME` | checks the models with that name |
+| `spock check FILE --gpu` | checks safety on the GPU (Metal on macOS, CUDA on Linux) when it can, and on the CPU otherwise |
+| `spock check FILE --symbolic --depth N` | bounded symbolic check with SMT, up to N steps |
+| `spock prove [PATHS..]` | proves each model by induction (EPR, then z3 or cvc5), then grades its `expect` |
+| `spock trace FILE TRACE` | checks a run's log (a file, or `-` for stdin) against a model |
+| `spock fmt [--check] [PATHS..]` | formats specs, or with `--check` exits 1 if one needs it |
+| `spock types FILE --model NAME` | writes TypeScript types for the model's JSON trace lines |
+| `spock generate FILE --model NAME --json` | lists the actions, guards and writes a test of the code should reach |
+| `--filter SUBSTR`, `--root DIR` | selects models whose `FILE MODEL` contains SUBSTR; reads every `use` from DIR |
+| `--workers N`, `--max-distinct N` | one worker budget for the whole run; stops with an error after N distinct states |
+| `--quiet`, `--json`, `--no-cache` | dots, then only the surprises; JSON (a line per model for `check` and `prove`); no cache |
+| `--ignore-expect` | `check` and `prove` exit with the raw outcome, as below |
 
-| Exit code | Means |
-|---|---|
-| 0 | nothing is violated; for `spock test`, all match; for `spock trace`, a behavior matches; for `spock prove`, all obligations proved |
-| 1 | `spock test`: one or more models didn't match their `expect` |
-| 10 | an assumption is false |
-| 11 | a deadlock |
-| 12 | an invariant, inductive obligation, or field range is violated |
-| 13 | a step property or temporal property is violated |
-| 14 | `spock trace`: no behavior matches the trace |
-| 15 | `spock prove` / `--symbolic`: solver returned `unknown` or timed out |
-| 16 | `spock trace`: trace conformed to the model, but failed a coverage gate |
-| 150 | an error in the spec or the trace, or while checking |
-| 2 | the command line is wrong |
+`check` and `prove` grade each model: they exit 0 when every model gives what its `expect`
+says, even a counterexample, 1 when one doesn't, 15 when an answer is incomplete (a solver
+`unknown`, or a rule left in `unchecked`), and 150 on an error. `test` exits 0, 1 or 150. So a
+0 is not a safe model: read the outcome. With `--ignore-expect`, `check` and `prove` exit 0,
+10 (false assumption), 11 (deadlock), 12 (invariant or proof obligation), 13 (step or
+temporal property), 15 (unknown) or 150. `spock trace` never reads `expect`: it exits 0 on a
+match, 12 or 13 when a rule breaks along it, 14 when no behavior matches, 16 when a coverage
+gate fails, and 150 on an error. A wrong command line exits 2.
 
 - A check of the same model with the same options by the same build answers from the cache,
-  and says so on stderr. Use `--no-cache` when timing.
-- `spock check --gpu` checks invariants, step properties and deadlock on the GPU, and says
-  so on stderr. A model the GPU can't check, such as one with temporal `properties` or
-  `symmetry`, is checked on the CPU, and stderr says why. A violation is replayed on the
-  CPU, so the behavior reported is the same shortest one. `--gpu` never answers from the
-  cache, and can't be combined with `--symbolic`.
-- `--json` prints `version`, `spec`, `model`, `outcome`, `distinct`, `generated`, `depth`,
-  `seconds`, `unchecked` and `trace`. `outcome.kind` is `ok`, `assumption`, `invariant`,
-  `step_property`, `property`, `deadlock` or `error`. A violation has a `name`, and an error
-  has a `message` and a `location`. `trace` is a list of `{ action, args, state }`.
+  and says so on stderr. Use `--no-cache` when timing. `--gpu` never uses the cache.
+- A failed `spock prove` looks for a path from `init` to each counterexample to induction, up
+  to `--triage-depth N` (default 6). A path is a witness; none within N steps is not a proof
+  that none exists. See [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md).
+- A `--json` report has `version`, `spec`, `model`, `outcome`, `distinct`, `generated`,
+  `depth`, `seconds`, `unchecked`, `trace` (a list of `{ action, args, state }`), and
+  `expected`, `expectation_matched` and `passed`. `outcome.kind` is `ok`, `assumption`,
+  `invariant`, `step_property`, `property`, `deadlock` or `error`. A lasso adds `back_to` and
+  `back_step`. `trace_kind` says when the trace isn't a run that breaks the rule: a
+  `branching_prefix`, or a `probability_initial` state.
 - In JSON, a struct is an object, a set, a sequence or a tuple is an array, a map is an
-  array of `[key, value]` pairs, an atom or a constructor without fields is its name, and a
-  constructor with fields is `{ "Name": fields }`, as in `{ "Busy": 0 }`.
+  array of `[key, value]` pairs, an atom or a constructor without fields is its name, a
+  constructor with fields is `{ "Name": fields }`, as in `{ "Busy": 0 }`, and a fixed-width
+  integer is `{"type": "u8", "value": "255"}`.
 
 ## Check a run of the system
 
@@ -390,9 +420,8 @@ line may leave out any field, and the spec fills it in with every value it allow
 {"action":"take","args":["w1"],"state":{"todo":[2]}}
 ```
 
-Run `spock trace jobs.spock run.jsonl --model finishes` (pass `-` for stdin). `spock trace`
-also checks the model's range types, `invariants` and `step_properties` on every initial,
-hidden and logged state or step along the trace (exiting 12 or 13 on a violation).
+Run `spock trace jobs.spock run.jsonl --model finishes` (pass `-` for stdin). It also
+checks the model's range types, `invariants` and `step_properties` along the trace.
 
 - A line without an action is any step, or none. Leave a field out to say it wasn't
   observed; `null` is `None` in an `Option` (and an unknown positional argument in `args`),
@@ -402,40 +431,27 @@ hidden and logged state or step along the trace (exiting 12 or 13 on a violation
   number of them may come between two lines.
 - Log a step while the code still holds what makes it atomic, such as its lock. Otherwise
   another step can come between the change and its line.
-- Enforce trace coverage with `--require-all-actions`, `--require-actions a,b`,
-  `--require-all-fields`, `--require-fields f,g`, and `--max-stutters N` (exit 16 on a
-  coverage failure; `--json` always includes `"coverage"`). A nested struct's fields count
-  one by one, as `p.a` and `p.b`: `--require-fields p` needs all of them.
-- On a failed `spock prove`, spock automatically triages CTI pre-states up to
-  `--triage-depth N` (default 6; 0 disables): a reachable witness on a safety obligation
-  is a modeled bug, a reachable witness on an `inductive` helper means the helper is false,
-  and `"unreachable within N steps"` only means unreached within depth `N` (not proven
-  unreachable beyond `N` — verify semantically before strengthening `inductive`).
+- Make a short trace fail with `--require-all-actions`, `--require-actions a,b`,
+  `--require-all-fields`, `--require-fields f,g` and `--max-stutters N` (exit 16).
 
-In a Rust test, with `spock_trace = "0.11"` and `serde_json = "1"`:
-
-```rust
-use serde_json::json;
-
-let trace = spock_trace::Trace::new();
-trace.init(json!({ "todo": [0, 1, 2], "done": [] }));
-// Where the code takes a step, while it holds the lock:
-trace.step("take", "w1", json!({ "todo": [1, 2] }));
-// At the end of the test:
-spock_trace::check("jobs.spock", Some("finishes"), &trace).unwrap();
-```
-
-`check` fails with what `spock trace` prints. `args` is one value, a list, or `()`.
-`Trace::to_file(path)` and `Trace::for_test(name)` (with `SPOCK_TRACE_DIR`) also write
-`.jsonl` files for `spock trace`. To capture traces directly from `tracing` events or `log`
-records in `cargo test` without changing production code, enable `features = ["tracing"]`
-(`spock_trace::tracing::{Layer, capture}`) or `features = ["log"]`
-(`spock_trace::log::{Logger, capture}`). To record outside tests without spock's compiler
-and engine, depend on `spock_trace` with `default-features = false`.
+`spock types jobs.spock --model finishes > jobs-trace.ts` writes TypeScript types that catch
+a misspelled action or a wrong argument in a recorder; they check a line's shape, not
+whether the step can happen. In a Rust test, record with the `spock_trace` crate
+(`spock_trace = "0.13"`), from explicit calls or from `tracing` or `log` events; see
+[references/trace-validation.md](references/trace-validation.md).
 
 ## Mistakes to avoid
 
-- **A state space that never ends.** A field of type `Int` that only grows makes the check
+- **A Boolean `any`.** `any` chooses steps. In a `Bool`, "there is" is `exists x: T { .. }`;
+  a Boolean `any` is an error.
+- **Reading a 0 exit as safe.** `spock check` exits 0 when a bug model breaks the rule its
+  `expect` names. Read the outcome, or pass `--ignore-expect`.
+- **A bug model with two properties.** The check stops at the first property that breaks,
+  and lists the others in `unchecked`, so the model fails its grade (exit 15) even when the
+  property it expects broke. Give each bug model only the property it expects to break.
+- **No `./spec`.** Bare `spock`, `check`, `prove` and `test` look in `./spec`, and exit 150
+  when there is none. Pass the files or directories.
+- **A state space that never ends.** A field of type `Int` or `Nat` that only grows makes the check
   run until memory runs out. Give the field a range, add a constraint, or pass
   `--max-distinct`.
 - **Forgetting `terminal = State::is_done;` or `deadlock = false;`** for a system that is
@@ -447,8 +463,6 @@ and engine, depend on `spock_trace` with `default-features = false`.
   Put temporal properties in a model without `symmetry`.
 - **`choose` over a symmetric type.** It answers the least atom, which a renaming changes, so
   the check may miss states, as in TLC.
-- **Untyped empty values.** `{}`, `[]` and `None` need a place that gives their type. Write
-  `let e: Set<Int> = {};`, or put them in a field, a parameter or a result.
 - **Braces around one value make a set.** `|s: State| { s.x > 0 }` is a set of one `Bool`.
   Write `|s: State| s.x > 0`, and group with parentheses. In a `match` arm, braces start a
   block, so a set there is `({ .. })`.
@@ -465,7 +479,8 @@ and engine, depend on `spock_trace` with `default-features = false`.
 | `VARIABLES x, pc` | `struct State { x: Int, pc: Map<Proc, Pc> }` |
 | `CONSTANT Proc`, and `Proc <- {a, b}` in the `.cfg` | `type Proc;`, and `type Proc = {a, b};` in a model |
 | `Init`, `Next` | `action init() -> State`, `action next(self) -> State` |
-| `\E p \in Proc : A(p)` | `any p: Proc { self.a(p) }` |
+| `\E p \in Proc : A(p)`, when `A` is an action | `any p: Proc { self.a(p) }` |
+| `\E p \in Proc : P(p)`, when `P` is a predicate | `exists p: Proc { self.p(p) }` |
 | `\A p \in Proc : pc[p] = "done"` | `all p: Proc { self.pc[p] == Done }` |
 | an enabling condition | `require cond;` |
 | `x' = x + 1 /\ pc' = [pc EXCEPT ![p] = "done"] /\ UNCHANGED y` | `Self { ..self, x: self.x + 1, pc: self.pc.update(p, Done) }` |
@@ -475,9 +490,9 @@ and engine, depend on `spock_trace` with `default-features = false`.
 | `[]P`, `<>P`, `P ~> Q`, `[][A]_vars` | `always(..)`, `eventually(..)`, `leads_to(..)`, a step property |
 | `WF_vars(Next)`, `SF_vars(A)` | `weakly_fair(State::next)`, `strongly_fair(State::a)` |
 | `ASSUME`, `INVARIANT`, `PROPERTY`, `CONSTRAINT`, `SYMMETRY` | `assumptions`, `invariants`, `properties`, `constraints`, `symmetry` in a model |
-| `INSTANCE M WITH N <- N` | `use m { const N = N; }` |
+| `INSTANCE M WITH N <- N` | `use lib/m { const N = N; }` |
 | `TypeOK` | the declared types, with ranges |
 
 ## Credits
 
-Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`, and updated to `v0.11.0` (`36478e0`). Added the `references/` suite (agent spec/proof-writing playbook, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.
+Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`, updated to `v0.11.0` (`36478e0`), then to unreleased `main` (`888a5fd`). Added the `references/` suite (agent spec/proof-writing playbook, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.

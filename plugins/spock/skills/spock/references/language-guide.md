@@ -1,6 +1,6 @@
 # Spock Language Guide (RFD0001)
 
-Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT). See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage.
+Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock `main` at `888a5fd`. See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage.
 
 ## Guide-level explanation
 
@@ -42,9 +42,7 @@ impl State {
     }
 
     action next(self) -> State {
-        any p: Proc {
-            any { self.read(p), self.write(p) }
-        }
+        any p: Proc { self.read(p), self.write(p) }
     }
 
     fn no_lost_update(self) -> Bool {
@@ -102,7 +100,8 @@ What to notice:
   replaced; everything else stays. `self.pc.update(p, Write)` is the map `pc` with `p`'s
   value replaced.
 - **`any`** is nondeterminism. `any p: Proc { .. }` takes a step for each process, and
-  `any { a, b }` takes either step. The successors are all of theirs.
+  `any { a, b }` takes either step; `any p: Proc { a, b }` takes either, for each process.
+  The successors are all of theirs. In a `Bool`, "there is" is `exists p: Proc { .. }`.
 - **An invariant** is a function from the state to `Bool`.
 - **A model** picks the constants, the abstract types, the actions and the properties.
 
@@ -171,7 +170,8 @@ Expressions are Rust's, plus sets, maps and quantifiers:
 | `m[k]`, `m.keys()` | lookup, keys | `m[k]`, `DOMAIN m` |
 | `m.update(k, v)`, `m.remove(k)` | `m` with `k`'s value `v`, `m` without `k` | `(k :> v) @@ m`, `[x \in DOMAIN m \ {k} \|-> m[x]]` |
 | `[a, b]`, `s ++ t`, `s.push(x)` | sequences | `<<a, b>>`, `\o`, `Append` |
-| `all x in s { p }`, `any x: T { p }` | quantifiers | `\A`, `\E` |
+| `all x in s { p }`, `exists x: T { p }` | quantifiers | `\A`, `\E` |
+| `any x: T { self.a(x) }` | a step for each `x` | `\E x \in T : A(x)` |
 | `choose x in s { p }` | the least `x` with `p` | `CHOOSE` |
 | `s.len()`, `s.subsets()`, `maps(s, t)` | size, powerset, all maps | `Cardinality`, `SUBSET`, `[s -> t]` |
 | `if c { a } else { b }`, `match e { .. }` | conditionals | `IF`, `CASE` |
@@ -329,12 +329,15 @@ A model may start from another in the same file with `..base;` first:
 `model bug { ..fixed; const CHECK = false; }` keeps `fixed`'s types, constants and
 settings, and replaces any it sets itself.
 
-`spock check spec.spock --model name` checks one model; a file with one model needs no
-`--model`. `--workers N` sets how many cores the engine uses (all of them by default), and
-`--max-distinct N` stops it with an error after `N` distinct states. `--json` prints the
-report as JSON (RFD0003). The exit codes are TLC's: 0 when nothing is violated, 10 a false
-assumption, 11 a deadlock, 12 an invariant, 13 a property, and 150 an error in the spec or
-while checking it.
+`spock check spec.spock --model name` checks the models of that name; without `--model` it
+checks every model in the file, and without a path every model under `./spec`. `--workers
+N` sets one worker budget for the whole run (all cores by default), and `--max-distinct N`
+stops a model with an error after `N` distinct states. `--json` prints a JSON line per model
+(RFD0003). `spock check` grades each model against its `expect` (below) and exits 0 when
+every model gives what it expects, 1 when one doesn't, 15 when an answer is incomplete, and
+150 for an error. With `--ignore-expect`, the exit codes are TLC's: 0 when nothing is
+violated, 10 a false assumption, 11 a deadlock, 12 an invariant, 13 a property, and 150 an
+error in the spec or while checking it.
 
 `spock trace spec.spock run.jsonl --model name` checks a trace of a system's run against the
 model (RFD0008), as JSON lines or as `spock check` prints a behavior. It exits 0 when a
@@ -345,5 +348,5 @@ or the trace.
 parallel, comparing each outcome against its `expect` setting (`ok` by default, or
 `deadlock`, `assumption`, `invariant`, `step_property` or `property`, the last four
 optionally naming one of the model's items, as `expect = invariant(State::safe);`). It
-exits 0 when every model matches and 1 when any fails. `spock check` ignores `expect` and
-keeps its own exit codes.
+exits 0 when every model matches and 1 when any fails. `spock check` and `spock prove` grade
+the same way, so a 0 can come with an expected counterexample.

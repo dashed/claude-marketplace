@@ -1,0 +1,60 @@
+// Real `spock prove` and `spock check --symbolic` reports from spock main for
+// tests/test_spock_trace_to_mermaid.py. Both need `z3` on PATH. Regenerate them here:
+//   spock prove proofs.spock --json --no-cache --ignore-expect > prove.jsonl
+//   spock check proofs.spock --symbolic --depth 4 --json --no-cache --ignore-expect > symbolic.jsonl
+// In `proof`, `x + y != 7` holds on every reachable state, as x == y there, but isn't
+// inductive, and neither counterexample to induction can be reached. With x == y as a helper,
+// `with_helper` proves `x + y != 7`, and the state that breaks `x <= 2` is reached in 3 steps.
+// Both fail `spock test`: `spock prove` can't grade a counterexample to induction as an
+// expected violation, even one it reaches, so an `expect` wouldn't help.
+
+const N: Int;
+
+fn big_enough() -> Bool {
+    N >= 3
+}
+
+struct State {
+    x: Int,
+    y: Int,
+}
+
+impl State {
+    action init() -> State {
+        State { x: 0, y: 0 }
+    }
+
+    action inc(self) -> State {
+        require self.x < N;
+        State { x: self.x + 1, y: self.y + 1 }
+    }
+
+    action next(self) -> State {
+        self.inc()
+    }
+
+    fn sum_not_seven(self) -> Bool {
+        self.x + self.y != 7
+    }
+
+    fn x_small(self) -> Bool {
+        self.x <= 2
+    }
+
+    fn same(self) -> Bool {
+        self.x == self.y
+    }
+}
+
+model proof {
+    assumptions = [big_enough];
+    init = State::init;
+    next = State::next;
+    invariants = [State::sum_not_seven, State::x_small];
+    deadlock = false;
+}
+
+model with_helper {
+    ..proof;
+    inductive = [State::same];
+}

@@ -42,7 +42,7 @@ impl State {
     // Every job is to do, being done, or done.
     fn no_job_lost(self) -> Bool {
         all j: Job {
-            j in self.todo || j in self.done || any w: Worker { self.status[w] == Busy(j) }
+            j in self.todo || j in self.done || exists w: Worker { self.status[w] == Busy(j) }
         }
     }
 
