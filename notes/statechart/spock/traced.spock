@@ -1,0 +1,26 @@
+// The model that runs of statechart.py are checked against with `spock trace`
+// (notes/statechart/conformance/). It is `audited_safety` of lifecycle.spock, with the steps
+// that no process logs made hidden:
+//   - check_ends, check_killed: TLC ends or a signal kills it, which the command only sees
+//     later, in see_check_end.
+//   - press_ctrl_c, janitor_dies, command_killed: things done to the processes from outside.
+//   - start_check: the command can die inside `Popen` after the worker exists, before it can
+//     log the step.
+// worker_sees_command_gone and janitor_cleans_up are logged by the worker and the janitor.
+
+use lifecycle as l { const READ_BEFORE_RENAME = true; const ALLOW_BOTH_KILLED = true; }
+
+model traced {
+    init = l::State::init;
+    next = l::State::next;
+    invariants = [l::State::output_only_on_success];
+    hidden = [
+        l::State::check_ends,
+        l::State::check_killed,
+        l::State::press_ctrl_c,
+        l::State::janitor_dies,
+        l::State::command_killed,
+        l::State::start_check,
+    ];
+    deadlock = false;
+}

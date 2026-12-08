@@ -18,6 +18,7 @@ Three processes run a check:
 
 - 33 specs from the original skill's corpus (`tests/fixtures/statechart/corpus`), replayed with no TLC or Java: the fixture `java` prints what TLC printed when the corpus was recorded. Each case checks the chart, the report, the exit code and the configs that the command gives TLC (`runs.log`). With `TLA2TOOLS` set, the same specs also run on real TLC.
 - The lifecycle paths below, each replayed against the real command.
+- [`conformance/`](conformance/README.md): a pilot that logs each test's runs of the command and checks them against the lifecycle model with `spock trace`. All 87 runs match. Five of the six lifecycle tests drive steps no other test drives. Four of the command's failure paths had no test, and branch coverage couldn't see three of them; four test cases now cover them.
 
 When the command was ported to Python, the TypeScript and Python versions gave byte-identical output on the corpus (replayed and with real TLC 1.7.4), on 20,000 random charts, and on 30,000 random values, configs and Mermaid labels.
 

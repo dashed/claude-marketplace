@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - spock 1.4.0: `references/effective-specs-and-proofs.md` covers what to model when the code shows no state, and checking a rule for every input with a model that takes no steps; `references/trace-validation.md` covers recording and checking every run of a test suite: what to log, where spock places hidden steps, counting only logged steps, and a negative control
 - test-sloc-cut 1.3.0: `references/behavior-oracle.md`, an optional third oracle for code with a state model, which compares the model's arrows each test drives, from `spock trace` of each test's runs
 - statechart tests: the four failure paths of the command that no test ran (the temp folder or the worker can't be made, the report can't be read, `--out` fills while TLC runs), found by checking each test's runs against the command's lifecycle model with `spock trace`
+- `notes/statechart/conformance/`: that pilot, a third oracle for cutting tests. A tracer logs each test's runs of the statechart command without changing its code, `notes/statechart/spock/traced.spock` is the lifecycle model with the steps no process logs made hidden, and `analyze.py` maps the matched runs onto the model's arrows per test; the README gives the results, a negative control, and the commands to re-run both
 
 ## [0.64.0] - 2026-12-08
 

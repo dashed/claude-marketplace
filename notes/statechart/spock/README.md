@@ -2,13 +2,14 @@
 
 Spock specifications extracted directly from [plugins/statechart/skills/statechart/scripts/](../../../plugins/statechart/skills/statechart/scripts/statechart.py) covering process lifecycle safety/liveness, `Assume_*` sensitivity checking, CLI engine & fallback routing, streaming 2-bucket group conflict detection, and the `breaks`/`mayBreak` marks of chart states.
 
-All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`27/27` models passed, `0` failed**). They write `exists` for "there is", so they need spock built from `main` (`888a5fd`); the 0.13.0 release rejects `exists`, and `main` rejects the Boolean `any` the specs used before.
+All specs run cleanly via `spock test --no-cache notes/statechart/spock` (**`28/28` models passed, `0` failed**). They write `exists` for "there is", so they need spock built from `main` (`888a5fd`); the 0.13.0 release rejects `exists`, and `main` rejects the Boolean `any` the specs used before.
 
 ## Modules & Verified Properties
 
 | Spec | Models | Verified Verdict | Source Extracted From |
 |---|---|---|---|
 | [`lifecycle.spock`](lifecycle.spock) | `audited_safety`, `audited_liveness`, `tlc_stops_even_if_both_killed`, `bug_read_after_rename_toctou` | `240` distinct (safety), `199` distinct (liveness), TOCTOU mutant caught (`exit 12`) | `statechart.py`, `worker.py`, `janitor.py` (parity with [`CommandRunAudited.tla`](../lifecycle/CommandRunAudited.tla)) |
+| [`traced.spock`](traced.spock) | `traced` | `240` distinct; the model that runs of the command are checked against with `spock trace` ([`../conformance/`](../conformance/README.md)): `audited_safety` with the steps no process logs made hidden | `tests/test_statechart.py` runs, logged by `conformance/tracer/` |
 | [`assumptions.spock`](assumptions.spock) | `current_code_core_invariants`, `bug_false_together_claim`, `fixed_unbounded_proof` | `1387` distinct (core), **SC-1 bug reproduced** (`7` states), **`336/336` unbounded EPR obligations proved** (`0.07 s`) | `run.py` (`eliminate`, `check_assumptions`), `backends/report.py` |
 | [`engine_routing.spock`](engine_routing.spock) | `exhaustive_contract`, `bug_auto_jar_first` | `24577` distinct exhaustive contract check, priority-inversion mutant caught | `run.py` (`_find_runner`, chart fallback routing), `pipeline.py` |
 | [`stream_groups.spock`](stream_groups.spock) | `finite_check`, `unbounded_proof`, `bug_single_bucket` | **`22/22` unbounded obligations proved**, 1-bucket mutant caught | `passes/stream.py` (`stream_project_dot` lines 214–231) |
