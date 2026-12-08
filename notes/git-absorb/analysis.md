@@ -20,11 +20,11 @@ The git-absorb skill documentation is **technically accurate** with **zero inacc
 ### Sources Compared
 
 **Official Documentation:**
-- `/Users/me/aaa/github/git-absorb/README.md` (primary usage guide)
-- `/Users/me/aaa/github/git-absorb/Documentation/git-absorb.adoc` (man page source)
+- git-absorb's [`README.md`](https://github.com/tummychow/git-absorb/blob/HEAD/README.md) (primary usage guide)
+- git-absorb's [`Documentation/git-absorb.adoc`](https://github.com/tummychow/git-absorb/blob/HEAD/Documentation/git-absorb.adoc) (man page source)
 
 **Our Skill Documentation:**
-- `/Users/me/aaa/github/claude-marketplace/plugins/git-absorb/SKILL.md`
+- `plugins/git-absorb/SKILL.md` (as it was then)
 
 ### Comparison Approach
 
@@ -371,9 +371,9 @@ The git-absorb skill is **production-ready for basic usage** with no accuracy is
 
 ### Source Files Analyzed
 
-- **Official README:** `/Users/me/aaa/github/git-absorb/README.md` (112 lines)
-- **Official Man Page:** `/Users/me/aaa/github/git-absorb/Documentation/git-absorb.adoc` (248 lines)
-- **Current Skill:** `/Users/me/aaa/github/claude-marketplace/plugins/git-absorb/SKILL.md` (198 lines)
+- **Official README:** [`README.md`](https://github.com/tummychow/git-absorb/blob/HEAD/README.md) (112 lines)
+- **Official Man Page:** [`Documentation/git-absorb.adoc`](https://github.com/tummychow/git-absorb/blob/HEAD/Documentation/git-absorb.adoc) (248 lines)
+- **Current Skill:** `plugins/git-absorb/SKILL.md` (198 lines, as it was then)
 
 ### Key Official Documentation Sections
 

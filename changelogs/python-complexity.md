@@ -4,6 +4,11 @@ All notable changes to the python-complexity skill in this marketplace will be d
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.6.1] - 2026-12-08
+
+### Fixed
+- `references/cognitive-complexipy.md`: the sample error output no longer shows a scratchpad path from one machine; the path is generic and still wraps as the example needs.
+
 ## [1.6.0] - 2026-10-14
 
 ### Removed

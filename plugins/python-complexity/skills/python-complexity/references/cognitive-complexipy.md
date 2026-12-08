@@ -162,8 +162,8 @@ fxmix/trivial.py two_args 0
 fxmix/trivial.py zero_complexity 0
 fxmix/trivial.py one_branch 1
 error: Failed to process 
-/private/tmp/claude-501/-Users-me-aaa-github-claude-marketplace/ad578631-1d20-4e
-68-b308-a2bdea7a14d2/scratchpad/cc/fxmix/broken.py - Please check file/folder 
+/private/tmp/scratch/a-long-folder-name-that-the-terminal-wraps-ad578631-1d20-4e
+68-b308-a2bdea7a14d2/cc/fxmix/broken.py - Please check file/folder 
 exists or check syntax
 ```
 

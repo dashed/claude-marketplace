@@ -15,11 +15,11 @@ This document outlines the plan for creating a **Playwright browser automation s
 
 | Source | Path | Key Insights |
 |--------|------|--------------|
-| playwright-skill (Node.js) | `/Users/me/aaa/github/playwright-skill/` | Universal executor pattern, /tmp scripts, API reference structure |
-| agent-commands web-browser | `/Users/me/aaa/github/agent-commands/skills/web-browser/` | CDP-based minimal approach, separate tool scripts |
-| playwright-python | `/Users/me/aaa/github/playwright-python/` | Sync and async APIs, browser support matrix |
-| uv scripts guide | `/Users/me/aaa/github/uv/docs/guides/scripts.md` | PEP 723 inline metadata, shebang support |
-| marketplace skills | `/Users/me/aaa/github/claude-marketplace/plugins/` | SKILL.md patterns, references/ structure |
+| playwright-skill (Node.js) | a clone of `playwright-skill` | Universal executor pattern, /tmp scripts, API reference structure |
+| agent-commands web-browser | a clone of `agent-commands`, `skills/web-browser/` | CDP-based minimal approach, separate tool scripts |
+| playwright-python | [microsoft/playwright-python](https://github.com/microsoft/playwright-python) | Sync and async APIs, browser support matrix |
+| uv scripts guide | [`docs/guides/scripts.md`](https://github.com/astral-sh/uv/blob/HEAD/docs/guides/scripts.md) in astral-sh/uv | PEP 723 inline metadata, shebang support |
+| marketplace skills | `plugins/` | SKILL.md patterns, references/ structure |
 
 ## Design Decisions
 

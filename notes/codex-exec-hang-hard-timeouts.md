@@ -116,7 +116,7 @@ timeout 900 codex exec -s workspace-write --skip-git-repo-check -C <dir> "<self-
 ## Appendix: what codex ships built-in (verified in source, 2026-07-03)
 
 Codex is *not* designed to hang forever — the source has client-side deadlines
-(checked at `/Users/me/aaa/github/codex`, codex-cli 0.142.x era):
+(checked in a clone of [openai/codex](https://github.com/openai/codex), codex-cli 0.142.x era):
 
 - **Model streaming** (`codex-rs/model-provider-info/src/lib.rs:26-28`):
   `stream_idle_timeout_ms` default **300 000 (5 min)**, `stream_max_retries`
