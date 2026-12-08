@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- spock 1.4.0: `references/effective-specs-and-proofs.md` covers what to model when the code shows no state, and checking a rule for every input with a model that takes no steps; `references/trace-validation.md` covers recording and checking every run of a test suite: what to log, where spock places hidden steps, counting only logged steps, and a negative control
+- test-sloc-cut 1.3.0: `references/behavior-oracle.md`, an optional third oracle for code with a state model, which compares the model's arrows each test drives, from `spock trace` of each test's runs
 - statechart tests: the four failure paths of the command that no test ran (the temp folder or the worker can't be made, the report can't be read, `--out` fills while TLC runs), found by checking each test's runs against the command's lifecycle model with `spock trace`
 
 ## [0.64.0] - 2026-12-08

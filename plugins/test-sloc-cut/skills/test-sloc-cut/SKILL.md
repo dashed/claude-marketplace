@@ -21,6 +21,8 @@ The method rests on one rule and two oracles.
 
 "Coverage-redundant" and "assertion-redundant" are different properties. A test with an empty unique-coverage set may still be the only one that fails when a value is wrong. Delete on the intersection of both oracles, never on one.
 
+**A third oracle, when the code has a state model.** Neither oracle sees order or what each process knows. If the code has a `.spock` or TLA+ model and its steps can be logged, check each test's runs against the model and compare the model's arrows each test drives. It finds what coverage can't: a failure path that runs only through shared exception handling, and the steps of a process killed by SIGKILL. It can't cut a test whose value is in what it asserts. It comes from one pilot; see [references/behavior-oracle.md](references/behavior-oracle.md).
+
 ## When this applies
 
 Use it when a suite has grown by accretion: several review passes, tests added per bug, three files that each provision the same object their own way. Signs: the same value asserted in a pure test, a DB test and an end-to-end test; tests whose names differ but whose bodies differ by one argument; comments that narrate the assertions below them.
@@ -70,7 +72,7 @@ Read all four reports before touching a file. Dedupe findings that name the same
 
 | Candidate | Take when | Refuse when |
 |---|---|---|
-| delete a test | the fact matrix shows a strict subset on the same path *and* coverage shows no unique arcs | the coverage runner lists it in the covering set, any fact is single-pinned, or it reaches a sub-line outcome (the map's `subline`) that no surviving test pins and no mutant proves |
+| delete a test | the fact matrix shows a strict subset on the same path *and* coverage shows no unique arcs | the coverage runner lists it in the covering set, any fact is single-pinned, it reaches a sub-line outcome (the map's `subline`) that no surviving test pins and no mutant proves, or, with a behavior oracle, it drives a logged arrow that no surviving test drives |
 | fold N tests into one | they share a fixture and the merged test asserts every fact of each; a shared patch (a distinct sentinel value) makes the merged assertions stronger | the merge collapses two distinct input paths into one row label |
 | move a fact to a cheaper layer | the fact is about a pure function but was only pinned through a DB or end-to-end test | the fact is about wiring, persistence, metric emission, or legacy behaviour |
 | parametrize | net lines saved after counting shortening devices, and ids carry what the names carried | line-neutral, or the rows exceed the width limit |
@@ -115,5 +117,6 @@ Then, per branch: which tests were deleted and which test now owns each of their
 - [references/investigation.md](references/investigation.md) — the four angles in full, and the brief skeleton for each agent.
 - [references/coverage-and-mutants.md](references/coverage-and-mutants.md) — the `.coveragerc`, the pytest command, reading the map, the nine traps, verifying the covering set, the identity diff after the cut, and the mutant check for a relocated fact.
 - [references/worked-example.md](references/worked-example.md) — the 61 → 46 cut: what each oracle found, what was done, what was refused.
+- [references/behavior-oracle.md](references/behavior-oracle.md) — the optional third oracle for code with a state model: what it sees, how to measure it with `spock trace`, its caveats, and the pilot.
 
-Related skills: `test-audit` for whether a test earns its place at all; `comment-slop` for the comment audit; `pytest` for the runner's mechanics.
+Related skills: `test-audit` for whether a test earns its place at all; `comment-slop` for the comment audit; `pytest` for the runner's mechanics; `spock` for recording and checking traces for the behavior oracle.

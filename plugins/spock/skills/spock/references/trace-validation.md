@@ -2,6 +2,10 @@
 
 Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, RFD0016, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock `main` at `888a5fd`.
 
+Contents: CLI trace format · typed recorders (`spock types`) · choosing runs
+(`spock generate`) · runner integrations · recording runs from a test suite ·
+`spock_trace` in Rust · the atomicity rule
+
 ## CLI Trace Format & Partial Observations
 
 Each NDJSON line (or element of a JSON array) describes one observation:
@@ -50,6 +54,62 @@ records a real implementation's post-states as NDJSON, pipes them into
 `spock trace SPEC - --model NAME --json`, and reads the exit code and outcome kind
 (`0`/`matches`, `12`/`invariant`, `13`/`step_property`, `14`/`diverges`, `16`/`coverage`,
 `150`/`error`). None is a published package; copy the pattern.
+
+## Recording Runs From a Test Suite
+
+A test suite that already drives the code can record a trace of every run and check each
+one. Then every test that reaches the code checks the order of its steps, not only the test
+written for one order. In a [pilot](https://github.com/dashed/claude-marketplace/tree/master/notes/statechart/conformance) on a command that runs as three processes, an old ordering
+bug put back failed 1 of its 80 tests; with each run checked by `spock trace`, 62 of the 69
+tests that ran the command failed.
+
+- **One file per run.** Give each test its own trace folder, for example with an autouse
+  pytest fixture that sets an environment variable to a folder named for the test, and have
+  each process the code starts write its own file there. Check each file. One run rarely
+  takes every action, so gate the set, not each run: fail when an action is in every
+  run's `coverage.missing_actions` (`--json`), so a recorder that stopped logging fails. In
+  Rust, `check_dir` and `assert_coverage` (below) do this for a folder. `coverage.actions`
+  counts a hidden step wherever spock placed it, so the gate can't show that a hidden
+  action happened.
+- **Log what the process sees, not the model's state.** Write the action and the facts the
+  process can observe after it: which files exist, an exit code, a flag, whether a child
+  still runs. Don't compute the spec's phase or program counter in the recorder: a recorder
+  that writes the next phase predicts the model instead of testing it. Write the phase
+  only where the code knows it, such as at start and at exit.
+- **Log each fact on every line.** A field that a line leaves out may hold any value, so
+  spock may place a hidden step anywhere it fits. With `hidden = [State::stop]`, this trace
+  matches with the hidden `stop` before line 2:
+
+  ```json
+  {"state":{"x":0}}
+  {"action":"step","state":{"x":1}}
+  {"action":"step","state":{"x":2,"stopped":true}}
+  ```
+
+  With `"stopped":false` on lines 1 and 2, `stop` falls between lines 2 and 3, where it
+  happened.
+- **A match explains a run; it doesn't record it.** In `--json`, each step of `behavior`
+  has the trace `line` it matched, and a hidden step has `"line": null`: its place is one
+  that fits, not one that was seen. To measure what a test drives, count only the steps
+  with a `line`, and only the fields that those steps fix.
+- **Choose the grain.** Keyed on one field, such as a phase, two runs can look the same
+  though they differ in a field that decides what happens next. Add that field to the key
+  when a logged step fixes it.
+- **Prove the check can fail.** Check the same traces against a bug variant (`..fixed;` with
+  one constant flipped). The runs that reach the difference must diverge (exit `14`). If
+  they all still match, the traces are too partial to check that rule.
+- **Write each line when it happens.** A process killed with SIGKILL keeps the lines it
+  flushed. Coverage tools write at exit, so they keep nothing of it.
+- **Make hidden what no process logs:** a kill or Ctrl-C from outside, a child that ends
+  while no one waits, and a step the process can die inside of, after its effect and before
+  its line (such as starting a child process).
+- **Log from the code.** A recorder that wraps functions by name from outside (a
+  `sitecustomize.py` or a monkeypatch) logs nothing after a rename, and the runs stop
+  reaching the steps. Log under an environment variable in the code itself, and keep the
+  coverage gate.
+
+To use the traces to decide which tests to cut or add, see the `test-sloc-cut` skill's
+behavior oracle.
 
 ## Using `spock_trace` in Rust Projects
 

@@ -4,6 +4,13 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- `references/effective-specs-and-proofs.md`, section 2: what to model when the code shows no state (order and concurrency, failures, messages, deploys, product flows), the questions that need no steps (a rule for every input, one rule implying another, two designs that agree), and when not to translate a pure function into spock. "Check a Rule for Every Input" shows a model whose `next` never takes a step and whose `init` gives one state per input, with a bug variant; both models were checked on `main` (`888a5fd`). The later sections are renumbered 3–8, and the file has a contents line.
+- `references/trace-validation.md`, "Recording Runs From a Test Suite": one trace file per run; logging what the process sees instead of the model's phase; logging each fact on every line, with a checked example of a hidden step placed too early; counting only steps with a `line` in `--json`, since hidden steps are placed by guess; choosing the grain; a negative control against a bug variant; flushing each line so a SIGKILL keeps it; what to make hidden; and logging from the code. It notes that `coverage.actions` counts hidden steps where spock placed them, and gates a set of runs on `missing_actions`. From a pilot on a three-process command (`notes/statechart/conformance/`, linked from the section), where checking every run made an ordering bug fail 62 tests instead of 1.
+- `SKILL.md`: the reference table names both additions.
+
 ## [1.3.0] - 2026-12-08
 
 ### Changed

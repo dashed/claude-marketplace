@@ -2,6 +2,11 @@
 
 Practical playbook for writing specs that catch real concurrency/logic bugs without vacuous passes or intractable solver queries.
 
+Contents: 1. Extract the model from code · 2. Model what doesn't look like state (and check a
+rule for every input) · 3. Defeat vacuous passes · 4. Choose the verification mode ·
+5. Inductive invariants · 6. Keeping `spock prove` fast · 7. Model hygiene checklist ·
+8. Reference specs
+
 ## 1. Extract the Model From Code, Not Prose
 
 1. **Inventory every state field and writer first.** Before writing actions, list every durable or shared state variable and every code path that mutates it. Unmodeled writers hide real bugs (pair with [`trace-validation.md`](trace-validation.md) so unmodeled transitions fail at runtime).
@@ -11,7 +16,100 @@ Practical playbook for writing specs that catch real concurrency/logic bugs with
 3. **Never add an unverified `require`.** If you are not sure the code enforces a guard across every entry point, leave the action permissive: over-approximation causes false positives caught by trace replay; under-approximation silently hides real bugs.
 4. **Use types to eliminate `TypeOK` boilerplate.** Put range bounds directly in struct/constructor types (`count: 0..=MAX`, `Map<Proc, 0..N>`) — `spock` automatically enforces every reachable state against declared ranges (`State.count: 0..=MAX`) before running user invariants.
 
-## 2. Defeat Vacuous Passes With Mutation & Reachability Checks
+## 2. Model What Doesn't Look Like State
+
+A spec's state need not be a variable the code has. Many problems worth a model have none:
+
+| What the code has | What the model's state is |
+|---|---|
+| Requests that interleave, locks taken in a different order, a retry that arrives after the reply | where each process is: a program counter per process (`Map<Proc, Pc>`) |
+| Crashes, restarts, timeouts, a write that stops halfway | the same state, with one more action for each failure |
+| Messages that are lost, duplicated, reordered or delayed | the messages in flight, a `Set` or a `Seq`, with an action for each fault |
+| A deploy: old and new code that run at once, a migration that runs twice, a queue of work in the old format | a version per process or per item, and the migration as an action that can repeat |
+| A product or UI flow: sign-up, checkout, an approval chain | a status per user or per item |
+
+Some questions need no steps at all:
+
+- **A rule for every input**, below: a permission matrix, a pricing table, the combinations
+  of a set of feature flags.
+- **One rule implies another:** prove that one guard implies another, so the second is
+  redundant (the `implementation-simplification` skill's method).
+- **Two designs permit the same behavior:** `refines`, in
+  [`refinement-and-liveness.md`](refinement-and-liveness.md).
+
+Don't translate a pure function into spock to test it. A test of every input checks the real
+code, with no second copy to drift from it. A spec of a rule earns its place when the rule
+exists only as a design or a table, before there is code, or as one guard of a larger model.
+
+### Check a Rule for Every Input
+
+A model whose `next` never takes a step checks its invariants on each initial state, so make
+`init` give one initial state per input:
+
+```rust
+// Who may delete a document: a rule with no steps, checked for every input.
+
+const OWNER_MAY_DELETE_ARCHIVED: Bool;
+
+type Role = | Viewer | Editor | Owner
+
+struct Case {
+    role: Role,
+    archived: Bool,
+    shared: Bool,
+}
+
+fn may_delete(c: Case) -> Bool {
+    match c.role {
+        Owner => OWNER_MAY_DELETE_ARCHIVED || !c.archived,
+        Editor => !c.archived && !c.shared,
+        Viewer => false,
+    }
+}
+
+impl Case {
+    // One initial state for each input.
+    action init() -> Case {
+        let role = one_of({Viewer, Editor, Owner});
+        let archived = one_of({false, true});
+        let shared = one_of({false, true});
+        Case { role, archived, shared }
+    }
+
+    // No steps: the rule is checked on each initial state.
+    action next(self) -> Case {
+        require false;
+        self
+    }
+
+    // An archived document is never deleted.
+    fn archived_is_kept(self) -> Bool {
+        self.archived ==> !may_delete(self)
+    }
+}
+
+model all_inputs {
+    const OWNER_MAY_DELETE_ARCHIVED = false;
+    init = Case::init;
+    next = Case::next;
+    invariants = [Case::archived_is_kept];
+    deadlock = false;
+}
+
+model owner_override {
+    ..all_inputs;
+    const OWNER_MAY_DELETE_ARCHIVED = true;
+    expect = invariant(Case::archived_is_kept);
+}
+```
+
+`spock check` passes both models in hundredths of a second: `all_inputs` holds on all 12
+inputs, and `owner_override` breaks the rule at `role = Owner`, `archived = true`, as its
+`expect` says. Without `deadlock = false;`, the first input is reported as a deadlock,
+since no input has a step.
+For more inputs, add a `one_of` per field; the check visits each combination once.
+
+## 3. Defeat Vacuous Passes With Mutation & Reachability Checks
 
 A passing check or proof is worthless until you know the invariant can fail and the risky state is reachable:
 
@@ -37,7 +135,7 @@ Run `spock test` (or `spock check`, which grades the same way): the suite fails 
 2. **Assert non-trivial reachability.** Temporarily add an inverted invariant (`fn never_commits(self) -> Bool { !(all r: RM { self.rm[r] == Committed }) }`) to verify the protocol can reach completion rather than deadlocking or getting stuck under overly tight guards.
 3. **Guard against trivial `expect = ok` on traces.** In `spock trace` and `spock_trace`, always pair conformance checks with `--require-all-actions` / `--require-all-fields` (or `assert_diverges!` on negative tests) so omitting a field never silently passes.
 
-## 3. Choose the Right Verification Mode
+## 4. Choose the Right Verification Mode
 
 | Question | Mode | Why |
 |---|---|---|
@@ -48,7 +146,7 @@ Run `spock test` (or `spock check`, which grades the same way): the suite fails 
 
 Remember: finite `spock check` treats `Int` as signed 64-bit integers and exits `150` on overflow; `--symbolic` and `spock prove` use **mathematical unbounded integers (`Int`)** and never overflow, wrap, or saturate automatically (`I64_MAX + 1` evaluates to `9_223_372_036_854_775_808`, not `-9_223_372_036_854_775_808`). Explicitly model the production code's exact integer semantics (checked bounds, modular wrapping helper, or saturating clamp helper — see [`proofs-and-symbolic.md`](proofs-and-symbolic.md)) before claiming overflow, wrapping, or saturation is verified.
 
-## 4. Writing Strong Inductive Invariants (`spock prove`)
+## 5. Writing Strong Inductive Invariants (`spock prove`)
 
 Safety invariants are rarely inductive by themselves — `P` holds on reachable states, yet an unreachable pre-state satisfying `P` can step into `!P`. Follow this CTI loop:
 
@@ -67,7 +165,7 @@ Common inductive-strengthening archetypes:
 - **Monotonicity & non-negativity**: open integer counters (`count >= 0`, `epoch <= current_epoch`) are unconstrained in arbitrary pre-states unless stated explicitly.
 - **Disjoint ownership**: at most one worker holds a non-expired lease or lock token at the current epoch.
 
-## 5. Keeping `spock prove` Fast & Decidable (Avoiding Exit `15` `unknown`)
+## 6. Keeping `spock prove` Fast & Decidable (Avoiding Exit `15` `unknown`)
 
 - **Prefer quantifiers over unsupported set cardinalities.** On unbounded sets/maps in `spock prove`, `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are supported directly. For quorum or general reasoning, express uniqueness/intersection with `all` / `exists` quantifiers instead of arithmetic on `.len()`.
 - **Split long conjunctions into small named helpers** (`inductive = [State::inv_phase, State::inv_msgs, State::inv_owner]`) so obligations run cleanly in parallel and a failed obligation points straight to the weak conjunct.
@@ -75,7 +173,7 @@ Common inductive-strengthening archetypes:
 - **Inspect stubborn obligations** with `spock prove spec.spock --dump-smt` or try `--solver cvc5`.
 - **Remember unchecked rules**: `spock prove` skips `deadlock` and temporal `properties` (liveness, branching, past, probability), reporting them in `unchecked`; keep `deadlock = false;` in proof models and verify deadlock + liveness on finite instances with `spock check`.
 
-## 6. Model Hygiene Checklist Before Trusting Results
+## 7. Model Hygiene Checklist Before Trusting Results
 
 - [ ] Every action sets every changed field explicitly (`Self { ..self, ... }`) and splits non-atomic steps.
 - [ ] Every terminal model declares either `terminal = State::is_done;` (so unexpected deadlocks still fail) or `deadlock = false;`.
@@ -83,7 +181,7 @@ Common inductive-strengthening archetypes:
 - [ ] Every model with `expect = ok` has a companion bug variant (`expect = invariant(...)`) in the same `.spock` file run by `spock test`.
 - [ ] Any spec modeling production Rust code has at least one `spock_trace` or `spock trace` test with `--require-all-actions` / `--require-all-fields`.
 
-## 7. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)
+## 8. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)
 
 A curated, locally verified runnable subset (`18/18` passing models, including `tcommit_unbounded.spock` for `spock prove`) is bundled right here in [`examples/README.md`](examples/README.md).
 

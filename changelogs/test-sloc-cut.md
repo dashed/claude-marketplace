@@ -4,6 +4,12 @@ All notable changes to the test-sloc-cut skill in this marketplace will be docum
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- `references/behavior-oracle.md`: an optional third oracle for code with a state model. Each test's runs are checked against the model with `spock trace`, and the logged steps become arrows, compared per test and covered greedily as lines and arcs are. It finds what coverage can't (a failure path that runs only through shared exception handling, the steps of a process killed by SIGKILL), can't cut a test whose value is in its assertions, and comes from one pilot, whose numbers it gives and whose files (`notes/statechart/conformance/`) it links.
+- `SKILL.md`: a paragraph on the third oracle after the two-oracle table, a refusal in the synthesis table for a test that drives a logged arrow no surviving test drives, and the reference in the list.
+
 ## [1.2.2] - 2026-11-17
 
 ### Fixed
