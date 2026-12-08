@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-08
+
 ### Changed
 - spock 1.3.0: recalibrated for spock built from upstream `main` (`888a5fd`, past `v0.13.0`): `exists`, `Nat`, fixed-width integers, rooted `use`, `expect`-graded `check` and `prove` with JSON lines, `spock fmt`/`types`/`generate`, and branching, past and probability properties; `trace_to_mermaid.py` reads JSON lines (`--model`), the new trace kinds and fixed-width values, and says when spock stopped at the first broken rule; examples corpus re-verified `18/18`; the `notes/` specs and the P6 probe prototype in `notes/spock/diagrams/` moved to `exists` too, and give the same results
 - implementation-simplification 1.0.1: `dispatch_simplify.spock` uses `exists`, which spock `main` requires
@@ -902,7 +904,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/dashed/claude-marketplace/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/dashed/claude-marketplace/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/dashed/claude-marketplace/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/dashed/claude-marketplace/compare/v0.60.0...v0.61.0
