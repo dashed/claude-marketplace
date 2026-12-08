@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- statechart tests: the four failure paths of the command that no test ran (the temp folder or the worker can't be made, the report can't be read, `--out` fills while TLC runs), found by checking each test's runs against the command's lifecycle model with `spock trace`
+
 ## [0.64.0] - 2026-12-08
 
 ### Changed

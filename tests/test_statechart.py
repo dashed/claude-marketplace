@@ -8,12 +8,14 @@ output, so these tests need no TLC or Java. With TLA2TOOLS set to tla2tools.jar,
 test runs real TLC on each spec.
 
 The lifecycle tests replay the paths that TLC found in a model of the command
-(notes/statechart/): the command killed at each point, Ctrl-C, and a reader of stdout that
-goes away. After each, no process of the check may run and no folder of the command may stay.
+(notes/statechart/): the command killed at each point, Ctrl-C, a reader of stdout that goes
+away, and each step that can fail. After each, no process of the check may run and no folder
+of the command may stay.
 """
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import signal
@@ -260,11 +262,14 @@ def test_a_command_killed_while_it_starts_leaves_no_check_and_no_folders(
 @pytest.mark.parametrize(
     ("when", "said"),
     [
-        ("janitor-fails", os.strerror(11 if sys.platform.startswith("linux") else 35)),
+        ("janitor-fails", os.strerror(errno.EAGAIN)),
         ("janitor-dies", "The janitor process ended, so the command stopped the check."),
+        ("worker-fails", os.strerror(errno.EAGAIN)),
+        ("temp-fails", os.strerror(errno.EACCES)),
+        ("report-fails", os.strerror(errno.EIO)),
     ],
 )
-def test_a_command_whose_janitor_is_gone_stops_and_leaves_no_check_and_no_folders(
+def test_a_command_that_cannot_finish_a_step_exits_2_and_leaves_no_check_and_no_folders(
     when: str, said: str, tmp_path: Path
 ) -> None:
     args, env = slow_check(tmp_path)
@@ -303,6 +308,37 @@ def test_a_command_stopped_while_tlc_runs_leaves_no_check_and_no_folders(
     assert p.wait() == status
     assert settle(tmp_path) == []
     assert sorted(f.name for f in tmp_path.iterdir()) == ["tmp"]
+    assert list((tmp_path / "tmp").iterdir()) == []
+
+
+@lifecycle_only_posix
+def test_a_file_put_into_out_while_tlc_runs_keeps_the_command_from_writing(
+    tmp_path: Path,
+) -> None:
+    args, env = slow_check(tmp_path)
+    out = tmp_path / "out"
+    p = subprocess.Popen(
+        [sys.executable, str(COMMAND), *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, **env},
+    )
+    deadline = time.monotonic() + 10
+    while len(processes_naming(tmp_path)) < 3 and time.monotonic() < deadline:
+        time.sleep(0.1)
+    out.mkdir()
+    (out / "a.txt").write_text("")
+    stdout, stderr = p.communicate()
+    assert p.returncode == 2
+    assert stderr == (
+        f"{out / 'a.txt'} appeared while the check ran, so the command wrote nothing. "
+        "Pass --out with a new folder.\n"
+    )
+    assert stdout == ""
+    assert sorted(f.name for f in out.iterdir()) == ["a.txt"]
+    assert settle(tmp_path) == []
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["out", "tmp"]
     assert list((tmp_path / "tmp").iterdir()) == []
 
 
