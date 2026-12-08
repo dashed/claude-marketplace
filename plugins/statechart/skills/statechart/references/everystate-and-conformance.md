@@ -1,6 +1,6 @@
 # Native Engine (`everystate`), Simulation, & Conformance
 
-Reference for running `statechart` with native `everystate`, random simulation on huge specs, and JSONL trace conformance (`everystate --help`, `everystate conform -help`, `/Users/me/aaa/github/everystate/CONFORMANCE.md`).
+Reference for running `statechart` with native `everystate`, random simulation on huge specs, and JSONL trace conformance (`everystate --help`, `everystate conform -help`, [everystate's `CONFORMANCE.md`](https://github.com/mattzcarey/everystate/blob/main/CONFORMANCE.md)).
 
 ## 1. Engine Selection in `statechart` (`--engine`)
 

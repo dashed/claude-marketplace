@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
-WS = "\t\n\v\f\r                  　﻿"
+WS = "\t\n\v\f\r                  　\ufeff"
 """The characters in JavaScript's `\\s` and `String.prototype.trim()`."""
 
 WS_CLASS = "[" + re.escape(WS) + "]"

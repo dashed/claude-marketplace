@@ -68,7 +68,7 @@ class _Token:
 
 
 def _tokenize(text: str, fail: Callable[[int, str], StatechartError]) -> tuple[list[_Token], int]:
-    if text.startswith("﻿"):
+    if text.startswith("\ufeff"):
         raise fail(1, "The file starts with a byte order mark. Save it as UTF-8 without one.")
     tokens: list[_Token] = []
     line = 1

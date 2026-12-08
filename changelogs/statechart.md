@@ -4,6 +4,12 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.8] - 2026-12-07
+
+### Changed
+- `references/everystate-and-conformance.md` links to everystate's `CONFORMANCE.md` on GitHub, in place of a path on one machine.
+- `scripts/js.py` and `scripts/frontends/config.py` write the byte order mark as `"\ufeff"`, not as an invisible character. The strings are the same.
+
 ## [1.5.7] - 2026-12-07
 
 ### Fixed
