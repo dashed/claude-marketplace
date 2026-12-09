@@ -126,9 +126,10 @@ tests.
 **After the four tests.** 84 tests pass and 40 are skipped. 73 tests ran the command into
 the lifecycle, in 91 runs, and all 91 match the model. Each of the command's 20 steps is
 logged by some test, and each new case is in the greedy cover (10 tests), as each drives an
-arrow no other test drives. Two mutants of a scratch copy show the new tests can fail:
-without `shutil.rmtree(stage)` in `_run`'s `finally`, all four new failure cases fail
-(with the SIGINT test); with the `--out` message removed, only the new `--out` test fails.
+arrow no other test drives. Two mutants ([`mutants/`](mutants/)) show the new tests can
+fail: without `shutil.rmtree(stage)` in `_run`'s `finally` (`no-stage-cleanup.patch`), 6
+tests fail: the four new cases, the old `janitor-dies` case and the SIGINT test. With the
+`--out` message removed (`no-out-message.patch`), only the new `--out` test fails.
 
 ## Negative Controls
 
@@ -137,17 +138,19 @@ the rename (`READ_BEFORE_RENAME = false`): the 77 runs that publish output diver
 8, the read. The 10 that never publish match both orders. With the four new tests, 79 of
 the 91 runs diverge at line 8, and the 12 that never read the report match both orders.
 
-**Conformance in place of a sequence assertion.** The old read-after-rename bug, put back in
-a scratch copy of `statechart.py`:
+**Conformance in place of a sequence assertion.** The old read-after-rename bug, put back
+in `statechart.py` ([`mutants/read-after-rename.patch`](mutants/read-after-rename.patch)).
+A test fails with the conformance check when pytest fails it or one of its runs diverges:
 
-| | Tests that fail |
-|---|---|
-| The plain suite | 1 of 80: `test_report_is_read_before_dest_is_published`, written for this bug |
-| The suite with the conformance check | 62 of the 69 tests that run the command |
+| | Before the four tests | Now |
+|---|---|---|
+| The plain suite | 1 of 80: `test_report_is_read_before_dest_is_published`, written for this bug | 2 of 84: that test and the new `report-fails` case |
+| The suite with the conformance check | 62 of the 69 tests that run the command | 64 of the 73 tests that run the command, including both |
 
-Every test that publishes output now checks the order of the steps as well. The dedicated
-test still asserts a fact that the model doesn't: stdout has the report even when
-`--out/report.md` goes away.
+The first column came from a scratch copy that wasn't kept; the second comes from the
+patch, with the commands below. Every test that publishes output now checks the order of
+the steps as well. The dedicated test still asserts a fact that the model doesn't: stdout
+has the report even when `--out/report.md` goes away.
 
 ## What It Would Take to Keep
 
@@ -181,6 +184,35 @@ sed 's/READ_BEFORE_RENAME = true/READ_BEFORE_RENAME = false/' \
 for r in "$T"/*/run-*.jsonl; do
   spock trace "$B/traced.spock" "$r" --root "$B" >/dev/null 2>&1; echo $?
 done | sort | uniq -c   # 14 is a run that diverges
+```
+
+Run the suite against the mutants, in a scratch worktree. With the tracer on, the first
+gives both rows of the table: the plain suite's failures, and the tests with a run that
+diverges.
+
+```sh
+R=$PWD P=$PWD/notes/statechart/conformance/mutants
+W=$(mktemp -d)/mutant M=$(mktemp -d)
+git worktree add --detach "$W" HEAD
+cd "$W"
+git apply "$P/read-after-rename.patch"
+PYTHONPATH=$R/notes/statechart/conformance/tracer LIFECYCLE_TRACES=$M \
+  uv run --config-file /dev/null --locked pytest tests/test_statechart.py --no-cov \
+  -p lifecycle_trace_plugin -q | tail -1   # 2 failed
+for d in "$M"/*/; do
+  for r in "$d"run-*.jsonl; do
+    [ -e "$r" ] || continue
+    spock trace "$R/notes/statechart/spock/traced.spock" "$r" >/dev/null 2>&1 \
+      || { echo "$d"; break; }
+  done
+done | wc -l                               # 64 tests with a run that diverges
+git apply -R "$P/read-after-rename.patch"
+for m in no-stage-cleanup no-out-message; do   # 6 failed, then 1 failed
+  git apply "$P/$m.patch"
+  uv run --config-file /dev/null --locked pytest tests/test_statechart.py --no-cov -q | tail -1
+  git apply -R "$P/$m.patch"
+done
+cd "$R" && git worktree remove "$W"
 ```
 
 Redraw the model's arrows (140 spock runs, about 11 s):

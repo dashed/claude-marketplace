@@ -1,0 +1,12 @@
+diff --git a/plugins/statechart/skills/statechart/scripts/statechart.py b/plugins/statechart/skills/statechart/scripts/statechart.py
+index 59c22b4..dcdf199 100755
+--- a/plugins/statechart/skills/statechart/scripts/statechart.py
++++ b/plugins/statechart/skills/statechart/scripts/statechart.py
+@@ -262,7 +262,6 @@ def _run(
+         if worker is not None and worker.returncode is None:
+             kill_group(worker.pid)
+             worker.wait()
+-        shutil.rmtree(stage, ignore_errors=True)
+         shutil.rmtree(tmp, ignore_errors=True)
+         if janitor is not None:
+             janitor.kill()

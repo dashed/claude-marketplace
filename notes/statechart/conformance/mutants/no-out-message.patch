@@ -1,0 +1,21 @@
+diff --git a/plugins/statechart/skills/statechart/scripts/statechart.py b/plugins/statechart/skills/statechart/scripts/statechart.py
+index 59c22b4..2432426 100755
+--- a/plugins/statechart/skills/statechart/scripts/statechart.py
++++ b/plugins/statechart/skills/statechart/scripts/statechart.py
+@@ -247,14 +247,8 @@ def _run(
+             os.makedirs(os.path.dirname(dest), exist_ok=True)
+             try:
+                 _rename(done, dest)
+-            except OSError as error:
+-                if not os.path.isdir(dest) or not os.listdir(dest):
+-                    raise
+-                first = sorted(os.listdir(dest), key=js.text_key)[0]
+-                raise _CommandError(
+-                    f"{os.path.join(out, first)} appeared while the check ran, so the command "
+-                    "wrote nothing. Pass --out with a new folder."
+-                ) from error
++            except OSError:
++                raise
+             _print(report + f"\nWrote {out}\n".encode())
+             return verdict
+         return 2

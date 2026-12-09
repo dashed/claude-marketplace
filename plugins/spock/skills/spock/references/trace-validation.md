@@ -60,7 +60,7 @@ records a real implementation's post-states as NDJSON, pipes them into
 A test suite that already drives the code can record a trace of every run and check each
 one. Then every test that reaches the code checks the order of its steps, not only the test
 written for one order. In a [pilot](https://github.com/dashed/claude-marketplace/tree/master/notes/statechart/conformance) on a command that runs as three processes, an old ordering
-bug put back failed 1 of its 80 tests; with each run checked by `spock trace`, 62 of the 69
+bug put back failed 2 of its 84 tests; with each run checked by `spock trace`, 64 of the 73
 tests that ran the command failed.
 
 - **One file per run.** Give each test its own trace folder, for example with an autouse

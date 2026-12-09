@@ -61,8 +61,8 @@ The fact matrix and branch coverage miss behavior in two places:
 ## A Side Effect: Stronger Tests
 
 Checking every run against the model makes each test that reaches the code an order check.
-In the pilot, an old ordering bug put back failed 1 of 80 tests without the check and 62 of
-the 69 tests that ran the command with it. Keep the check in CI only if the code logs its
+In the pilot, an old ordering bug put back failed 2 of 84 tests without the check and 64 of
+the 73 tests that ran the command with it. The bug is a patch in the pilot's `mutants/`. Keep the check in CI only if the code logs its
 own steps and spock runs there.
 
 ## The Pilot
