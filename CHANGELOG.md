@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-11
+
 ### Added
+- spock 1.5.0: `references/traits-and-composition.md` and a `store` / `acked_writes` example for spock 0.16.0's traits, generics, `&self`/`self` linearity and selective imports; `trace_to_mermaid.py` draws `possibly` witnesses and reads merged stdout and stderr
+- `notes/spock/reductions/`: a spock 0.16.0 counterexample that partial-order reduction makes longer than the shortest, with wrong step names, and the `--exact` workaround
 - spock 1.4.0: `references/effective-specs-and-proofs.md` covers what to model when the code shows no state, and checking a rule for every input with a model that takes no steps; `references/trace-validation.md` covers recording and checking every run of a test suite: what to log, where spock places hidden steps, counting only logged steps, and a negative control
 - test-sloc-cut 1.3.0: `references/behavior-oracle.md`, an optional third oracle for code with a state model, which compares the model's arrows each test drives, from `spock trace` of each test's runs
 - statechart tests: the four failure paths of the command that no test ran (the temp folder or the worker can't be made, the report can't be read, `--out` fills while TLC runs), found by checking each test's runs against the command's lifecycle model with `spock trace`
 - `notes/statechart/conformance/`: that pilot, a third oracle for cutting tests. A tracer logs each test's runs of the statechart command without changing its code, `notes/statechart/spock/traced.spock` is the lifecycle model with the steps no process logs made hidden, and `analyze.py` maps the matched runs onto the model's arrows per test; the README gives the results, a negative control, and the commands to re-run both
+
+### Changed
+- spock 1.5.0: recalibrated for spock 0.16.0 (`main` at `fb6b99b`): `spock check` replaces the removed `spock test`, `use lib::other` module paths, the default state-space reductions and `--exact`, JSON lines on stderr, `spock init`/`lsp`, `possibly_fair`, `spock_trace` `turmoil`, Tear bridges and the test-runner packages; `--json-out` (listed in the 0.16.0 release notes but not in the binary) isn't documented
+- statechart 1.5.9, abstraction-discovery 1.0.2, implementation-simplification 1.0.2: `spock check` in place of `spock test`; their example suites pass on spock 0.16.0 with the same counts
+- `notes/`: the spock suites run with `spock check`, re-checked on spock 0.16.0; READMEs that list exact state counts say so, since the default search now reports fewer
 
 ## [0.64.0] - 2026-12-08
 
@@ -910,7 +919,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/dashed/claude-marketplace/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/dashed/claude-marketplace/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/dashed/claude-marketplace/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/dashed/claude-marketplace/compare/v0.61.0...v0.62.0
