@@ -24,11 +24,9 @@ pairs, which changes no entry, and a new map key that sorts ahead of old ones.
 invariant is that a reader who replays each box's lines has the real value, order included:
 
 ```console
-$ spock test --no-cache notes/spock/trace_to_mermaid
-ok    notes/spock/trace_to_mermaid/diff_only.spock fixed (596 distinct, 0.09 s)
-ok    notes/spock/trace_to_mermaid/diff_only.spock bug_no_replay_guard (invariant(State::reader_rebuilds_value), 0.02 s)
-ok    notes/spock/trace_to_mermaid/diff_only.spock bug_no_removed_lines (invariant(State::reader_rebuilds_value), 0.03 s)
-ok    notes/spock/trace_to_mermaid/diff_only.spock witness_entries (invariant(State::never_entries), 0.02 s)
+$ spock check --quiet --no-cache notes/spock/trace_to_mermaid
+....
+🖖 4 models: 4 passed, 0 failed (0.20 s)
 ```
 
 `bug_no_replay_guard` is the first draft of the fix, which printed entries for any two lists of

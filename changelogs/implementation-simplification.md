@@ -4,6 +4,11 @@ All notable changes to the implementation-simplification skill in this marketpla
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.0.2] - 2026-12-11
+
+### Changed
+- `references/examples/redundant_guards/README.md` runs `spock check`, which replaced `spock test` in spock 0.14.0. All `7/7` models pass with spock 0.16.0, with the same counts.
+
 ## [1.0.1] - 2026-12-08
 
 ### Fixed

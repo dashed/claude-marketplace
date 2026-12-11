@@ -2,7 +2,7 @@
 
 Spock specifications extracted directly from [SKILL.md](../../../plugins/code-walkthrough/skills/code-walkthrough/SKILL.md), [references/state-models.md](../../../plugins/code-walkthrough/skills/code-walkthrough/references/state-models.md), and [references/template-shell.html](../../../plugins/code-walkthrough/skills/code-walkthrough/references/template-shell.html) covering client-side JS state machines (Mermaid queue, theme persistence, source-link SHA resolution, `splitLines` highlighter chunking) and the Phases 0–6 authoring pipeline.
 
-All specs run cleanly via `spock test --no-cache notes/code-walkthrough/spock` (**`14/14` models passed, `0` failed**).
+All specs run cleanly via `spock check --no-cache notes/code-walkthrough/spock` (**`14/14` models passed, `0` failed**; re-checked with spock 0.16.0, `fb6b99b`, on 2026-12-11). State counts below are exact: since 0.16.0 the default search reports fewer (`fixed_source_links` 5 instead of 41) unless you pass `--exact`.
 
 ## Modules & Verified Properties
 
@@ -28,7 +28,7 @@ All specs run cleanly via `spock test --no-cache notes/code-walkthrough/spock` (
 ## Re-run Commands
 
 ```sh
-spock test --no-cache notes/code-walkthrough/spock
+spock check --no-cache notes/code-walkthrough/spock
 spock prove --no-cache notes/code-walkthrough/spock/split_lines.spock --model unbounded_balanced_input
 spock prove --no-cache notes/code-walkthrough/spock/split_lines.spock --model unbounded_close_at_eof
 spock prove --no-cache notes/code-walkthrough/spock/pipeline.spock --model unbounded_proof

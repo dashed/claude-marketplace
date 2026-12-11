@@ -9,7 +9,7 @@
 
 ## Verified Results
 
-Observed `spock test --no-cache notes/implementation-simplification/workflow`: **`5 models: 5 passed, 0 failed (1.07 s)`**:
+Observed `spock test --no-cache notes/implementation-simplification/workflow`: **`5 models: 5 passed, 0 failed (1.07 s)`** (re-checked with spock 0.16.0, `fb6b99b`, on 2026-12-11: same result; `spock test` is now `spock check`):
 
 - `bounded_check`: **`ok (52 distinct, 0.02 s)`** — checks all 5 safety invariants (`no_vacuous_deletion`, `no_unverified_deletion`, `no_unmodeled_boundary_deletion`, `fresh_approval_in_default_mode`, `deleted_means_measured`), `revision_monotonic`, terminal states, and `deadlock = true` for `revision <= 2`.
 - `unbounded_proof`: **`ok (proved 169/169 obligations, 1.07 s)`** (`spock prove`: **`169/169 obligations in 0.70 s`**) — leaves `type Target;` unbound and proves all 5 safety invariants plus `revision_monotonic` inductively across arbitrary `Target` domains and unbounded `revision` counts.
@@ -20,6 +20,6 @@ Observed `spock test --no-cache notes/implementation-simplification/workflow`: *
 ## Re-run Commands
 
 ```sh
-spock test --no-cache notes/implementation-simplification/workflow
+spock check --no-cache notes/implementation-simplification/workflow
 spock prove --no-cache notes/implementation-simplification/workflow/workflow.spock --model unbounded_proof
 ```

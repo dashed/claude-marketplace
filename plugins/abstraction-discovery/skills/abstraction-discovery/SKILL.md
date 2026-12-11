@@ -64,7 +64,7 @@ Verify candidates before touching production code:
    - Remember: `spock check --symbolic` and `spock prove` use **mathematical unbounded `Int`**, never machine 64-bit wrapping/saturation; model overflow bounds, wrapping, or saturation explicitly before claiming integer arithmetic is verified.
    - When `spock prove` fails, distinguish all **4 CTI triage outcomes** before deciding whether to revise the design or strengthen `inductive`: (1) reachable safety bug, (2) reachable false `inductive` helper, (3) `unreachable within N steps` (unresolved beyond depth `N`, NOT proven impossible), and (4) genuinely unreachable CTI.
 3. **Deadlock, cancellation, & liveness check:** `spock prove` and `--symbolic` skip deadlock and liveness (`Temporal`) rules. Explicitly verify on finite models (with `statechart` or `spock check` without `symmetry`) that centralization introduces no deadlock, lock-ordering cycle, starvation, or stuck cancellation-drain state.
-4. **Mandatory mutation check:** break the candidate design on purpose (e.g., `const NAIVE_DROP = true; expect = invariant(...)`) to verify the safety and refinement checks actually fail (`expect` caught by `spock test`).
+4. **Mandatory mutation check:** break the candidate design on purpose (e.g., `const NAIVE_DROP = true; expect = invariant(...)`) to verify the safety and refinement checks actually fail (`expect` graded by `spock check`).
 5. **Approval Gate:** in default mode, present the candidate(s), before/after metrics, Displacement Ledger, and verification results, and **wait for user approval** before editing code.
 
 ### Stage 4 — Enforce, Delete, & Bind

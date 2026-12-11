@@ -14,7 +14,7 @@ Prefer the **`spock`** skill over TLA+ / `statechart` when you do not need a Mer
 - **Unbounded safety proofs (`spock prove`)**: bugs appear only beyond small finite constants (`N = 4+`, arbitrary items/workers/leases) and you want an inductive proof across all sizes rather than fixed-bound enumeration.
 - **Symbolic & extreme-integer arithmetic (`spock check --symbolic`)**: checking large integer thresholds, timeouts (`Duration::MAX`), or overflow/wraparound/saturation properties that finite enumeration must shrink away. Because `--symbolic` and `spock prove` use **mathematical unbounded integers (`Int`)** rather than machine integers, explicitly model the production code's overflow bounds, modular wrapping, or saturating clamp semantics in the spec before claiming overflow, wraparound, or saturation is verified.
 - **Continuous Rust test conformance (`spock_trace` + `tracing::Layer` + coverage gates)**: asserting inside `cargo test` or simulation suites that runtime executions match a spec and cover every action and field (`--require-all-actions`, `--require-all-fields`, exit `16`).
-- **Typed refinement & CI spec suites (`refines`, `spock test`)**: ensuring two implementations refine one canonical spec and running fast natively compiled model + proof regression suites in CI.
+- **Typed refinement, fault-model matrices & CI spec suites (`refines`, traits, `spock check`)**: ensuring two implementations refine one canonical spec, checking one protocol against every implementation of a trait (an honest store, a lossy one), and running fast natively compiled model + proof regression suites in CI.
 
 ## References
 

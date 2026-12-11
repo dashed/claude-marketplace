@@ -1,6 +1,6 @@
 {
   "name": "implementation-simplification",
-  "version": "1.0.1+codex.ea267169d9be",
+  "version": "1.0.2+codex.aee20acb7fd2",
   "description": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate states, shallow wrappers, and premature abstractions using subtractive verification with `statechart` and `spock` (falling back to compiler/tests only for trivial local dead code). Defaults to propose-and-verify with a Deletion Ledger before editing code.",
   "author": {
     "name": "Alberto Leal"

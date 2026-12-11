@@ -75,4 +75,4 @@ To check the models again (with `TLA2TOOLS` or mise for TLC):
 
 [`spock/README.md`](spock/README.md) extends these TLA+ models in `.spock` with unbounded EPR proofs (`336/336` obligations for `Assume_*` sensitivity, `22/22` for streaming 2-bucket group color detection, `160/160` and `164/164` for chart-state marks under the current and fixed rules), exhaustive engine/fallback routing checks (`24,577` states), lifecycle parity checks, and regression bug detection (`SC-1`, `SC-2`):
 
-- `spock test --no-cache notes/statechart/spock` (`27/27` models passing)
+- `spock check --no-cache notes/statechart/spock` (`28/28` models passing with spock 0.16.0, `fb6b99b`, on 2026-12-11)

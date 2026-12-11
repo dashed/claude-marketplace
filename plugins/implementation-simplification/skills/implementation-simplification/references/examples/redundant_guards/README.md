@@ -26,13 +26,13 @@ Observed verdict (`exit 0`): **`TLC reached 14 states and 25 steps. The chart dr
 We define the minimal intended contract in [`dispatch_contract.spock`](dispatch_contract.spock) (`queued`, `running`, `done`, omitting `active_jobs`), then verify deletions in [`dispatch_simplify.spock`](dispatch_simplify.spock):
 
 ```sh
-spock test --no-cache .
+spock check --no-cache .
 spock prove --no-cache dispatch_contract.spock --model unbounded
 spock prove --no-cache dispatch_simplify.spock --model implication_unbounded_proof
 spock prove --no-cache dispatch_simplify.spock --model simplified_unbounded_proof
 ```
 
-Observed results (`spock test --no-cache .`: **`7 models: 7 passed, 0 failed (0.05 s)`**):
+Observed results (`spock check --no-cache .` with spock 0.16.0: **`7 models: 7 passed, 0 failed (0.02 s)`**, the same counts as on 0.13):
 
 - [`dispatch_contract.spock`](dispatch_contract.spock) `unbounded`: **`proved 15/15 obligations (0.01 s)`** (`spock prove`: `0.00 s`) across arbitrary `Worker` and `Job` domains.
 - `witness_complete_reachable`: **`ok (invariant(State::never_completed), 0.03 s)`** — proves `complete` fires cleanly (non-vacuity witness).

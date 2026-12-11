@@ -4,6 +4,11 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.9] - 2026-12-11
+
+### Changed
+- `SKILL.md`: the `spock` cross-route names traits (one protocol checked against every implementation of a part) and `spock check`, which replaced `spock test` in spock 0.14.0.
+
 ## [1.5.8] - 2026-12-07
 
 ### Changed

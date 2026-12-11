@@ -16,7 +16,7 @@
 
 ### 2. Spock finite, unbounded proof, & mutation checks (`workflow.spock`)
 - Spec: [`workflow/workflow.spock`](workflow/workflow.spock)
-- Observed `spock test --no-cache notes/abstraction-discovery/workflow`: `3 models: 3 passed, 0 failed`:
+- Observed `spock test --no-cache notes/abstraction-discovery/workflow`: `3 models: 3 passed, 0 failed` (re-checked with spock 0.16.0, `fb6b99b`, on 2026-12-11: same result; `spock test` is now `spock check`):
   - `bounded_check`: **`ok, 42 distinct`**, verifies safety + terminal states + `revision_monotonic` step property.
   - `unbounded_proof`: **`ok, proved 94/94 obligations`**, leaves `type Candidate;` unbound and proves `no_wrapper_accretion`, `no_unverified_enforce`, `fresh_approval_in_default_mode`, `enforced_means_deleted_and_bound`, and `revision_monotonic` across arbitrary candidate sets and unbounded revision counts (`spock prove --no-cache`: `94/94 obligations in 1.48 s`).
   - `bug_stale_approval`: **`ok, invariant(State::fresh_approval_in_default_mode)`** (`47 distinct states, depth 8`) — when `RESET_ON_REVISE = false` leaves `approved_flag` set across `enforce_blocked_revise`, a revised revision-2 candidate skips `AwaitApproval` and enters `Enforce` with stale revision-1 approval.
@@ -30,6 +30,6 @@ uv run --no-config --quiet --script plugins/statechart/skills/statechart/scripts
   --view notes/abstraction-discovery/workflow/view.py \
   --out /tmp/ad-workflow-out
 
-spock test --no-cache notes/abstraction-discovery/workflow
+spock check --no-cache notes/abstraction-discovery/workflow
 spock prove --no-cache notes/abstraction-discovery/workflow/workflow.spock --model unbounded_proof
 ```

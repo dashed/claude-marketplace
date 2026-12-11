@@ -23,12 +23,12 @@ Observed verdict (`exit 1`): **`TLC reached 28 states and 63 steps. The chart dr
 Instead of piling extra `if in_use > 0` guards onto callers, we specify the **intended caller contract** in [`abstract_pool.spock`](abstract_pool.spock) (`held: Set<(Worker, Permit)>` enforcing exclusive permit ownership and at-most-one permit per worker) and verify a single-owner pool candidate in [`scoped_permit_pool.spock`](scoped_permit_pool.spock) with explicit cancellation drain (`pool_free`, `active`, `draining`):
 
 ```sh
-spock test --no-cache .
+spock check --no-cache .
 spock prove --no-cache abstract_pool.spock --model unbounded
 spock prove --no-cache scoped_permit_pool.spock --model unbounded_proof
 ```
 
-Observed results (`spock test --no-cache`: **`5 models: 5 passed, 0 failed (0.05 s)`**):
+Observed results (`spock check --no-cache .` with spock 0.16.0: **`5 models: 5 passed, 0 failed (0.07 s)`**, the same counts as on 0.13):
 
 - [`abstract_pool.spock`](abstract_pool.spock) `unbounded`: **`proved 8/8 obligations (0.01 s)`** for arbitrary `Worker` and `Permit` sets (`spock prove`: `0.00 s`).
 - `finite_refines`: **`ok (6 distinct, 0.04 s)`** — checks `exclusive_ownership`, `no_premature_reuse`, and symmetric refinement `refines = [abstract_pool::main via State::as_abstract]` (canceling moves `(w, p)` from `active` to `draining` without changing `active | draining`, stuttering cleanly on the abstract contract).
