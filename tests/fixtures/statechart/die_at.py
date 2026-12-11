@@ -60,8 +60,8 @@ class Dying(real):
 
 
 setattr(subprocess, "Popen", Dying)
-os.mkdir = mkdir
-builtins.open = open_
+setattr(os, "mkdir", mkdir)
+setattr(builtins, "open", open_)
 sys.path.insert(0, os.path.dirname(script))
 sys.argv = [script, *args]
 runpy.run_path(script, run_name="__main__")
