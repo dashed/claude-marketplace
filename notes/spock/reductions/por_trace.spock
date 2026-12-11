@@ -1,0 +1,46 @@
+// Two counters raised by independent actions. The invariant breaks when `a` reaches 2, so the
+// shortest behavior raises `a` twice. Under spock 0.16.0's default partial-order reduction the
+// counterexample also raises `b` three times, and every step is named `inc_a`.
+
+struct State {
+    a: 0..=3,
+    b: 0..=3,
+}
+
+impl State {
+    action init() -> State {
+        State { a: 0, b: 0 }
+    }
+
+    action inc_a(self) -> State {
+        require self.a < 3;
+        Self {
+            ..self,
+            a: self.a + 1,
+        }
+    }
+
+    action inc_b(self) -> State {
+        require self.b < 3;
+        Self {
+            ..self,
+            b: self.b + 1,
+        }
+    }
+
+    action next(self) -> State {
+        any { self.inc_a(), self.inc_b(), }
+    }
+
+    fn a_below_two(self) -> Bool {
+        self.a < 2
+    }
+}
+
+model bug {
+    init = State::init;
+    next = State::next;
+    invariants = [State::a_below_two];
+    deadlock = false;
+    expect = invariant(State::a_below_two);
+}
