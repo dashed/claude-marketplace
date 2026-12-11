@@ -24,6 +24,7 @@ A spec's state need not be a variable the code has. Many problems worth a model 
 |---|---|
 | Requests that interleave, locks taken in a different order, a retry that arrives after the reply | where each process is: a program counter per process (`Map<Proc, Pc>`) |
 | Crashes, restarts, timeouts, a write that stops halfway | the same state, with one more action for each failure |
+| A dependency that may fail (a store, a network, a disk) and that the code reaches through an interface | a `trait` with an implementation that never fails and one for each failure, and the state's field `any Trait`: every model is checked once per implementation ([`traits-and-composition.md`](traits-and-composition.md)) |
 | Messages that are lost, duplicated, reordered or delayed | the messages in flight, a `Set` or a `Seq`, with an action for each fault |
 | A deploy: old and new code that run at once, a migration that runs twice, a queue of work in the old format | a version per process or per item, and the migration as an action that can repeat |
 | A product or UI flow: sign-up, checkout, an approval chain | a status per user or per item |
@@ -131,7 +132,7 @@ model bug_missing_lock {
 }
 ```
 
-Run `spock test` (or `spock check`, which grades the same way): the suite fails unless `bug_missing_lock` actually breaks `State::safe`. Keep bug models finite: `spock prove` never grades a counterexample to induction as an expected violation. Give a bug model only the rule it expects to break; a second temporal property left in `unchecked` fails the grade.
+Run `spock check` (`spock test` is gone since 0.14.0): the suite fails unless `bug_missing_lock` actually breaks `State::safe`. Keep bug models finite: `spock prove` never grades a counterexample to induction as an expected violation. Give a bug model only the rule it expects to break; a second temporal property left in `unchecked` fails the grade.
 2. **Assert non-trivial reachability.** Temporarily add an inverted invariant (`fn never_commits(self) -> Bool { !(all r: RM { self.rm[r] == Committed }) }`) to verify the protocol can reach completion rather than deadlocking or getting stuck under overly tight guards.
 3. **Guard against trivial `expect = ok` on traces.** In `spock trace` and `spock_trace`, always pair conformance checks with `--require-all-actions` / `--require-all-fields` (or `assert_diverges!` on negative tests) so omitting a field never silently passes.
 
@@ -178,7 +179,7 @@ Common inductive-strengthening archetypes:
 - [ ] Every action sets every changed field explicitly (`Self { ..self, ... }`) and splits non-atomic steps.
 - [ ] Every terminal model declares either `terminal = State::is_done;` (so unexpected deadlocks still fail) or `deadlock = false;`.
 - [ ] Temporal properties never share a model with `symmetry` or `view` (check safety with symmetry, liveness without it).
-- [ ] Every model with `expect = ok` has a companion bug variant (`expect = invariant(...)`) in the same `.spock` file run by `spock test`.
+- [ ] Every model with `expect = ok` has a companion bug variant (`expect = invariant(...)`) in the same `.spock` file run by `spock check`.
 - [ ] Any spec modeling production Rust code has at least one `spock_trace` or `spock trace` test with `--require-all-actions` / `--require-all-fields`.
 
 ## 8. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)

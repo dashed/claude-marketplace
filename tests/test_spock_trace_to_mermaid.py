@@ -869,3 +869,46 @@ def test_fixed_width_integers_print_as_spock_prints_them() -> None:
     assert ttm.format_value({"type": "u8", "value": 1}) == "{type: u8, value: 1}"
     out = _render_json((MAIN / "check.jsonl").read_text(), model="tries_wrap", diff_only=True)
     assert 'state "Step 4<br/>tries = 0u8" as S4' in out
+
+
+V016 = FIXTURES / "v0.16"
+
+
+def test_merged_stdout_and_stderr_skip_spock_notes() -> None:
+    """spock 0.16 writes notes, diagnostics and errors on stderr as JSON lines under --json.
+
+    The fixture is `spock check specs/fair_recovery.spock --json 2>&1` from upstream
+    `fb6b99b`, answered from the cache, so a note line comes before each report.
+    """
+    raw = (V016 / "fair_recovery.jsonl").read_text()
+    assert any(json.loads(line).get("kind") == "note" for line in raw.splitlines())
+    out = _render_json(raw, model="unfair_parking")
+    assert "fair_park" in out
+
+    error = json.dumps({"kind": "error", "message": "no models named `x` found", "version": 1})
+    with pytest.raises(ttm.TraceError, match="only spock notes, diagnostics or errors"):
+        ttm.parse_input(error)
+    with pytest.raises(ttm.TraceError, match="only spock notes, diagnostics or errors"):
+        ttm.parse_input(error + "\n" + error)
+
+
+def test_a_passing_possibly_report_draws_its_witness() -> None:
+    raw = (V016 / "fair_recovery.jsonl").read_text()
+    fair = _render_json(raw, model="fair")
+    assert "%% witness for fair_repair: one example, not every path" in fair
+    assert "S0 --> S1 : move_to(2)" in fair
+    assert "where a fair run can go on" in fair
+    assert "classDef breaks" not in fair
+
+    ordinary = _render_json(raw, model="ordinary")
+    assert "a shortest path from Init to a state it asks for" in ordinary
+    assert "fair run" not in ordinary
+
+    diagram = ttm.parse_input(raw, model="fair", witness="State::fair_repair")
+    assert diagram.comments[-1] == "witness for fair_repair: one example, not every path"
+    with pytest.raises(ttm.TraceError, match="no witness named 'State::nope'"):
+        ttm.parse_input(raw, model="fair", witness="State::nope")
+    with pytest.raises(ttm.TraceError, match="no trace steps to render"):
+        ttm.parse_input(raw, model="plant")
+    with pytest.raises(ttm.TraceError, match="--witness picks a report's witness"):
+        ttm.parse_input('{"state": {"x": 0}}', witness="State::p")

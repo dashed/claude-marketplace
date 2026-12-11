@@ -1600,7 +1600,7 @@
     },
     {
       "name": "statechart",
-      "version": "1.5.8",
+      "version": "1.5.9",
       "source": "./plugins/statechart",
       "description": "Check a TLA+ model of a system that moves between states (a product flow, a protocol, a service) with TLC or everystate, and draw it as a Mermaid statechart in the reader's words, with the shortest path to each state that breaks a rule. Use when the user runs /statechart, asks to model-check a state machine or protocol with TLA+, or wants a bug shown as a path through states. Python, run with uv; adapted from Lauren Tan's pstack (Cursor).",
       "author": {
@@ -1627,9 +1627,9 @@
     },
     {
       "name": "spock",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "source": "./plugins/spock",
-      "description": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
+      "description": "Write, check, prove, and debug .spock specs with spock 0.16, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking one spec against every implementation of a trait, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
       "author": {
         "name": "Leo Ostera"
       },
@@ -1651,7 +1651,7 @@
     },
     {
       "name": "abstraction-discovery",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "source": "./plugins/abstraction-discovery",
       "description": "Orchestrate `statechart` and `spock` to discover, verify, and enforce higher-level abstractions that eliminate entire classes of bugs rather than adding piecemeal guards. Use when multiple bugs share state/lifecycle coupling, multiple writers or cleanup paths contend on one resource, callers repeatedly enforce protocol invariants, parallel implementations drift, or the user asks for verification-guided redesign. Defaults to propose-and-verify before editing code.",
       "author": {
@@ -1677,7 +1677,7 @@
     },
     {
       "name": "implementation-simplification",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "source": "./plugins/implementation-simplification",
       "description": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate states, shallow wrappers, and premature abstractions using subtractive verification with `statechart` and `spock` (falling back to compiler/tests only for trivial local dead code). Defaults to propose-and-verify with a Deletion Ledger before editing code.",
       "author": {

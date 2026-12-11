@@ -1,31 +1,39 @@
 # Spock Language Reference
 
-Verified against spock `main` at `888a5fd` (`crates/spock_syntax/src/lexer.rs`, RFD0001, RFD0018, RFD0019, RFD0020). The 0.13.0 release has no `exists`, `Nat` or rooted `use`. See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table.
+Verified against spock 0.16.0, built from `main` at `fb6b99b` (`crates/spock_syntax/src/lexer.rs` and `parser.rs`, RFD0001, RFD0018, RFD0019, RFD0020, and the tests of traits, generics, closures, text and floats). `String`, `Char`, floats and closures are in `main` after the 0.16.0 tag, not in the release. See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table, and [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports.
 
 ## Lexical Structure & Keywords
 
 - Comments: `// line comments` and nested `/* block comments */`.
 - Identifiers: `[A-Za-z][A-Za-z0-9_]*` or `_[A-Za-z0-9_]+`; bare `_` is a wildcard pattern/argument placeholder.
 - Integer literals: decimal digits with optional `_` separators (`1_000_000`), and an optional fixed-width suffix (`255u8`, `-128i8`, `18446744073709551615u64`).
-- **Reserved keywords**: `action`, `all`, `any`, `as`, `choose`, `const`, `else`, `exists`, `false`, `fn`, `for`, `if`, `impl`, `in`, `let`, `match`, `model`, `require`, `self`, `Self`, `spec`, `struct`, `true`, `type`, `use`. A spec that names something `exists` must rename it.
+- Float literals (`main`): `1.5f32`, `0.5f16`, `1.0f8`; an unsuffixed `1.5` takes the type expected where it stands, else `f64`. Strings `"hi🖖"` and chars `'a'`, `'\u{65E5}'` (`main`).
+- **Reserved keywords**: `action`, `all`, `any`, `as`, `choose`, `const`, `else`, `exists`, `false`, `fn`, `for`, `if`, `impl`, `in`, `let`, `match`, `model`, `require`, `self`, `Self`, `spec`, `struct`, `trait`, `true`, `type`, `use`. A spec that names something `exists` or `trait` must rename it.
 - **Contextual keyword**: `via` (reserved only inside `refines = [spec via mapping];`).
 
 ## Grammar Summary
 
 ```ebnf
-file        = { use | spec | const | type | struct | impl | fn | action | model } ;
-use         = "use" IDENT { "/" IDENT } [ "as" IDENT ] ( "{" { given } "}" | ";" ) ;
+file        = { use | spec | const | type | struct | trait | impl | fn | action | model } ;
+use         = "use" IDENT { "::" IDENT } [ "as" IDENT ] ( "{" { given } "}" | ";" )
+            | "use" IDENT { "::" IDENT } "::" ( IDENT [ "as" IDENT ] | "*"
+                  | "{" IDENT [ "as" IDENT ] { "," IDENT [ "as" IDENT ] } "}" ) ";" ;
+generics    = "<" IDENT { "," IDENT } ">" ;
 given       = "type" IDENT "=" type_expr ";" | "const" IDENT "=" expr ";" ;
 spec        = "spec" IDENT "{" { "init" "=" path ";" | "next" "=" path ";" | "fairness" "=" expr ";" } "}" ;
 const       = "const" IDENT ":" type_expr [ "=" expr ] ";" ;
 type        = "type" IDENT ";"                                   (* abstract atoms *)
-            | "type" IDENT "=" [ "|" ] ctor { "|" ctor } [ ";" ] (* variant *)
-            | "type" IDENT "=" type_expr ";" ;                   (* alias *)
+            | "type" IDENT [ generics ] "=" [ "|" ] ctor { "|" ctor } [ ";" ] (* variant *)
+            | "type" IDENT [ generics ] "=" type_expr ";" ;      (* alias *)
 ctor        = IDENT [ "{" fields "}" | "(" type_expr { "," type_expr } ")" ] ;
-struct      = "struct" IDENT "{" fields "}" ;
-impl        = "impl" IDENT "{" { fn | action } "}" ;
-fn          = "fn" IDENT "(" params ")" "->" type_expr block ;
+struct      = "struct" IDENT [ generics ] "{" fields "}" ;
+trait       = "trait" IDENT [ generics ] "{" { [ "spec" ] "fn" sig ";" | "action" sig ";" } "}" ;
+impl        = "impl" [ generics ] path [ "for" path ] "{" { [ "spec" ] fn | action } "}" ;
+fn          = "fn" IDENT "(" params ")" "->" type_expr block ;   (* no generics of its own *)
 action      = "action" IDENT "(" params ")" "->" type_expr step_block ;
+params      = [ "self" | "&self" ] { "," IDENT ":" type_expr } ;  (* `&self` borrows; `self` in a trait's action consumes *)
+type_expr   = ... | "any" path [ "<" type_expr { "," type_expr } ">" ]   (* an implementation of a trait *)
+            | "fn" "(" [ type_expr { "," type_expr } ] ")" "->" type_expr ; (* main *)
 statement   = "require" expr ";" | "require" "let" pattern "=" expr ";" | "let" pattern "=" expr ";" ;
 step        = expr
             | "any" "{" step_or_block { "," step_or_block } [ "," ] "}"
@@ -51,6 +59,10 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 | `(A, B, ...)` | Tuple (`t.0`, `t.1`, ...) |
 | `Option<T>` | `None` or `Some(v)` |
 | `type T;` | Abstract atom set assigned per model (`type Worker = {w1, w2};`) |
+| `any Trait<A, ..>` | An implementation of a trait, chosen per model; opaque except through the trait's methods ([`traits-and-composition.md`](traits-and-composition.md)) |
+| `String`, `Char` (`main`) | UTF-8 text and a Unicode scalar; ordered, usable as set members and map keys |
+| `f8`, `f16`, `f32`, `f64` (`main`) | IEEE 754 floats (`f8` is FP8 E4M3FN). `==` is IEEE (`NaN != NaN`, `-0.0 == 0.0`); `total_eq` compares bits |
+| `fn(A, ..) -> R` (`main`) | A named function or a closure, which may be stored in state and compared; it can't be enumerated |
 
 - Every `const`, field, parameter, and return type must be explicitly typed.
 - Empty `{}`, `[]`, and `None` require an expected type from context (field, parameter, return type, `let x: T = ...`, or sibling `if`/`match` branch).
@@ -80,6 +92,11 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - **Match/if subjects**: wrap struct literals in parentheses when used as an `if` condition or `match` scrutinee.
 - **`match` exhaustiveness**: the compiler rejects non-exhaustive matches and prints an uncovered pattern (`this match doesn't cover (Some(_), false)`).
 
+- **Generics**: `type`, `struct`, `trait` and `impl` take type parameters; each use is made concrete before checking, and nothing infers a type argument: write `Store::<K, V>::init()`, `Res::<Int, E>::Ok(1)`, or `let s: any Store<K, V> = Store::init();`.
+- **Text (`main`)**: `s ++ t`, `s.concat(t)`, `s.len()` (characters), `s.byte_len()`, `s[i]` (a `Char`), `s.slice(i, j)`, `s.contains(t)`, `s.starts_with(t)`, `s.ends_with(t)`, `s.chars()`, `s.bytes()`, `String::from_chars(cs)`; `c.to_string()`, `c.code()`, `c.len_utf8()`, `c.is_ascii()`.
+- **Floats (`main`)**: `+ - * /`, comparisons, `abs`, `floor`, `ceil`, `round` (half to even), `trunc`, `sqrt`, `is_nan`, `is_finite`, `is_infinite`, `to_bits`/`f32::from_bits`, `f32::nan()`, `f32::inf()`, `f32::from_int(7)`, `.to_int()`, `.to_f32()` and the other widths.
+- **Closures (`main`)**: `|x: Int| x + 1`, or `|x| x + k` where the expected `fn` type gives the parameter's type; a closure may capture values and return a closure. `all f: fn(Int) -> Int { .. }` is refused (`cannot be enumerated`).
+
 ## Built-in Container & Spec Operations
 
 - **Sets**: `{a, b}`, `{}`, `{ f(x) for x in s if p(x) }`, `s | t`, `s & t`, `s - t`, `s <= t` (subset), `x in s`, `s.len()`, `s.subsets()`, `s.min()`, `s.max()`.
@@ -100,7 +117,8 @@ Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit in
 | Setting | Purpose |
 |---|---|
 | `..base;` | Inherit all types, constants, and settings from `base` in the same file (must appear first) |
-| `type T = {a, b};` | Bind atoms of an abstract `type T;` |
+| `type T = {a, b};` | Bind atoms of an abstract `type T;` (only the file's own abstract types) |
+| `type Store<K, V> = Mem;` | Pin the implementation of a trait; without it, one model per implementation the file imports, named `model[Store<K, V>=Mem]` |
 | `const N = 3;` | Bind value of an unassigned `const N: Int;` (or `Nat`) |
 | `spec = main;` | Reuse `init`, `next`, `fairness` from a `spec` block |
 | `init = ...;`, `next = ...;` | Initial states action and next-state transition action |
@@ -117,4 +135,4 @@ Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit in
 | `terminal = State::done;` | Valid halting states under `deadlock = true` (cannot combine with `deadlock = false;`) |
 | `hidden = [State::lose];` | Unlogged internal actions permitted between trace lines |
 | `refines = [abs::main via State::as_abs];` | Check typed refinement mapping |
-| `expect = ...;` | Expected outcome that `spock check`, `prove` and `test` grade against: `ok` (default), `deadlock`, `assumption[(name)]`, `invariant[(name)]`, `step_property[(name)]`, `property[(name)]` |
+| `expect = ...;` | Expected outcome that `spock check` and `prove` grade against: `ok` (default), `deadlock`, `assumption[(name)]`, `invariant[(name)]`, `step_property[(name)]`, `property[(name)]` |

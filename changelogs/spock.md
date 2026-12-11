@@ -4,6 +4,28 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.0] - 2026-12-11
+
+### Added
+- `references/traits-and-composition.md`: putting a part that can fail behind a `trait` and checking a spec against each implementation. Covers `impl Trait for`, `any Trait` fields, `self` that consumes and `&self` that borrows, `spec fn`, the five compile errors that keep a trait honest (each quoted), a model checked once per implementation the file imports (`every_store[..=Lossy]`) or naming one, keeping a bug implementation in its own file, generics with `::<..>`, helper actions that return values, `::` and selective imports, and what `spock trace`, `spock types` and the JSON reports do with a trait.
+- `references/examples/store.spock`, `acked_writes.spock` and `acked_writes_liar.spock`: a `Store` trait with `Mem`, `Lossy` and `Liar` implementations, a client checked against the first two, and a bug model that names `Liar`. All `22/22` models in `examples/` pass, and acknowledging a lost write breaks only the `Lossy` models.
+- `SKILL.md`: a "Composing specs with traits" section; `possibly_fair` and success witnesses; the default state-space reductions and `--exact`; `spock init`, `spock lsp` and `spock.toml`; the JSON lines on stderr under `--json`; `spock_trace` `turmoil` simulations, `tear_spock` / `tear-spock`, and the test-runner packages for 11 frameworks.
+- `references/cli-and-json.md`: `--coi`, `--por`, `--reduce`, `--exact`, `--config`, `--no-config` and `--no-gpu`; `spock init` and `spock lsp`; the `note`, `diagnostic` and `error` lines on stderr; `witnesses`; how `String`, `Char`, floats and `any Trait` fields are written in JSON.
+- `references/trace-validation.md`: the `plugins/<registry>/<package>/` packages, `spock_trace`'s `turmoil` feature, and Tear's model-based and property-based bridges.
+- `references/language-reference.md`: `trait`, generics, `any Trait`, `&self`, selective imports in the grammar; `String`, `Char`, `f8` … `f64` and closures, which are on `main` after 0.16.0.
+- `scripts/trace_to_mermaid.py` draws a passing `possibly` or `possibly_fair` report's witness (`--witness NAME`, else the first), and skips the JSON lines spock writes on stderr, so `2>&1` input works.
+
+### Changed
+- Recalibrated for spock 0.16.0, checked with a build of upstream `main` at `fb6b99b`. `SKILL.md` installs it, and its table lists what a spec written for 0.13.0 must change.
+- `spock test` (removed in 0.14.0, now exit 2) is `spock check` everywhere; module paths are `use lib::other`, which 0.16.0 requires.
+- The "Coming from TLA+" table moved from `SKILL.md` to `references/language-guide.md`, with a row for a module parameter swapped per `.cfg`, which a trait replaces. `SKILL.md` is 499 lines.
+- `references/refinement-and-liveness.md`: `possibly_fair`, the one branching operator a model with `fairness` accepts, and witnesses.
+- `references/effective-specs-and-proofs.md`: a dependency that may fail is modeled as a trait with an implementation per failure.
+
+### Fixed
+- `--json-out` is not documented as a flag: the 0.16.0 release notes list it, but it was removed before the tag (`19e156e`). The skill says to redirect stdout.
+- A counterexample found under the default partial-order reduction can be longer than the shortest, with wrong step names (`notes/spock/reductions/`). The skill says to check it again with `--exact` before reading or reporting it, and to compare state counts only under `--exact`.
+
 ## [1.4.0] - 2026-12-08
 
 ### Added

@@ -1,6 +1,6 @@
 # Spock Language Guide (RFD0001)
 
-Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock `main` at `888a5fd`. See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage.
+Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock 0.16.0 (`main` at `fb6b99b`). See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage. [Coming from TLA+](#coming-from-tla) maps TLA+'s declarations to spock's.
 
 ## Guide-level explanation
 
@@ -302,7 +302,7 @@ model name {
     deadlock = false;              // true by default
     terminal = State::is_done;     // states where stopping isn't a deadlock
     hidden = [State::lose];        // steps a system's traces don't log
-    expect = ok;                   // what `spock test` expects (default: ok)
+    expect = ok;                   // what `spock check` expects (default: ok)
 }
 ```
 
@@ -333,7 +333,7 @@ settings, and replaces any it sets itself.
 checks every model in the file, and without a path every model under `./spec`. `--workers
 N` sets one worker budget for the whole run (all cores by default), and `--max-distinct N`
 stops a model with an error after `N` distinct states. `--json` prints a JSON line per model
-(RFD0003). `spock check` grades each model against its `expect` (below) and exits 0 when
+(RFD0003), and stderr is JSON lines too. `spock check` grades each model against its `expect` (below) and exits 0 when
 every model gives what it expects, 1 when one doesn't, 15 when an answer is incomplete, and
 150 for an error. With `--ignore-expect`, the exit codes are TLC's: 0 when nothing is
 violated, 10 a false assumption, 11 a deadlock, 12 an invariant, 13 a property, and 150 an
@@ -344,9 +344,31 @@ model (RFD0008), as JSON lines or as `spock check` prints a behavior. It exits 0
 behavior of the model matches the trace, 14 when none does, and 150 for an error in the spec
 or the trace.
 
-`spock test [PATHS...]` checks every model in the given `.spock` files and directories in
-parallel, comparing each outcome against its `expect` setting (`ok` by default, or
-`deadlock`, `assumption`, `invariant`, `step_property` or `property`, the last four
-optionally naming one of the model's items, as `expect = invariant(State::safe);`). It
-exits 0 when every model matches and 1 when any fails. `spock check` and `spock prove` grade
-the same way, so a 0 can come with an expected counterexample.
+`spock check [PATHS...]` (and bare `spock`) checks every model in the given `.spock` files
+and directories in parallel, comparing each outcome against its `expect` setting (`ok` by
+default, or `deadlock`, `assumption`, `invariant`, `step_property` or `property`, the last
+four optionally naming one of the model's items, as `expect = invariant(State::safe);`).
+`spock prove` grades the same way, so a 0 can come with an expected counterexample.
+`spock test`, which did this before 0.14.0, is gone: it exits 2.
+
+## Coming from TLA+
+
+| TLA+ | spock |
+|---|---|
+| `VARIABLES x, pc` | `struct State { x: Int, pc: Map<Proc, Pc> }` |
+| `CONSTANT Proc`, and `Proc <- {a, b}` in the `.cfg` | `type Proc;`, and `type Proc = {a, b};` in a model |
+| `Init`, `Next` | `action init() -> State`, `action next(self) -> State` |
+| `\E p \in Proc : A(p)`, when `A` is an action | `any p: Proc { self.a(p) }` |
+| `\E p \in Proc : P(p)`, when `P` is a predicate | `exists p: Proc { self.p(p) }` |
+| `\A p \in Proc : pc[p] = "done"` | `all p: Proc { self.pc[p] == Done }` |
+| an enabling condition | `require cond;` |
+| `x' = x + 1 /\ pc' = [pc EXCEPT ![p] = "done"] /\ UNCHANGED y` | `Self { ..self, x: self.x + 1, pc: self.pc.update(p, Done) }` |
+| `[x \in S \|-> e]`, `DOMAIN f`, `[S -> T]` | `{ x -> e for x in S }`, `f.keys()`, `maps(S, T)` |
+| `SUBSET S`, `Cardinality(S)`, `CHOOSE x \in S : P` | `S.subsets()`, `S.len()`, `choose x in S { P }` |
+| `<<a, b>>`, `Append(s, x)`, `s \o t`, `Head(s)`, `Tail(s)` | `[a, b]`, `s.push(x)`, `s ++ t`, `s.head()`, `s.tail()` |
+| `[]P`, `<>P`, `P ~> Q`, `[][A]_vars` | `always(..)`, `eventually(..)`, `leads_to(..)`, a step property |
+| `WF_vars(Next)`, `SF_vars(A)` | `weakly_fair(State::next)`, `strongly_fair(State::a)` |
+| `ASSUME`, `INVARIANT`, `PROPERTY`, `CONSTRAINT`, `SYMMETRY` | `assumptions`, `invariants`, `properties`, `constraints`, `symmetry` in a model |
+| `INSTANCE M WITH N <- N` | `use lib::m { const N = N; }` |
+| a module parameter swapped per `.cfg` (one network spec, several fault models) | a `trait` with an `impl` for each, and a field `any Trait` ([`traits-and-composition.md`](traits-and-composition.md)) |
+| `TypeOK` | the declared types, with ranges |

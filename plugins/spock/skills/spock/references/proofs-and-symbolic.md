@@ -1,6 +1,6 @@
 # Bounded Symbolic Checking & Unbounded Inductive Proofs
 
-Covers `spock check --symbolic`, `spock prove`, the dispatch of unbound models to `spock prove`, CTI triage, `expect` grading of proofs, and the SMT boundaries of spock `main` at `888a5fd` (RFD0009, RFD0021). Both need `z3` (or `cvc5` with `--solver cvc5`) on `PATH`; `brew install z3` or `apt install z3`.
+Covers `spock check --symbolic`, `spock prove`, the dispatch of unbound models to `spock prove`, CTI triage, `expect` grading of proofs, and the SMT boundaries of spock 0.16.0 (`main` at `fb6b99b`; RFD0009, RFD0021). Both need `z3` (or `cvc5` with `--solver cvc5`) on `PATH`; `brew install z3` or `apt install z3`.
 
 ## Explicit vs Symbolic BMC vs Inductive Proof
 
@@ -10,7 +10,7 @@ Covers `spock check --symbolic`, `spock prove`, the dispatch of unbound models t
 | `spock check --symbolic --depth N` | Allows unbound `type T;` and `const N: Ty;` (bounded depth `N`) | Mathematical unbounded integers (no auto wrap/saturate/trap) | No (listed in `unchecked`) | Finding bugs at large thresholds or with explicitly modeled wrap/saturation/overflow bounds |
 | `spock prove` | Allows unbound `type T;` and `const N: Ty;` (ALL reachable depths) | Mathematical unbounded integers (no auto wrap/saturate/trap) | No (listed in `unchecked`) | Proving safety (`invariants`, `inductive`, `step_properties`) for all sizes & steps |
 
-Note: `spock check` (without `--symbolic`) and `spock test` **automatically send** any model with unbound `type`s or unassigned `const`s to `spock prove`, and `expect = ok;` then needs `deadlock = false;` and no liveness property, which `prove` would leave in `unchecked`.
+Note: `spock check` (without `--symbolic`, and bare `spock`) **automatically sends** any model with unbound `type`s or unassigned `const`s to `spock prove`, and `expect = ok;` then needs `deadlock = false;` and no liveness property, which `prove` would leave in `unchecked`.
 
 ## Unbounded Proof Model Pattern
 
@@ -115,7 +115,7 @@ Tip: if you tentatively add a clause to `inductive` to block an unresolved (`> N
 
 ## Grading a Proof Model's `expect`
 
-`spock prove`, `spock check` and `spock test` grade a proof model like any other: exit `0`
+`spock prove` and `spock check` grade a proof model like any other: exit `0`
 when it proves what `expect = ok` says. An `unknown`, a rule left in `unchecked`, or a model
 with nothing to prove is incomplete (exit `15`), never a pass. For a bug, though, only a
 failure of `init` (`init_inductive`, `init_property`, `init_type`) is graded as the expected
@@ -132,7 +132,8 @@ proof models `expect = ok`. Pass `--ignore-expect` to see a proof's raw exit cod
 
 - **Cardinals on unbounded sets/maps**: `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are translated directly without finite unrolling. Avoid general arithmetic over arbitrary-size `.len()` when `all` / `exists` quantifiers suffice.
 - **Handling `unknown` / timeout (exit `15`)**: Split large `inductive` predicates into separate functions, raise `--timeout 30`, test `--solver cvc5`, and inspect generated SMT-LIB2 with `--dump-smt`.
-- **Caching**: Both `spock prove` and `spock test` cache proof results (`--no-cache`, `--cache-dir`).
+- **Caching**: `spock prove` and `spock check` cache proof results (`--no-cache`, `--cache-dir`).
+- **Traits and generics**: a model over `any Trait` is made concrete first, so `prove` and `--symbolic` see the same flat state as a spec written without the trait; `--symbolic` checks each implementation's model.
 - **`Nat` and fixed-width integers**: SMT reads `Nat` as an unbounded natural number. Fixed-width integers (`u8` … `i64`) stop `prove` and `--symbolic` with `error: SMT does not support fixed-width integers`; check them with explicit `spock check`, or model them with `Int` helpers as above.
 - **Not proved**: `prove` and `--symbolic` list deadlock and temporal properties (liveness, branching, past and probability) in `unchecked`, and refuse a model with `random`. Check those on finite models with `spock check`.
 - **Progress**: `prove` prints its phases and obligation counts on stderr, not states; `--quiet` and `--json` turn it off.

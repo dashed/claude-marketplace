@@ -1,0 +1,67 @@
+// A client writes each key once, and remembers the writes its store acknowledged.
+// Checked against every store implementation it imports (store.spock).
+
+use store::{Store, Mem, Lossy, Ack};
+
+type Key =
+    | K1
+    | K2
+
+type Val = 0..=1;
+
+struct State {
+    store: any Store<Key, Val>,
+    acked: Map<Key, Val>,
+}
+
+impl State {
+    action init() -> State {
+        let store = Store::<Key, Val>::init();
+        State { store, acked: {} }
+    }
+
+    action write(self, k: Key, v: Val) -> State {
+        require self.store.get(k) == None && !(k in self.acked.keys());
+        let (store, ack) = self.store.put(k, v);
+        match ack {
+            Ack::Stored => Self {
+                ..self,
+                store,
+                acked: self.acked.update(k, v),
+            },
+            Ack::Lost => Self {
+                ..self,
+                store,
+            },
+        }
+    }
+
+    action next(self) -> State {
+        any k: Key {
+            any v: Val {
+                self.write(k, v)
+            }
+        }
+    }
+
+    // Every write the store acknowledged is in the store.
+    fn acked_held(self) -> Bool {
+        all k in self.acked.keys() {
+            self.store.holds(k, self.acked[k])
+        }
+    }
+}
+
+// No store named: one model for each implementation imported above, Mem and Lossy.
+model every_store {
+    init = State::init;
+    next = State::next;
+    invariants = [State::acked_held];
+    deadlock = false;
+}
+
+// One store, named.
+model lossy {
+    ..every_store;
+    type Store<Key, Val> = Lossy;
+}

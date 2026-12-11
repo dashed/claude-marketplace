@@ -1,19 +1,19 @@
 # Runnable `.spock` Reference Examples
 
-Curated, locally verified `.spock` specifications adapted from [leostera/spock](https://github.com/leostera/spock/tree/main/specs) (`MIT` license; `tcommit_unbounded.spock` adapted from `crates/spock/tests/prove.rs`, `MIT`).
+Curated, locally verified `.spock` specifications adapted from [leostera/spock](https://github.com/leostera/spock/tree/main/specs) (`MIT` license; `tcommit_unbounded.spock` adapted from `crates/spock/tests/prove.rs`, `MIT`). `store.spock`, `acked_writes.spock` and `acked_writes_liar.spock` were written for this skill, after the trait specs in upstream `bench/traits/` and `crates/spock/tests/generics.rs`.
 
 Run the entire suite from this directory or repo root:
 
 ```sh
-spock test --no-cache plugins/spock/skills/spock/references/examples
+spock check --no-cache plugins/spock/skills/spock/references/examples
 spock prove --no-cache plugins/spock/skills/spock/references/examples/tcommit_unbounded.spock
 ```
 
-`tcommit_unbounded.spock` is a `spock prove` model, so it needs `z3` on `PATH` (`brew install z3`); without it, `spock test` reports that model as an error.
+`tcommit_unbounded.spock` is a `spock prove` model, so it needs `z3` on `PATH` (`brew install z3`); without it, `spock check` reports that model as an error.
 
-The specs use `exists` for "there is", so they need spock built from `main`; the 0.13.0 release rejects `exists`. On `main`, name the directory: bare `spock test` looks in `./spec`.
+The specs need spock 0.16.0: they use `exists` (0.14) and `::` module paths and traits (0.16). Name the directory: bare `spock` looks in `./spec`. `store.spock` has no models, so a directory run skips it.
 
-## Verified Inventory (`18/18` models pass with spock `main` at `888a5fd`, the same counts as `0.11.0`)
+## Verified Inventory (`22/22` models pass with spock 0.16.0, `main` at `fb6b99b`; the first 18 have the same counts as on `0.11.0`, with or without `--exact`)
 
 | Spec | Models & verified result | What it demonstrates |
 |---|---|---|
@@ -28,3 +28,6 @@ The specs use `exists` for "there is", so they need spock built from `main`; the
 | [`voting.spock`](voting.spock) | `three_acceptors` (`77`), `three_ballots` (`6,752`) | Quorum predicates, `symmetry = [Acceptor, Value]`, `refines = [consensus::main via ...]` |
 | [`paxos.spock`](paxos.spock) | `one_acceptor` (`25`), `three_acceptors` (`3,921`), `three_ballots` (`185,369`) | 3-layer refinement tower (`paxos` → `voting` → `consensus`) + symmetry reduction |
 | [`disruptor_spmc.spock`](disruptor_spmc.spock) | `spmc`: `8,496` distinct states | Lock-free LMAX SPMC ring buffer with slot indices, lap counters, and fairness |
+| [`store.spock`](store.spock) | a library, no models | `trait Store<K, V>` with `self` / `&self` / `spec fn`, and generic implementations `Mem`, `Lossy` and `Liar` |
+| [`acked_writes.spock`](acked_writes.spock) | `every_store[..=Mem]` (`9`), `every_store[..=Lossy]` (`9`), `lossy` (`9`) | `any Store<Key, Val>`, selective `use store::{..}`, one model per imported implementation, a pinned implementation, `match` on a returned `Ack` |
+| [`acked_writes_liar.spock`](acked_writes_liar.spock) | `liar`: `expect = invariant(..)`, broken in `2` states | A bug implementation kept in its own file, reusing `acked_writes::State` |

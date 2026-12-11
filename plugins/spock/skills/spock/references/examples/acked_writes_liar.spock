@@ -1,0 +1,14 @@
+// The bug model of acked_writes.spock: a store that acknowledges a write it dropped.
+
+use acked_writes as app;
+
+use store::Liar;
+
+model liar {
+    type app::Store<app::Key, app::Val> = Liar;
+    init = app::State::init;
+    next = app::State::next;
+    invariants = [app::State::acked_held];
+    deadlock = false;
+    expect = invariant(app::State::acked_held);
+}

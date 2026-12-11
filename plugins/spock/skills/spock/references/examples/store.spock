@@ -1,0 +1,85 @@
+// A key-value store that may lose a write, behind a trait: a library, with no models.
+// acked_writes.spock checks a client against every implementation it imports.
+
+type Ack =
+    | Stored
+    | Lost
+
+trait Store<K, V> {
+    action init() -> Self;
+    // Consumes the store and returns the next one: the caller must keep it.
+    action put(self, k: K, v: V) -> (Self, Ack);
+    // Borrows the store: a read changes nothing.
+    fn get(&self, k: K) -> Option<V>;
+    // Only invariants and properties may call a `spec fn`.
+    spec fn holds(&self, k: K, v: V) -> Bool;
+}
+
+// Keeps every write.
+struct Mem<K, V> {
+    data: Map<K, V>,
+}
+
+impl<K, V> Store<K, V> for Mem<K, V> {
+    action init() -> Self {
+        Mem { data: {} }
+    }
+
+    action put(self, k: K, v: V) -> (Self, Ack) {
+        (Mem { data: self.data.update(k, v) }, Stored)
+    }
+
+    fn get(&self, k: K) -> Option<V> {
+        if k in self.data.keys() { Some(self.data[k]) } else { None }
+    }
+
+    spec fn holds(&self, k: K, v: V) -> Bool {
+        k in self.data.keys() && self.data[k] == v
+    }
+}
+
+// May drop a write, and then says so.
+struct Lossy<K, V> {
+    data: Map<K, V>,
+}
+
+impl<K, V> Store<K, V> for Lossy<K, V> {
+    action init() -> Self {
+        Lossy { data: {} }
+    }
+
+    action put(self, k: K, v: V) -> (Self, Ack) {
+        any { (Lossy { data: self.data.update(k, v) }, Stored), (self, Lost), }
+    }
+
+    fn get(&self, k: K) -> Option<V> {
+        if k in self.data.keys() { Some(self.data[k]) } else { None }
+    }
+
+    spec fn holds(&self, k: K, v: V) -> Bool {
+        k in self.data.keys() && self.data[k] == v
+    }
+}
+
+// Drops every write and says it stored it: the bug model's store.
+struct Liar<K, V> {
+    data: Map<K, V>,
+}
+
+impl<K, V> Store<K, V> for Liar<K, V> {
+    action init() -> Self {
+        Liar { data: {} }
+    }
+
+    action put(self, k: K, v: V) -> (Self, Ack) {
+        (self, Stored)
+    }
+
+    fn get(&self, k: K) -> Option<V> {
+        None
+    }
+
+    spec fn holds(&self, k: K, v: V) -> Bool {
+        k in self.data.keys() && self.data[k] == v
+    }
+}

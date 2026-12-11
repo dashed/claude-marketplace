@@ -1,7 +1,7 @@
 {
   "name": "spock",
-  "version": "1.4.0+codex.e6c324117b09",
-  "description": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
+  "version": "1.5.0+codex.68c5477e380e",
+  "description": "Write, check, prove, and debug .spock specs with spock 0.16, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking one spec against every implementation of a trait, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
   "author": {
     "name": "Leo Ostera"
   },
@@ -17,8 +17,8 @@
   ],
   "interface": {
     "displayName": "Spock",
-    "shortDescription": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs...",
-    "longDescription": "Write, check, prove, and debug .spock specs with spock, a natively compiled model checker and proof language. Use when verifying protocols in .spock, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
+    "shortDescription": "Write, check, prove, and debug .spock specs with spock 0.16, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking one spec...",
+    "longDescription": "Write, check, prove, and debug .spock specs with spock 0.16, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking one spec against every implementation of a trait, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
     "developerName": "Leo Ostera",
     "category": "Productivity",
     "capabilities": [

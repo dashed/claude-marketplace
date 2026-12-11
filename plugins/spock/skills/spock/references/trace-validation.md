@@ -1,10 +1,11 @@
 # Trace Validation (`spock trace` & `spock_trace` Crate)
 
-Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, RFD0016, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock `main` at `888a5fd`.
+Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, RFD0016, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock 0.16.0 (`main` at `fb6b99b`).
 
 Contents: CLI trace format · typed recorders (`spock types`) · choosing runs
-(`spock generate`) · runner integrations · recording runs from a test suite ·
-`spock_trace` in Rust · the atomicity rule
+(`spock generate`) · test-runner packages · recording runs from a test suite ·
+`spock_trace` in Rust (and `turmoil` simulations) · Tear (`tear_spock`, `tear-spock`) ·
+the atomicity rule
 
 ## CLI Trace Format & Partial Observations
 
@@ -47,13 +48,30 @@ Use the replay inputs it finds to drive the real code, record what the code does
 that recording to `spock trace`. Don't feed the model's predicted states back as the
 observation: the point is to compare the code with the model.
 
-## Runner Integrations
+## Test-Runner Packages
 
-Upstream `integrations/` has examples for pytest, Jest, Go, Ruby, Gleam and Erlang. Each
-records a real implementation's post-states as NDJSON, pipes them into
+Upstream `plugins/<registry>/<package>/` (it was `integrations/` before 0.16) has a package
+for each of these, with a core that records and a thin adapter for the test framework:
+
+| Language | Packages |
+|---|---|
+| Python | `spock-trace`, `pytest-spock` (`@pytest.mark.spock`, a `spock` fixture) |
+| JavaScript / TypeScript | `spock-trace`, `jest-spock` (`toConformTo`), `vitest-spock`, `tear-spock` |
+| Go | `spocktest` (`spocktest.Expect`, `log/slog`) |
+| Ruby | `spock-trace`, `minitest-spock` |
+| Elixir, Erlang, Gleam | `spock` (Hex core), `ex_unit_spock`, `gleeunit_spock` |
+| Kotlin / JVM | `spock-trace`, `spock-junit5` |
+| C# | `Spock.Trace`, `Spock.Xunit` |
+| Swift | `xctest-spock` |
+
+Each records a real implementation's post-states as NDJSON, pipes them into
 `spock trace SPEC - --model NAME --json`, and reads the exit code and outcome kind
 (`0`/`matches`, `12`/`invariant`, `13`/`step_property`, `14`/`diverges`, `16`/`coverage`,
-`150`/`error`). None is a published package; copy the pattern.
+`150`/`error`). They find the binary through `SPOCK_BIN` or `PATH`; keep it, the package and
+the specs on one release (0.16.0). Check which ones are published on your registry before
+depending on one (`tear-spock` and `spock-cli` are on npm at 0.16.0); otherwise copy the
+pattern. For a model whose state holds an `any Trait`, pass a model that names one
+implementation: `spock trace` refuses one that would be checked once per implementation.
 
 ## Recording Runs From a Test Suite
 
@@ -113,7 +131,7 @@ behavior oracle.
 
 ## Using `spock_trace` in Rust Projects
 
-Crate location: `crates/spock_trace` (`version = "0.13.0"`, `Cargo.toml` features: `default = ["check"]`, `tracing`, `log`, `full`). A relative spec path resolves from the current directory or up from `CARGO_MANIFEST_DIR` to the workspace root, and on `main` the spec's `use`s are read from the root inferred from that path, as `spock check` does.
+Crate location: `crates/spock_trace` (`version = "0.16.0"` on crates.io, `Cargo.toml` features: `default = ["check"]`, `tracing`, `log`, `turmoil`, `full` = all of them). A relative spec path resolves from the current directory or up from `CARGO_MANIFEST_DIR` to the workspace root, and on `main` the spec's `use`s are read from the root inferred from that path, as `spock check` does.
 
 Depend minimally in library/production crates (`default-features = false` avoids pulling in `spock_engine`/`spock_smt`), and enable `check`/`tracing`/`log` in `[dev-dependencies]`:
 
@@ -122,7 +140,7 @@ Depend minimally in library/production crates (`default-features = false` avoids
 tracing = "0.1" # production code only emits normal tracing events
 
 [dev-dependencies]
-spock_trace = { version = "0.13", features = ["full"] }
+spock_trace = { version = "0.16", features = ["full"] }
 serde_json = "1"
 ```
 
@@ -145,7 +163,7 @@ report.assert_coverage(&spock_trace::Coverage::new().require_all_actions().requi
 
 `Trace::to_file(path)` writes NDJSON lines incrementally; `Trace::for_test(name)` writes `<name>.jsonl` when `SPOCK_TRACE_DIR` is set.
 
-`assert_model_ok` asserts only that the explicit check's actual outcome is `ok`; it doesn't read `expect` or prove abstract models. Check bug models and proofs with `spock check` or `spock test`.
+`assert_model_ok` asserts only that the explicit check's actual outcome is `ok`; it doesn't read `expect` or prove abstract models. Check bug models and proofs with `spock check`.
 
 ### 2. Zero-Touch `tracing` Capture (`feature = "tracing"`)
 Emit standard `tracing::info!` events with `target: "spock"` (or a custom target + `.with_target(...)` / `.all_targets().with_mapper(...)`):
@@ -166,6 +184,84 @@ Inside `cargo test`:
 - **Existing logs / OTLP JSON** (`adapters.rs`, no `check` dependency required to parse):
   - `from_json_logs_default(ndjson)` / `from_json_logs(ndjson, mapper)` handles flat JSON logs and `tracing_subscriber::fmt().json()` (`"fields"` object).
   - `from_otel_json_default(otlp_json)` / `from_otel_json(otlp_json, mapper)` maps `OtelSpan` attributes (`spock.init`, `spock.action`, `state.*`, `spock.state.*`) into a `Trace`.
+
+### 4. Deterministic Simulation with `turmoil` (`feature = "turmoil"`)
+
+[`turmoil`](https://github.com/tokio-rs/turmoil) runs a Tokio system's hosts in one thread
+with a simulated network: partitions, latency, lost messages, and a host order picked by a
+seed. `spock_trace` runs one simulation per seed and checks every run's trace against the
+spec:
+
+```toml
+[dev-dependencies]
+spock_trace = { version = "0.16", features = ["turmoil"] }
+```
+
+```rust
+use spock_trace::{Coverage, Spec};
+
+const LEDGER: Spec<'static> = Spec::new("spec/stock_ledger.spock", Some("conserved"));
+
+#[test]
+fn ledger_conforms_across_seeds() {
+    LEDGER
+        .turmoil()
+        .seeds(0..20)
+        .configure(|b| { b.fail_rate(0.05); })            // a turmoil::Builder
+        .coverage(Coverage::new().require_all_actions().require_all_fields())
+        .assert_conforms(|sim, trace| {
+            // register hosts and clients on `sim` that record their steps into `trace`
+            Ok(())
+        });
+}
+```
+
+When a seed's run diverges, the failure names the seed, prints spock's divergence and a
+`SPOCK_TURMOIL_SEED=<seed>` command that runs that seed again. Record from the code each
+host runs, the values it saw, as for any trace; the coverage gate fails a set of seeds that
+never took some action.
+
+## Tear (`tear_spock` for Rust, `tear-spock` for TypeScript)
+
+[Tear](https://github.com/anomalyco/tear) (`@anomaly/tear`) drives a real implementation
+through seeded, concurrent runs (model-based testing) or generated command sequences
+(property-based testing), and shrinks a failing run to its shortest sequence. These
+packages check each run against the spec instead of a model written in the test, and report
+a divergence as a Tear assertion, so Tear shrinks it and prints a replay token.
+
+```toml
+[dev-dependencies]
+tear_spock = { version = "0.16" }
+```
+
+```rust
+use serde_json::json;
+use tear_spock::{Spec, SpockProperty, SpockTrial};
+
+const LEDGER: Spec<'static> = Spec::new("examples/stock_ledger.spock", Some("conserved"));
+
+// Model-based: inside a tear-host Test, record in `act` and check in `check`.
+let mut trial = SpockTrial::new(LEDGER);
+trial.check_step(0, json!({ "free": 2, "held": 0 })).unwrap();      // the initial state
+trial.record_action(1, "reserve", ()).unwrap();
+trial.check_step(1, json!({ "free": 1, "held": 1 })).unwrap();
+
+// Property-based: one generated command sequence.
+SpockProperty::new(LEDGER)
+    .init(json!({ "free": 2, "held": 0 }))
+    .step("reserve", (), json!({ "free": 1, "held": 1 }))
+    .assert_conforms();
+```
+
+`check_step` returns a `ConformanceFailure` named `spock.diverges`, `spock.invariant` and so
+on, whose `to_failure_wire()` is what `tear_host::Failure::assert` takes. With concurrency
+of 2 or more, several actions recorded at one step become an unlabeled observation, so spock
+matches any order of them. In TypeScript, `withSpock(test({ .. }), { spec, model })` from
+`tear-spock` wraps an `@anomaly/tear/mbt` test the same way:
+`npm install --save-dev tear-spock spock-cli @anomaly/tear`.
+
+Keep the observed values the implementation's own: a value computed from the spec makes the
+check pass whatever the code does.
 
 ## Critical Atomicity Rule
 

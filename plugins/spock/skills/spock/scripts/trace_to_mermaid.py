@@ -21,6 +21,15 @@ _FIXED_WIDTH = frozenset({"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"})
 
 _TRACE_KINDS = frozenset({"branching_prefix", "probability_initial"})
 
+# What a successful `possibly` or `possibly_fair` shows, in a report's `witnesses`.
+_WITNESS_KINDS = {
+    "reachability": "a shortest path from Init to a state it asks for",
+    "fair_reachability": "a shortest path from Init to a state it asks for, where a fair run can go on",
+}
+
+# The `kind` of a line spock 0.16 writes on stderr under `--json`: never a report.
+_STREAM_EVENTS = frozenset({"note", "diagnostic", "error"})
+
 _STOPS_HERE = "spock stops at the first rule it finds broken, so other rules may break too"
 
 
@@ -240,10 +249,34 @@ def _format_miss(misses: list[Any]) -> tuple[str, str | None]:
     return (_sanitize_inline(edge), _sanitize_inline(note))
 
 
-def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
+def _pick_witness(data: dict[str, Any], name: str | None) -> dict[str, Any] | None:
+    """The witness named `name`, or the first, from a passing report's `witnesses`."""
+    witnesses = data.get("witnesses")
+    if witnesses is None:
+        if name is not None:
+            raise TraceError("--witness picks one of a report's witnesses; this report has none")
+        return None
+    if not isinstance(witnesses, list) or not all(isinstance(w, dict) for w in witnesses):
+        raise TraceError("report 'witnesses' must be a JSON array of objects")
+    if not witnesses:
+        return None
+    if name is None:
+        return witnesses[0]
+    wanted = _strip_action_prefix(name)
+    for witness in witnesses:
+        if _strip_action_prefix(str(witness.get("name"))) == wanted:
+            return witness
+    names = ", ".join(str(w.get("name")) for w in witnesses)
+    raise TraceError(f"no witness named {name!r}; the report has {names}")
+
+
+def _from_check_or_symbolic(data: dict[str, Any], *, witness: str | None = None) -> TraceDiagram:
     steps = data.get("trace")
     outcome = _as_outcome(data)
     kind = outcome.get("kind")
+    shown = _pick_witness(data, witness) if (witness is not None or not steps) else None
+    if shown is not None:
+        return _from_witness(shown)
     if not isinstance(steps, list) or not steps:
         raise TraceError(f"no trace steps to render (outcome: {kind or 'unknown'})")
 
@@ -320,6 +353,45 @@ def _from_check_or_symbolic(data: dict[str, Any]) -> TraceDiagram:
         # has no step. A temporal property is checked after the search is complete, and the
         # report lists in `unchecked` those it then didn't get to.
         stopped_early=kind in {"invariant", "step_property", "deadlock"},
+    )
+
+
+def _from_witness(witness: dict[str, Any]) -> TraceDiagram:
+    """A shortest example path that a passing `possibly` or `possibly_fair` reports."""
+    steps = witness.get("trace")
+    if not isinstance(steps, list) or not steps:
+        raise TraceError("witness has no trace steps to render")
+    kind = witness.get("kind")
+    what = _WITNESS_KINDS.get(str(kind), "an example path")
+    name = _strip_action_prefix(str(witness.get("name", "the property")))
+    nodes: list[TraceNode] = []
+    edges: list[TraceEdge] = []
+    last_idx = len(steps) - 1
+    for idx, step in enumerate(steps):
+        state, action, args, _ = _extract_step(step, f"witness step {idx}")
+        nodes.append(
+            TraceNode(
+                node_id=f"S{idx}",
+                header="Init" if idx == 0 else f"Step {idx}",
+                state=state,
+                note=f"{name}: {what}" if idx == last_idx else None,
+            )
+        )
+        if idx > 0:
+            edges.append(
+                TraceEdge(
+                    src=f"S{idx - 1}",
+                    dst=f"S{idx}",
+                    label=format_action(action, args, default="step"),
+                )
+            )
+    return TraceDiagram(
+        nodes=nodes,
+        edges=edges,
+        starts_from_init=True,
+        # spock checks every initial state, and shows one shortest path as an example.
+        comments=[f"witness for {name}: one example, not every path"],
+        input_kind="complete_model",
     )
 
 
@@ -650,17 +722,21 @@ def _pick_report(reports: list[dict[str, Any]], model: str | None) -> dict[str, 
     return found[0]
 
 
-def _from_report(data: dict[str, Any], *, failure_index: int) -> TraceDiagram:
+def _from_report(
+    data: dict[str, Any], *, failure_index: int, witness: str | None = None
+) -> TraceDiagram:
     unchecked = _unchecked(data)
+    if witness is not None and "witnesses" not in data and "trace" not in data:
+        raise TraceError("--witness picks one of a report's witnesses; this report has none")
     if "behavior" in data:
         diagram = _from_trace(data)
     elif "obligations" in data or "failures" in data:
         diagram = _from_prove(data, failure_index=failure_index)
     elif "trace" in data and isinstance(data["trace"], list):
-        diagram = _from_check_or_symbolic(data)
+        diagram = _from_check_or_symbolic(data, witness=witness)
     elif isinstance(data.get("results"), list):
         raise TraceError(
-            "spock test --json summary reports do not contain traces; "
+            "a spock 0.13 `spock test --json` summary has no traces; "
             "pass spock check/prove/trace --json output instead"
         )
     else:
@@ -670,11 +746,24 @@ def _from_report(data: dict[str, Any], *, failure_index: int) -> TraceDiagram:
     )
 
 
-def parse_input(raw_text: str, *, failure_index: int = 0, model: str | None = None) -> TraceDiagram:
+def _is_stream_event(data: dict[str, Any]) -> bool:
+    """A note, diagnostic or error line that spock writes on stderr under `--json`."""
+    return data.get("kind") in _STREAM_EVENTS and "outcome" not in data and "state" not in data
+
+
+def parse_input(
+    raw_text: str,
+    *,
+    failure_index: int = 0,
+    model: str | None = None,
+    witness: str | None = None,
+) -> TraceDiagram:
     """Parse spock JSON reports or raw NDJSON trace lines into a TraceDiagram.
 
     The input is one report, JSON lines of reports (as `spock check` and `spock prove` write
-    them on main, one for each model), or a run's observations. `model` picks a report.
+    them, one for each model), or a run's observations. `model` picks a report, and `witness`
+    one of a passing report's witnesses. Lines spock writes on stderr under `--json` (notes,
+    diagnostics and errors) are skipped, so stdout and stderr may come merged.
     """
     stripped = raw_text.strip()
     if not stripped:
@@ -694,16 +783,26 @@ def parse_input(raw_text: str, *, failure_index: int = 0, model: str | None = No
                 raise TraceError(f"invalid JSON on line {lineno}: {exc.msg}") from exc
             if not isinstance(obj, dict):
                 raise TraceError(f"NDJSON line {lineno} must be a JSON object")
+            if _is_stream_event(obj):
+                continue
             items.append(obj)
+        if not items:
+            raise TraceError("the input has only spock notes, diagnostics or errors, no report")
         reports = [obj for obj in items if _is_report(obj)]
         if reports:
             if len(reports) != len(items):
                 raise TraceError("the input mixes spock reports with other JSON lines")
-            return _from_report(_pick_report(reports, model), failure_index=failure_index)
+            return _from_report(
+                _pick_report(reports, model), failure_index=failure_index, witness=witness
+            )
         parsed = items
     else:
+        if isinstance(parsed, dict) and _is_stream_event(parsed):
+            raise TraceError("the input has only spock notes, diagnostics or errors, no report")
         if isinstance(parsed, dict) and _is_report(parsed):
-            return _from_report(_pick_report([parsed], model), failure_index=failure_index)
+            return _from_report(
+                _pick_report([parsed], model), failure_index=failure_index, witness=witness
+            )
         if isinstance(parsed, dict):
             parsed = [parsed]
         elif not isinstance(parsed, list):
@@ -713,6 +812,8 @@ def parse_input(raw_text: str, *, failure_index: int = 0, model: str | None = No
 
     if model is not None:
         raise TraceError("--model picks a spock report; the input is a run's observations")
+    if witness is not None:
+        raise TraceError("--witness picks a report's witness; the input is a run's observations")
     return _from_ndjson_steps(parsed)
 
 
@@ -918,6 +1019,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Model whose report to render, when the input has several (JSON lines)",
     )
     parser.add_argument(
+        "--witness",
+        default=None,
+        help=(
+            "Witness to render from a passing possibly/possibly_fair report, by property name "
+            "(default: the first, when the report has no trace)"
+        ),
+    )
+    parser.add_argument(
         "--failure-index",
         type=int,
         default=0,
@@ -958,7 +1067,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             raw_text = sys.stdin.read()
         else:
             raw_text = Path(args.input).read_text(encoding="utf-8")
-        diagram = parse_input(raw_text, failure_index=args.failure_index, model=args.model)
+        diagram = parse_input(
+            raw_text, failure_index=args.failure_index, model=args.model, witness=args.witness
+        )
         fields = [f.strip() for f in args.fields.split(",") if f.strip()] if args.fields else None
         rendered = render_mermaid(
             diagram,

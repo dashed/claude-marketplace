@@ -1,13 +1,13 @@
 # Refinement, Multi-File Specs, Temporal Properties, & Symmetry
 
-Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock `main` at `888a5fd`.
+Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock 0.16.0 (`main` at `fb6b99b`). For traits, generics and selective imports, see [`traits-and-composition.md`](traits-and-composition.md).
 
 ## Multi-File Specs (`use`) & `spec` Blocks
 
 Share types/definitions or refine another `.spock` module. Every `use` is read from one
 source root, not from the importing file's directory: the nearest directory named `spec`
 above the file being checked, else that file's directory, or `--root DIR`. A module path is
-slash-separated names with an implicit `.spock`: `use lib/counter as counter;` reads
+`::`-separated names with an implicit `.spock`: `use lib::counter as counter;` reads
 `lib/counter.spock` under the root. Absolute paths, `..`, links that escape the root, and
 cycles are errors; two modules may share a dependency. Files in the same directory as the
 entry (as below) still read each other with `use consensus`.
@@ -49,7 +49,7 @@ model three_acceptors {
 - Every unbound `type T;` and `const C: Ty;` in the used module must be provided inside `{ ... }`. Models inside the used module are ignored.
 - Cross-module types remain distinct (`consensus::State != State`); share a type via alias (`type Buf = internal_memory::Buf;`) when both specs exchange identical values, and map variants explicitly via helper functions.
 - Cyclic `use` imports are rejected; cache keys hash every transitively `use`d file.
-- The 0.13.0 release reads `use other` from the importer's own directory and has no `--root`.
+- The 0.13.0 release reads `use other` from the importer's own directory and has no `--root`; 0.14 and 0.15 write `use lib/counter`, which 0.16 refuses (``a module path separates its names with `::`, not `/` ``).
 
 ## Typed Refinement (`refines`)
 
@@ -58,7 +58,7 @@ model three_acceptors {
 2. **Steps / Stuttering**: for every step `x -> y`, either `as_abs(y) == as_abs(x)` (concrete internal stutter) OR `as_abs(x) -> as_abs(y)` is a valid `abs::main.next` transition. Broken steps report as `step property refines ... is violated`.
 3. **Fairness**: every fairness obligation of `abs::main` holds on the mapped behavior (`weakly_fair` / `strongly_fair` interpreted through `as_abs`).
 
-High-value engineering use case: keep two concrete implementations (e.g., primary ingest vs secondary/seedbox pipeline) both refining one shared canonical `spec`, catching semantic drift automatically under `spock test`.
+High-value engineering use case: keep two concrete implementations (e.g., primary ingest vs secondary/seedbox pipeline) both refining one shared canonical `spec`, catching semantic drift automatically under `spock check`.
 
 ## Liveness & Fairness (`Temporal`, `weakly_fair`, `strongly_fair`)
 
@@ -93,8 +93,8 @@ impl State {
 ## Branching, Past, & Probability Properties
 
 These are checked after the search is complete, on the graph of every reachable state. A
-model with one can't also have `symmetry`, a `view`, model `fairness`, `constraints` or
-`step_constraints`. `--gpu` checks it on the CPU, `spock prove` and `--symbolic` list it in
+model with one can't also have `symmetry`, a `view`, `constraints` or `step_constraints`, nor
+model `fairness`, except for `possibly_fair` (below). `--gpu` checks it on the CPU, `spock prove` and `--symbolic` list it in
 `unchecked` (and refuse a model with `random`), and `spock trace` refuses the model. When one breaks, the others not yet checked go into `unchecked`, so a bug
 model that expects one of them should list only that one (or it fails its grade, exit `15`).
 
@@ -120,6 +120,15 @@ fn settles_soon() -> Temporal { within(2) { inevitably(State::settled) } }
 - A broken `possibly` reports a path to the state where it fails (JSON
   `"trace_kind": "branching_prefix"`): no single run shows that a goal can't be reached. A
   broken `inevitably` reports the path that avoids `P`, as a lasso or a deadlock.
+- `possibly_fair(P)` asks for a path to `P` that a run fair to the model's `fairness` can go
+  on from, and works in a model with `fairness`, where the other branching operators are
+  refused. Without `fairness`, every path can go on fairly, so it is `possibly(P)`.
+  `within(1) { possibly_fair(P) }` bounds the path to `P`, not what comes after.
+- A passing top-level `possibly` or `possibly_fair` shows one shortest path to `P` in the
+  JSON report's `witnesses` (`kind` `reachability` or `fair_reachability`), after checking
+  every initial state. It is an example, not every path, and a fair witness is a prefix: it
+  doesn't show the fair run after it. `scripts/trace_to_mermaid.py` draws it. Upstream
+  `specs/fair_recovery.spock` shows both.
 
 ### Past (what happened before)
 
