@@ -1,11 +1,5 @@
 stateDiagram-v2
   direction LR
-  state "Legend" as legend {
-    lg0: Breaks TCConsistent in some cases
-    lg1: Path to the TCConsistent bug
-  }
-  class lg0 mayBreak
-  class lg1 bugPath
   state "At the same time" as all {
     state "Manager" as r0 {
       s0: init
@@ -45,7 +39,8 @@ stateDiagram-v2
       s8 --> s9: RMRcvCommitMsg [when Manager is done and r1 is one of committed, prepared]
     }
   }
-  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  classDef mayBreak stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  classDef bugPath stroke:#1680f3,stroke-width:3px
   class s0 bugPath
   class s1 mayBreak
   class s1 bugPath

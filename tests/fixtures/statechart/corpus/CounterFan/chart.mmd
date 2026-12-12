@@ -1,10 +1,4 @@
 stateDiagram-v2
-  state "Legend" as legend {
-    lg0: Breaks NotDone
-    lg1: Path to the NotDone bug
-  }
-  class lg0 breaks
-  class lg1 bugPath
   s0: done=FALSE x=0
   s1: done=FALSE x=1
   s2: done=FALSE x=10
@@ -67,7 +61,8 @@ stateDiagram-v2
   s22 --> s0: Again
   s23 --> s0: Again
   s24 --> s0: Again
-  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef breaks stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef bugPath stroke:#1680f3,stroke-width:3px
   class s0 bugPath
   class s1 bugPath
   class s13 breaks

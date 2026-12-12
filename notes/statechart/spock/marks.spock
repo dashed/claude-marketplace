@@ -390,7 +390,7 @@ impl State {
         }
     }
 
-    // The rules in Unseen.rules, which the legend and the report name.
+    // The rules in Unseen.rules, which the report names.
     fn disclosed(self, x: Rule) -> Bool {
         match self.mode {
             Bounded => exists d: MState { d in self.reach && !(d in self.held) && (d, x) in self.breaks },

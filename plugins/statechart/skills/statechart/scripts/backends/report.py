@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import js
+from backends.mermaid import chart_key
 from ir import (
     RERUN_STATES,
     AssumptionCheck,
@@ -225,6 +226,10 @@ def report(
             "that it counts as the same. An arrow can lead to the representative rather than to "
             "the state that the step reaches."
         )
+    key = chart_key(chart) if chart else []
+    if key:
+        out.extend(["", "## Chart key"])
+        out.extend(f"- {look}: {meaning}" for look, meaning in key)
     for bug in found:
         steps = f"{len(bug.path)} step{'' if len(bug.path) == 1 else 's'}"
         out.extend(["", f"## {bug.rule.name} breaks"])

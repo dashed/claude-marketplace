@@ -3,6 +3,11 @@
 TLC reached 5 states and 4 steps. The chart draws 5 states and 5 arrows.
 1 step that the constraints exclude ends a rule's path, and the chart includes it. TLC checks the rules after such a step, but it does not take the step.
 
+## Chart key
+- Red text: “3” breaks NotThree.
+- Red text: “4” breaks NotFour.
+- Blue border: On the shortest path to a rule that breaks.
+
 ## NotThree breaks
 The shortest path has 1 step:
 0. 0

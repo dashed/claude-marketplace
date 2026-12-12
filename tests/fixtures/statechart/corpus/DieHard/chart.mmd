@@ -1,10 +1,4 @@
 stateDiagram-v2
-  state "Legend" as legend {
-    lg0: Breaks NotSolved
-    lg1: Path to the NotSolved bug
-  }
-  class lg0 breaks
-  class lg1 bugPath
   s0: big=0 small=0
   s1: big=0 small=3
   s2: big=5 small=0
@@ -80,7 +74,8 @@ stateDiagram-v2
   s15 --> s2: FillBig
   s15 --> s13: FillSmall
   s15 --> s14: BigToSmall
-  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef breaks stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef bugPath stroke:#1680f3,stroke-width:3px
   class s0 bugPath
   class s2 bugPath
   class s3 bugPath

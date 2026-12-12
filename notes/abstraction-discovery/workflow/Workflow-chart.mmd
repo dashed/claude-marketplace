@@ -2,20 +2,6 @@
 title: "abstraction-discovery: 4-stage gated workflow"
 ---
 stateDiagram-v2
-  state "Legend" as legend {
-    lg0: Discovery
-    lg1: Design
-    lg2: Verification
-    lg3: Approval
-    lg4: Enforcement
-    lg5: Done
-  }
-  class lg0 blue
-  class lg1 purple
-  class lg2 orange
-  class lg3 yellow
-  class lg4 teal
-  class lg5 tan
   s0: The agent diagnoses symptoms and models baseline behavior
   s1: A local fix finishes without adding an abstraction
   s2: The agent specifies the contract and displacement ledger
@@ -35,6 +21,12 @@ stateDiagram-v2
   s4 --> s5: you approve implementing the verified abstraction
   s5 --> s2: an enforcement blocker invalidates approval for redesign
   s5 --> s7: old paths are removed and guarantees are bound
+  classDef blue fill:#c3e0ff
+  classDef orange fill:#f0d3bf
+  classDef purple fill:#e3d5ff
+  classDef yellow fill:#f0dcbf
+  classDef teal fill:#bfe3df
+  classDef tan fill:#e5d9ce
   class s0 blue
   class s1 tan
   class s2 purple

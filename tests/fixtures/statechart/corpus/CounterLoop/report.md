@@ -2,6 +2,10 @@
 
 TLC reached 3 states and 3 steps. The chart draws 3 states and 3 arrows.
 
+## Chart key
+- Blue border: On the shortest path to a rule that breaks.
+- Dashed border: Repeats forever, which breaks ReachesThree.
+
 ## ReachesThree breaks
 TLC's counterexample is in tlc-ReachesThree.out. It has 3 steps:
 0. 0

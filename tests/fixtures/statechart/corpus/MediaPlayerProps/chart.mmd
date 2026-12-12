@@ -1,11 +1,5 @@
 stateDiagram-v2
   direction LR
-  state "Legend" as legend {
-    lg0: Path to the QuietWhenStopped bug
-    lg1: Repeats forever, so EventuallyPlays breaks
-  }
-  class lg0 bugPath
-  class lg1 repeats
   state "At the same time" as all {
     state "Playback" as r0 {
       s0: Stopped
@@ -35,6 +29,8 @@ stateDiagram-v2
       s6 --> s4: the call ends or you press mute
     }
   }
+  classDef bugPath stroke:#1680f3,stroke-width:3px
+  classDef repeats stroke-width:3px,stroke-dasharray:6 3
   class s0 bugPath
   class s0 repeats
   class s4 bugPath

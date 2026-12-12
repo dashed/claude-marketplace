@@ -5,6 +5,10 @@ The step a call comes in changes Playback and Volume at the same time.
 The step the track ends changes Playback and Volume at the same time.
 The step you press stop changes Playback and Volume at the same time.
 
+## Chart key
+- Blue border: On the shortest path to a rule that breaks.
+- Dashed border: Repeats forever, which breaks EventuallyPlays.
+
 ## EventuallyPlays breaks
 TLC's counterexample is in tlc-EventuallyPlays.out. It has 0 steps:
 0. Playback Stopped, Volume Normal volume

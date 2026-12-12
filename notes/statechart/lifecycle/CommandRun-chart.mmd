@@ -2,14 +2,6 @@
 title: "statechart.py: one run of the command"
 ---
 stateDiagram-v2
-  state "Legend" as legend {
-    lg0: Breaks OutputOnlyOnSuccess in some cases
-    lg1: Path to the FoldersGoAfterCommand or OutputOnlyOnSuccess or TLCStopsAfterCommand bug
-    lg2: Repeats forever, so FoldersGoAfterCommand or TLCStopsAfterCommand breaks
-  }
-  class lg0 mayBreak
-  class lg1 bugPath
-  class lg2 repeats
   state "The command is alive" as s0 {
     s1: The command starts the worker, which runs TLC
     s2: The command removes its folders
@@ -37,7 +29,9 @@ stateDiagram-v2
   s6 --> s7: the files are in --out
   s7 --> s2: the report is on stdout or printing fails because nobody reads stdout (exit 2)
   s0 --> s8: SIGKILL or a crash ends the command
-  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  classDef mayBreak stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  classDef bugPath stroke:#1680f3,stroke-width:3px
+  classDef repeats stroke-width:3px,stroke-dasharray:6 3
   class s1 bugPath
   class s2 bugPath
   class s3 bugPath

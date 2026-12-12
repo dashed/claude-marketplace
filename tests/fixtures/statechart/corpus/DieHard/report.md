@@ -3,6 +3,10 @@
 TLC reached 16 states and 96 steps. The chart draws 16 states and 58 arrows.
 The chart does not draw 38 steps that stay in one chart state.
 
+## Chart key
+- Red text: “big=4 small=3” and “big=4 small=0” break NotSolved.
+- Blue border: On the shortest path to a rule that breaks.
+
 ## NotSolved breaks
 The shortest path has 6 steps:
 0. big=0 small=0

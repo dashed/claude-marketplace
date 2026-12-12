@@ -4,6 +4,17 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.6.0] - 2026-12-12
+
+### Changed
+- The chart has no Legend: a box named "Legend" inside the state diagram looked like part of the model, and most of its entries matched nothing, because only `breaks` and `mayBreak` had a `classDef`. `report.md` now has a Chart key that names each look and what it means, one entry per marked state with the rules that break there (`- Red text: “3” breaks AtMostTwo and NotThree.`), rather than one "Breaks A or B or C" for all of them.
+- `chart.mmd` has a `classDef` for every class it uses: the group colors, `bugPath` and `repeats` too, so GitHub, Obsidian and mermaid.live show every look that the key names.
+- Each look is a property that no later class sets: `breaks` and `mayBreak` set the text and the border but no fill, so a group's color still shows under them, and `repeats` sets only the dashes, so the bug path's blue border still shows under it. `references/render.md`'s CSS follows the same rules, with `!important` on the group colors now that Pele gets them as `style` attributes.
+- `SKILL.md` and `references/large-models-and-views.md` say to show the report's key with the chart.
+
+### Added
+- `notes/statechart/spock/chart_key.spock` (SC-3): checks every set of marks one state can carry. With the first key's classDefs it finds a group's fill lost under `breaks` and the bug path's border lost under `repeats`; with the fixed ones every look the key names shows.
+
 ## [1.5.9] - 2026-12-11
 
 ### Changed

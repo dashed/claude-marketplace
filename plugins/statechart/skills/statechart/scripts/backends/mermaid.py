@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 import js
-from ir import Chart, ChartState, Region, append, text_key, tuple_key
+from ir import Chart, ChartState, Region, append, list_text, text_key, tuple_key
 
 _WHITE_SPACE = frozenset(
     [*range(0x09, 0x0E), 0x20, 0x85, 0xA0, 0x1680, *range(0x2000, 0x200B)]
@@ -142,8 +142,8 @@ _C4 = re.compile(r"C4(?=Container|Component|Dynamic|Deployment)")
 
 
 def _esc(s: str, quoted: bool = False) -> str:
-    # Mermaid 10 and 11 fail to parse any colon in a state's text, an arrow's label or a
-    # legend entry, so a label writes every colon as an entity.
+    # Mermaid 10 and 11 fail to parse any colon in a state's text or an arrow's label, so a
+    # label writes every colon as an entity.
     plain = _code(s, lambda n: f"#{n};").replace(":", "#58;")
     out = plain.replace('"', "#34;") if quoted else plain
     if not js.trim(out):
@@ -153,8 +153,8 @@ def _esc(s: str, quoted: bool = False) -> str:
     return _C4.sub("C#52;", opened) if "C4" in opened else opened
 
 
-def _or(names: Iterable[str]) -> str:
-    return " or ".join(sorted(names, key=text_key))
+def _sorted(names: Iterable[str]) -> list[str]:
+    return sorted(names, key=text_key)
 
 
 @dataclass(eq=False)
@@ -200,17 +200,39 @@ def drawn_edges(r: Region) -> list[Edge]:
     return out
 
 
-_MARK_STYLES = {
-    "breaks": "fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834",
-    "mayBreak": "fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06",
+# Each class the chart uses has its classDef, so that any Mermaid viewer shows what the
+# report's key names. For each property, a later classDef wins, so each look that the key
+# names is a property that no later class sets: a group's fill, a bug mark's text, the bug
+# path's border color, and a loop's dashes. notes/statechart/spock/chart_key.spock checks
+# every set of marks that one state can carry.
+_STYLES = {
+    "blue": "fill:#c3e0ff",
+    "orange": "fill:#f0d3bf",
+    "purple": "fill:#e3d5ff",
+    "yellow": "fill:#f0dcbf",
+    "teal": "fill:#bfe3df",
+    "tan": "fill:#e5d9ce",
+    "pink": "fill:#ffcbe6",
+    "breaks": "stroke:#e72e3b,stroke-width:2.5px,color:#cd2834",
+    "mayBreak": "stroke:#e8730c,stroke-width:2.5px,color:#b85a06",
+    "bugPath": "stroke:#1680f3,stroke-width:3px",
+    "repeats": "stroke-width:3px,stroke-dasharray:6 3",
+}
+_LOOKS = {
+    "breaks": "Red text",
+    "mayBreak": "Orange text",
+    "bugPath": "Blue border",
+    "repeats": "Dashed border",
 }
 
 
-def mermaid_lines(chart: Chart) -> list[str]:
+def _draw(chart: Chart) -> tuple[list[str], list[tuple[str, str]]]:
     counter = 0
     marks: list[str] = []
     used: set[str] = set()
-    rules: dict[str, dict[str, None]] = {"breaks": {}, "mayBreak": {}}
+    # For each bug mark, the rules that break in each marked state, by the state's name.
+    where: dict[str, dict[str, dict[str, None]]] = {"breaks": {}, "mayBreak": {}}
+    many = len(chart.regions) > 1
 
     def region(r: Region) -> list[str]:
         out: list[str] = []
@@ -272,8 +294,13 @@ def mermaid_lines(chart: Chart) -> list[str]:
                     if mark and any(b.always for b in leaf.breaks):
                         mark = "breaks"
                     if mark:
+                        label = " / ".join(leaf.path)
+                        quoted = len(label) > 1 and label[0] == label[-1] == '"'
+                        name = (label if quoted else f"\u201c{label}\u201d") + (
+                            f" in {r.name}" if many else ""
+                        )
                         for b in leaf.breaks:
-                            rules[mark][b.rule.name] = None
+                            where[mark].setdefault(name, {})[b.rule.name] = None
                     trail = ["bugPath" if leaf.lead else None, "repeats" if leaf.repeats else None]
                     color = None if leaf.group is None else chart.colors.get(js.string(leaf.group))
                     for cls in [color, mark, *trail]:
@@ -299,18 +326,28 @@ def mermaid_lines(chart: Chart) -> list[str]:
         body.append("  }")
     else:
         body = region(chart.regions[0])
-    legend: list[tuple[str, str | None]] = []
-    for entry in [
-        *chart.colors.items(),
-        (f"Breaks {_or(rules['breaks'])}", "breaks"),
-        (f"Breaks {_or(rules['mayBreak'])} in some cases", "mayBreak"),
-        (f"Path to the {_or(chart.paths)} bug", "bugPath"),
-        (f"Repeats forever, so {_or(chart.loops)} breaks", "repeats"),
-    ]:
-        if entry[1] in used:
-            legend.append(entry)
-    if chart.unseen and chart.unseen.rules:
-        legend.append((f"A state with no mark can still break {_or(chart.unseen.rules)}", None))
+    key: list[tuple[str, str]] = [
+        (f"{color.capitalize()} fill", group)
+        for group, color in chart.colors.items()
+        if color in used
+    ]
+    for mark in ("breaks", "mayBreak"):
+        # States that break the same rules share one entry.
+        same: dict[tuple[str, ...], list[str]] = {}
+        for name, broken in where[mark].items():
+            append(same, tuple(_sorted(broken)), name)
+        for broken, names in same.items():
+            rules = list_text(list(broken))
+            if mark == "breaks":
+                verb = "breaks" if len(names) == 1 else "break"
+                key.append((_LOOKS[mark], f"{list_text(names)} {verb} {rules}."))
+            else:
+                key.append((_LOOKS[mark], f"Some cases of {list_text(names)} break {rules}."))
+    if "bugPath" in used:
+        key.append((_LOOKS["bugPath"], "On the shortest path to a rule that breaks."))
+    if "repeats" in used:
+        loops = list_text(_sorted(chart.loops))
+        key.append((_LOOKS["repeats"], f"Repeats forever, which breaks {loops}."))
     lines: list[str] = []
     title = _code(chart.title, lambda n: f"ﬂ°°{n}¶ß").replace("<", "ﬂ°°60¶ß") if chart.title else ""
     if title:
@@ -318,20 +355,21 @@ def mermaid_lines(chart: Chart) -> list[str]:
     lines.append("stateDiagram-v2")
     if len(chart.regions) > 1:
         lines.append("  direction LR")
-    if legend:
-        lines.append('  state "Legend" as legend {')
-        for i, (text, _) in enumerate(legend):
-            lines.append(f"    lg{i}: {_esc(text)}")
-        lines.append("  }")
-        for i, (_, cls) in enumerate(legend):
-            if cls:
-                lines.append(f"  class lg{i} {cls}")
     lines.extend(body)
-    for cls, style in _MARK_STYLES.items():
+    for cls, style in _STYLES.items():
         if cls in used:
             lines.append(f"  classDef {cls} {style}")
     lines.extend(marks)
-    return lines
+    return lines, key
+
+
+def mermaid_lines(chart: Chart) -> list[str]:
+    return _draw(chart)[0]
+
+
+def chart_key(chart: Chart) -> list[tuple[str, str]]:
+    """What each color and border on the chart means, as (look, meaning), for the report."""
+    return _draw(chart)[1]
 
 
 def mermaid(chart: Chart) -> str:

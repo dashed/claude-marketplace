@@ -6,6 +6,10 @@ TLC reached 5 states and 4 steps. The chart draws 4 states and 5 arrows.
 The chart draws a state outside the constraints, or a step that they exclude, only when it ends a rule's path, and then only that path's step into it.
 A chart state can stand for states that the chart does not draw, so a mark says at most that a rule breaks in some cases.
 
+## Chart key
+- Orange text: Some cases of “odd” break NotFive, NotOdd and NotThree.
+- Blue border: On the shortest path to a rule that breaks.
+
 ## NotOdd breaks
 The shortest path has 1 step:
 0. 0

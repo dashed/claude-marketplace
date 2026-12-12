@@ -3,6 +3,11 @@
 TLC reached 208 states and 433 steps. The chart draws 9 states and 14 arrows.
 The chart does not draw 255 steps that stay in one chart state.
 
+## Chart key
+- Orange text: Some cases of “The command has removed its folders and exited” break OutputOnlyOnSuccess.
+- Blue border: On the shortest path to a rule that breaks.
+- Dashed border: Repeats forever, which breaks FoldersGoAfterCommand and TLCStopsAfterCommand.
+
 ## OutputOnlyOnSuccess breaks
 The shortest path has 9 steps:
 0. The command is alive / The command starts the worker, which runs TLC

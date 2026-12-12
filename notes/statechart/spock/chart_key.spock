@@ -1,0 +1,112 @@
+// Does each chart state show the look that report.md's "Chart key" names for each of its
+// marks? A state can carry a group color and several marks at once. The .mmd file gives
+// each class a classDef, and Mermaid (and Pele, with the CSS in references/render.md)
+// applies them in that order: for each property, the last class that sets it wins. So a
+// look can be lost under another mark. The models check every set of marks a state can
+// carry, once with the classDefs the first version of the key used and once with the fix.
+
+type Mark = Group | Breaks | MayBreak | BugPath | Repeats
+
+// The properties of a state's box that a classDef can set.
+type Prop = Fill | Stroke | Text | Dash
+
+// first: the classDefs of the first version. fixed: each look on a property no later mark
+// sets.
+type Styles = First | Fixed
+
+// Whether a mark's classDef sets a property.
+fn sets(v: Styles, m: Mark, p: Prop) -> Bool {
+    match m {
+        Group => p == Fill,
+        Breaks => if v == First { p == Fill || p == Stroke || p == Text } else { p == Stroke || p == Text },
+        MayBreak => if v == First { p == Fill || p == Stroke || p == Text } else { p == Stroke || p == Text },
+        BugPath => p == Stroke,
+        Repeats => if v == First { p == Stroke || p == Dash } else { p == Dash },
+    }
+}
+
+// The order of the classDefs in the .mmd file: a later one wins.
+fn rank(m: Mark) -> Int {
+    match m {
+        Group => 0,
+        Breaks => 1,
+        MayBreak => 2,
+        BugPath => 3,
+        Repeats => 4,
+    }
+}
+
+// The property whose look the key names: "Blue fill", "Red text", "Orange text",
+// "Blue border", and "Dashed purple border" (first) or "Dashed border" (fixed). The first
+// key names both the purple color and the dashes for Repeats; Stroke is the stricter of
+// the two. The fixed classDefs are in scripts/backends/mermaid.py (_STYLES).
+fn named(v: Styles, m: Mark) -> Prop {
+    match m {
+        Group => Fill,
+        Breaks => Text,
+        MayBreak => Text,
+        BugPath => Stroke,
+        Repeats => if v == First { Stroke } else { Dash },
+    }
+}
+
+struct State {
+    styles: Styles,
+    marks: Set<Mark>,
+}
+
+impl State {
+    // Every set of marks a state can carry. breaks and mayBreak never come together.
+    action start(v: Styles) -> State {
+        any marks in {Group, Breaks, MayBreak, BugPath, Repeats}.subsets() {
+            require !(Breaks in marks && MayBreak in marks);
+            State { styles: v, marks: marks }
+        }
+    }
+
+    action start_first() -> State { State::start(First) }
+
+    action start_fixed() -> State { State::start(Fixed) }
+
+    action next(self) -> State { self }
+
+    // A mark's named property is won by the mark itself: no later class in the state sets it.
+    fn shows(self, m: Mark) -> Bool {
+        all o in self.marks { o == m || rank(o) < rank(m) || !sets(self.styles, o, named(self.styles, m)) }
+            && sets(self.styles, m, named(self.styles, m))
+    }
+
+    fn every_key_entry_is_visible(self) -> Bool {
+        all m in self.marks { self.shows(m) }
+    }
+
+    fn group_color_shows(self) -> Bool {
+        !(Group in self.marks) || self.shows(Group)
+    }
+
+    fn bug_path_shows(self) -> Bool {
+        !(BugPath in self.marks) || self.shows(BugPath)
+    }
+}
+
+// The first key: a mark's fill hides a group's color.
+model first_group_color {
+    init = State::start_first;
+    next = State::next;
+    invariants = [State::group_color_shows];
+    expect = invariant(State::group_color_shows);
+}
+
+// The first key: a loop's purple border hides the bug path's blue one.
+model first_bug_path {
+    init = State::start_first;
+    next = State::next;
+    invariants = [State::bug_path_shows];
+    expect = invariant(State::bug_path_shows);
+}
+
+model fixed_styles {
+    init = State::start_fixed;
+    next = State::next;
+    invariants = [State::every_key_entry_is_visible];
+}

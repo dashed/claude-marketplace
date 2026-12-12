@@ -1,18 +1,12 @@
 stateDiagram-v2
-  state "Legend" as legend {
-    lg0: Breaks TypeOK
-    lg1: Path to the TypeOK bug
-    lg2: A state with no mark can still break TypeOK
-  }
-  class lg0 breaks
-  class lg1 bugPath
   s0: 0
   s1: 1
   s2: 2
   [*] --> s0
   s0 --> s1: Next
   s1 --> s2: Next
-  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef breaks stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef bugPath stroke:#1680f3,stroke-width:3px
   class s0 bugPath
   class s1 bugPath
   class s2 breaks

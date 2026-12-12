@@ -1216,7 +1216,6 @@ def test_witness_over_budget_modes_offline(tmp_path: Path) -> None:
     assert "## Safe breaks" in report_bug
     assert "## Witness: Done" in report_bug
     assert UNSEEN_REPORT in report_bug
-    assert f": {UNSEEN}\n" in read(out_bug / "chart.mmd")
 
     # 3. Unreachable witness
     unreach_case = tmp_path / "unreach"
@@ -1271,7 +1270,6 @@ def test_witness_over_budget_modes_offline(tmp_path: Path) -> None:
         assert not log_err.exists()
 
 
-UNSEEN = "A state with no mark can still break Safe"
 UNSEEN_REPORT = (
     "The marks show only where the drawn states break a rule, so a state with no mark can "
     "still break Safe."
@@ -1317,18 +1315,12 @@ def test_a_paths_chart_never_claims_that_every_state_behind_a_merged_state_break
     assert read(out / "chart.mmd") == "\n".join(
         [
             "stateDiagram-v2",
-            '  state "Legend" as legend {',
-            "    lg0: Breaks Safe in some cases",
-            "    lg1: Path to the Safe bug",
-            f"    lg2: {UNSEEN}",
-            "  }",
-            "  class lg0 mayBreak",
-            "  class lg1 bugPath",
             "  s0: The flow starts",
             "  s1: The flow has ended",
             "  [*] --> s0",
             "  s0 --> s1: Fail",
-            "  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06",
+            "  classDef mayBreak stroke:#e8730c,stroke-width:2.5px,color:#b85a06",
+            "  classDef bugPath stroke:#1680f3,stroke-width:3px",
             "  class s0 bugPath",
             "  class s1 mayBreak",
             "  class s1 bugPath",
@@ -1342,16 +1334,21 @@ def test_a_paths_chart_never_claims_that_every_state_behind_a_merged_state_break
         UNSEEN_REPORT,
         CAPPED_REPORT,
     ]
+    assert report[5:9] == [
+        "",
+        "## Chart key",
+        "- Orange text: Some cases of \u201cThe flow has ended\u201d break Safe.",
+        "- Blue border: On the shortest path to a rule that breaks.",
+    ]
 
     # Without state(), each chart state is one model state, so the end of the path breaks Safe.
     plain = tmp_path / "plain"
     r = _run_clean_env(str(case / "Flow.tla"), "--out", str(plain), env=replay(case))
     assert r.returncode == 1
     chart = read(plain / "chart.mmd")
-    assert "    lg0: Breaks Safe\n" in chart
-    assert f"    lg2: {UNSEEN}\n" in chart
     assert "  class s1 breaks\n" in chart
     report = read(plain / "report.md")
+    assert '- Red text: "bad" breaks Safe.\n' in report
     assert UNSEEN_REPORT in report
     assert CAPPED_REPORT not in report
 
@@ -1387,7 +1384,7 @@ def test_a_paths_chart_shows_no_region_state_clean(tmp_path: Path) -> None:
     # A drawn state where the power is off and Safe holds does not show that every state where
     # the job is idle and the power is off holds Safe: the chart did not draw them all.
     assert marked == {"The power is on": "mayBreak", "The job is idle": "mayBreak"}
-    assert f": {UNSEEN}\n" in chart
+    assert UNSEEN_REPORT in read(out / "report.md")
     assert (
         "In each region, a state can have a mark even if no rule breaks in some of its combinations "
         "with the other regions."
@@ -1417,11 +1414,12 @@ def test_a_stopped_drawing_run_never_claims_that_every_state_behind_a_merged_sta
     assert r.stderr == ""
     assert r.returncode == 1
     chart = read(out / "chart.mmd")
-    assert "    lg0: Breaks TypeOK in some cases\n" in chart
     assert "  class s2 mayBreak\n" in chart
-    assert "breaks" not in chart.replace("Breaks", "")
-    assert "    lg2: A state with no mark can still break TypeOK\n" in chart
+    assert "breaks" not in chart
     report = read(out / "report.md")
+    assert (
+        "- Orange text: Some cases of \u201cThe count is past one\u201d break TypeOK.\n" in report
+    )
     assert (
         "TLC stopped the drawing run with exit 76, so the chart draws only the states that it "
         "reached before it stopped.\nThe marks show only where the drawn states break a rule, so "
@@ -1452,7 +1450,6 @@ def test_under_constraints_a_merging_view_names_the_rules_that_break_in_undrawn_
     )
     assert r.stderr == ""
     assert r.returncode == 1
-    assert "    lg2: A state with no mark can still break NotOdd\n" in read(out / "chart.mmd")
     report = read(out / "report.md")
     assert (
         "The marks show only where the drawn states break a rule, so a state with no mark can "
@@ -1492,7 +1489,7 @@ def test_a_streamed_chart_under_constraints_with_a_merging_view_gets_the_same_ma
 
 def test_a_colon_in_a_label_is_written_as_an_entity(tmp_path: Path) -> None:
     # Mermaid 10.9.3, which the code-walkthrough template loads, and Mermaid 11 both fail to
-    # parse a colon in a state's text, an arrow's label or a legend entry (issue #8).
+    # parse a colon in a state's text or an arrow's label (issue #8).
     case = tmp_path / "flow"
     _paths_case(case, ["s"], [("Init", [("s", '"init"')]), ("Fail", [("s", '"bad"')])])
     (case / "view.py").write_text(
@@ -1513,8 +1510,6 @@ def test_a_colon_in_a_label_is_written_as_an_entity(tmp_path: Path) -> None:
     assert r.returncode == 1
     lines = read(out / "chart.mmd").splitlines()
     for line in [
-        "    lg0: Deploy#58; before",
-        "    lg1: Deploy#58; after",
         '  state "Phase#58; one" as s0 {',
         "    s1: Before#58; old code",
         "  s2: After#58;new code",
@@ -1525,6 +1520,8 @@ def test_a_colon_in_a_label_is_written_as_an_entity(tmp_path: Path) -> None:
     labels = [line.split(": ", 1)[1] for line in lines if ": " in line and "classDef" not in line]
     assert labels
     assert not [label for label in labels if ":" in label]
+    # The report's key is Markdown, so a group's name keeps its colon there.
+    assert "- Blue fill: Deploy: before\n" in read(out / "report.md")
 
 
 @pytest.mark.skipif(
