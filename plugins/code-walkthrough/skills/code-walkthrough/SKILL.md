@@ -277,7 +277,7 @@ Load each one at the phase that needs it:
 7. **cwd drift**: assembling fragments or running validation from the wrong working directory produces confusing "file not found" storms. Use absolute paths in assembly commands.
 8. **Re-pinning by line map**: when the PR moves, a `difflib` line map from the old file to the new one is wrong for a range that starts on a line that repeats, such as the decorator above every test: the range moves onto another test. Find each quoted function or test again by its name in the new file, then run the "quoted ranges start where they claim" check.
 9. **Chained replacements**: remapping numbers one pair at a time turns `243 → 245` and then the new `245 → 247`. Remap in one pass with a lookup table.
-10. **A diagram that fails on the page**: Mermaid 10.9.3, which the template loads, fails to parse a colon in a state's text, an arrow's label or a legend entry, and draws the diagram as an error graphic, so the chart walkers find no states. statechart 1.5.7 and later write such a colon as `#58;`; regenerate a `chart.mmd` that an older statechart wrote. `mmdc` bundles its own Mermaid, so trust the Phase 5 check for `aria-roledescription="error"`, not `mmdc`.
+10. **A diagram that fails on the page**: Mermaid 10.9.3, which the template loads, fails to parse a colon in a state's text or an arrow's label, and draws the diagram as an error graphic, so the chart walkers find no states. statechart 1.5.7 and later write such a colon as `#58;`; regenerate a `chart.mmd` that an older statechart wrote. `mmdc` bundles its own Mermaid, so trust the Phase 5 check for `aria-roledescription="error"`, not `mmdc`.
 
 ## Scaling notes
 

@@ -31,7 +31,7 @@
   --tk-type: #0d6b5a; --tk-cmt: #6b6280; --tk-meta: #7a5a00;
   --diagram-bg: #fbfafc; --diagram-node: #efedfb; --diagram-alt: #f4f2fa; --diagram-current: #d9d2fb;
   --sc-breaks: #e72e3b; --sc-breaks-bg: #ffecee; --sc-breaks-ink: #b3202c;
-  --sc-may: #e8730c; --sc-may-bg: #fff3e6; --sc-may-ink: #9a4a00; --sc-path: #1680f3; --sc-repeats: #9b35d6;
+  --sc-may: #e8730c; --sc-may-bg: #fff3e6; --sc-may-ink: #9a4a00; --sc-path: #1680f3;
   --sc-blue: #c3e0ff; --sc-orange: #f0d3bf; --sc-purple: #e3d5ff; --sc-yellow: #f0dcbf;
   --sc-teal: #bfe3df; --sc-tan: #e5d9ce; --sc-pink: #ffcbe6;
   --shadow: 0 1px 3px rgba(29,22,39,.08), 0 4px 14px rgba(29,22,39,.05);
@@ -48,7 +48,7 @@
   --tk-type: #6fdac2; --tk-cmt: #a197bb; --tk-meta: #e7c36a;
   --diagram-bg: #1a1529; --diagram-node: #2a2244; --diagram-alt: #241d3a; --diagram-current: #43367a;
   --sc-breaks: #ef4b55; --sc-breaks-bg: #3a1f24; --sc-breaks-ink: #ff8a88;
-  --sc-may: #e8892e; --sc-may-bg: #3a2a16; --sc-may-ink: #ffb470; --sc-path: #58a6e8; --sc-repeats: #c27cf0;
+  --sc-may: #e8892e; --sc-may-bg: #3a2a16; --sc-may-ink: #ffb470; --sc-path: #58a6e8;
   --sc-blue: #1b3857; --sc-orange: #573117; --sc-purple: #3c2e57; --sc-yellow: #573d17;
   --sc-teal: #174641; --sc-tan: #3d3127; --sc-pink: #57233e;
   --shadow: 0 1px 3px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.25);
@@ -191,8 +191,10 @@ figcaption { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
 .mermaid .node.current .nodeLabel { font-weight: 700; }
 .mermaid-fallback { font-size: 12.5px; color: var(--ink-3); text-align: left; }
 /* ---------- statecharts (chart.mmd from the statechart skill, in a .mermaid[data-statechart]) ----------
-   The JS drops the chart's own `classDef breaks/mayBreak` lines (fixed light colours);
-   these rules colour each class in both themes. Group colours first, then the marks. */
+   The JS drops the chart's own classDef lines (fixed light colours); these rules colour
+   each class in both themes. For each property the later rule wins, so each look is one
+   that no later rule sets: a group's fill, a bug mark's text, the path's border colour and
+   a loop's dashes (statechart's notes/statechart/spock/chart_key.spock). */
 .mermaid .node.blue > rect { fill: var(--sc-blue) !important; }
 .mermaid .node.orange > rect { fill: var(--sc-orange) !important; }
 .mermaid .node.purple > rect { fill: var(--sc-purple) !important; }
@@ -200,12 +202,12 @@ figcaption { margin-top: 6px; font-size: 13px; color: var(--ink-2); }
 .mermaid .node.teal > rect { fill: var(--sc-teal) !important; }
 .mermaid .node.tan > rect { fill: var(--sc-tan) !important; }
 .mermaid .node.pink > rect { fill: var(--sc-pink) !important; }
-.mermaid .node.breaks > rect { fill: var(--sc-breaks-bg) !important; stroke: var(--sc-breaks) !important; stroke-width: 2.5px !important; }
+.mermaid .node.breaks > rect { stroke: var(--sc-breaks) !important; stroke-width: 2.5px !important; }
 .mermaid .node.breaks .nodeLabel { color: var(--sc-breaks-ink) !important; }
-.mermaid .node.mayBreak > rect { fill: var(--sc-may-bg) !important; stroke: var(--sc-may) !important; stroke-width: 2.5px !important; }
+.mermaid .node.mayBreak > rect { stroke: var(--sc-may) !important; stroke-width: 2.5px !important; }
 .mermaid .node.mayBreak .nodeLabel { color: var(--sc-may-ink) !important; }
-.mermaid .node.bugPath > rect { stroke: var(--sc-path) !important; stroke-width: 2.5px !important; }
-.mermaid .node.repeats > rect { stroke: var(--sc-repeats) !important; stroke-width: 2.5px !important; stroke-dasharray: 6 3; }
+.mermaid .node.bugPath > rect { stroke: var(--sc-path) !important; stroke-width: 3px !important; }
+.mermaid .node.repeats > rect { stroke-width: 3px !important; stroke-dasharray: 6 3 !important; }
 /* A chart walker step: the state the run is in now, and the states it has passed.
    No bold labels here: mermaid sizes each box for its text at normal weight. */
 .mermaid g.cw-seen > rect { stroke: var(--accent) !important; stroke-width: 2.5px !important; }
@@ -401,8 +403,9 @@ the nearest earlier sibling with data-path, or from an ancestor with data-path
 
 10) Statechart: paste chart.mmd from the statechart command, unchanged, into a
 .mermaid with data-statechart (escape < as &amp;lt;). The JS drops the chart's
-classDef lines for breaks and mayBreak, and the page colours the classes breaks,
-mayBreak, bugPath, repeats and the group colours in both themes. Mermaid 10 does not
+classDef lines, and the page colours the classes breaks, mayBreak, bugPath,
+repeats and the group colours in both themes. Show the Chart key from report.md
+beside it: the chart has no legend. Mermaid 10 does not
 wrap labels, so the JS also breaks each state and arrow label into lines of at most
 26 characters:
 <div class="mermaid" data-statechart>...chart.mmd, verbatim...</div>
@@ -847,7 +850,7 @@ design's counts from its report.
   var diagrams = Array.prototype.slice.call(document.querySelectorAll(".mermaid"));
   // A statechart's own classDef lines hard-code light colours with !important;
   // the page's CSS colours those classes in both themes instead.
-  var MARK_STYLES = /^[ \t]*classDef[ \t]+(breaks|mayBreak)[ \t].*$\n?/gm;
+  var MARK_STYLES = /^[ \t]*classDef[ \t]+(breaks|mayBreak|bugPath|repeats|blue|orange|purple|yellow|teal|tan|pink)[ \t].*$\n?/gm;
   // Mermaid 10 keeps a label on one line, so a statechart with full labels gets
   // wide and shrinks to fit. Break each state and arrow label into lines of at
   // most WRAP characters, at spaces. The front matter (the title) stays as it is.

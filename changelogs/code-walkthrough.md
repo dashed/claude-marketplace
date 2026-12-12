@@ -4,6 +4,12 @@ All notable changes to the code-walkthrough skill in this marketplace will be do
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.5] - 2026-12-12
+
+### Changed
+- `references/template-shell.html`: the statechart script drops every `classDef` line that statechart 1.6.0 writes (group colors, `bugPath`, `repeats` too), so the page's own colors win in both themes. `breaks` and `mayBreak` no longer set a fill, and `repeats` sets only the dashes, so a group's color and the bug path's border stay visible under them.
+- `references/state-models.md` and the template's notes read the chart's marks from the Chart key in `report.md`, since the chart has no legend.
+
 ## [1.7.4] - 2026-12-07
 
 ### Changed
