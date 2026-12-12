@@ -28,6 +28,8 @@ A spec's state need not be a variable the code has. Many problems worth a model 
 | Messages that are lost, duplicated, reordered or delayed | the messages in flight, a `Set` or a `Seq`, with an action for each fault |
 | A deploy: old and new code that run at once, a migration that runs twice, a queue of work in the old format | a version per process or per item, and the migration as an action that can repeat |
 | A product or UI flow: sign-up, checkout, an approval chain | a status per user or per item |
+| Money, fees, rates or quorums that are fractions | a `Rational` field (`Rational::new(2, 3)`), exact, in place of a numerator and a denominator; a float only to show what the hardware's rounding does |
+| A total or a history that only a rule needs (everything deposited, every message sent) | a ghost field, `#total`, which no guard may read and no trace has to log |
 
 Some questions need no steps at all:
 
@@ -180,11 +182,11 @@ Common inductive-strengthening archetypes:
 - [ ] Every terminal model declares either `terminal = State::is_done;` (so unexpected deadlocks still fail) or `deadlock = false;`.
 - [ ] Temporal properties never share a model with `symmetry` or `view` (check safety with symmetry, liveness without it).
 - [ ] Every model with `expect = ok` has a companion bug variant (`expect = invariant(...)`) in the same `.spock` file run by `spock check`.
-- [ ] Any spec modeling production Rust code has at least one `spock_trace` or `spock trace` test with `--require-all-actions` / `--require-all-fields`.
+- [ ] Any spec modeling production Rust code has at least one `spock_trace` or `spock trace` test with `--require-all-actions` / `--require-all-fields` (with ghost fields, `--require-fields` naming the real ones).
 
 ## 8. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)
 
-A curated, locally verified runnable subset (`18/18` passing models, including `tcommit_unbounded.spock` for `spock prove`) is bundled right here in [`examples/README.md`](examples/README.md).
+A curated, locally verified runnable subset (`22/22` passing models, including `tcommit_unbounded.spock` for `spock prove` and the `store` trait examples) is bundled right here in [`examples/README.md`](examples/README.md).
 
 For the full upstream corpus (132 specs on `main`, including `recovery_choices.spock` for branching, `shipping_history.spock` for past, `retrying_delivery.spock` for probability and `packet_sequence.spock` for fixed-width integers) alongside its TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
 
@@ -195,3 +197,4 @@ For the full upstream corpus (132 specs on `main`, including `recovery_choices.s
 | `ewd840.spock`, `ewd998.spock` | Ring/termination detection and `symmetry` |
 | `simple_allocator.spock`, `scheduling_allocator.spock`, `allocator_implementation.spock` | Layered refinement and fairness/liveness properties |
 | `disruptor_mpmc.spock`, `bakery.spock`, `chang_roberts.spock`, `lamport_mutex.spock` | Lock-free ring buffers and mutual-exclusion protocols |
+| `examples/escrow_ghost.spock`, `order_pipeline.spock`, `wait_for_deadlock.spock`, `token_bucket_rational.spock`, `generic_pipeline.spock` (0.17) | Ghost fields, `Result` and `?`, `.closure()` and `.reachable()`, `Rational` with `spock prove`, generic `fn`s and combinators |

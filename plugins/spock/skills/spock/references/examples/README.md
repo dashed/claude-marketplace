@@ -11,9 +11,9 @@ spock prove --no-cache plugins/spock/skills/spock/references/examples/tcommit_un
 
 `tcommit_unbounded.spock` is a `spock prove` model, so it needs `z3` on `PATH` (`brew install z3`); without it, `spock check` reports that model as an error.
 
-The specs need spock 0.16.0: they use `exists` (0.14) and `::` module paths and traits (0.16). Name the directory: bare `spock` looks in `./spec`. `store.spock` has no models, so a directory run skips it.
+The specs need spock 0.17.0: they use `exists` (0.14), `::` module paths and traits (0.16), and `fn(..) { .. }` closures (0.17). Name the directory: bare `spock` looks in `./spec`. `store.spock` has no models, so a directory run skips it.
 
-## Verified Inventory (`22/22` models pass with spock 0.16.0, `main` at `fb6b99b`; the first 18 have the same counts as on `0.11.0`, with or without `--exact`)
+## Verified Inventory (`22/22` models pass with spock 0.17.0, the `v0.17.0` tag, with the same counts as on 0.16.0; the first 18 have the same counts as on `0.11.0`, with or without `--exact`)
 
 | Spec | Models & verified result | What it demonstrates |
 |---|---|---|

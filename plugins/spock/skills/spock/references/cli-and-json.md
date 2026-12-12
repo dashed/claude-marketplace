@@ -1,6 +1,6 @@
 # Spock CLI, Exit Codes, Caching, & JSON Schemas
 
-Checked against spock 0.16.0, built from upstream `main` at `fb6b99b`, and its
+Checked against spock 0.17.0, built from the `v0.17.0` tag, and its
 `crates/spock/src/main.rs`, `crates/spock_report/src/json.rs`, `tests/json_streams.rs`,
 RFD0021 and RFD0024. What changed since 0.13.0 is in "Install" in [`../SKILL.md`](../SKILL.md).
 
@@ -54,7 +54,10 @@ reach 10 to 30 times fewer states than `--exact` on specs with bookkeeping field
 independent components. A field that only records (a last-action tag, a tally no guard
 reads) is left out; one a guard reads stays. A left-out field whose type has a range is
 still checked against it. The verdict is the same, and a counterexample is replayed on the
-full state so every field prints. Two cautions, from `fb6b99b`:
+full state so every field prints. Since 0.17 an unread `#ghost` field is left out too, on
+liveness and fairness models as well, unless computing it could stop the check (an `Int`
+`+` that might overflow keeps it; a `Bool` flag is dropped). Two cautions, in 0.16.0 and
+0.17.0 ([leostera/spock#58](https://github.com/leostera/spock/issues/58)):
 
 - Compare state counts with TLC, with an older spock or in a test only under `--exact`.
 - A counterexample found under partial-order reduction can be longer than the shortest, with
@@ -109,6 +112,8 @@ Writes TypeScript declarations for the model's JSON trace lines to stdout: `Init
 `StepEvent`, `TraceEvent`, `ActionArgs`, and a type for each spec type. Use
 `satisfies InitEvent` on a recorder's first line and `satisfies StepEvent` on the others.
 It checks a line's shape, not whether its step can happen, so still run `spock trace`.
+A `Rational` field is `number | string`, and a ghost field is keyed `"#name"`, optional in an
+observation like every field.
 
 ### `spock generate <SPEC> --model NAME [--json]`
 
@@ -144,6 +149,16 @@ It never checks or proves a model. Neovim and VS Code integrations are in upstre
 ### `spock skill`
 
 Prints the upstream `SKILL.md` that the binary was built with.
+
+## Not in 0.17.0: `main` after the tag
+
+Six commits after `v0.17.0` (to `53d7304`, 2026-12-12) add commands this skill doesn't cover
+and that weren't released: `test name { .. }` blocks run by `spock test` (`mode = dst` or
+`mode = drive`), `spock trace check|gen|drive`, a `spockd` daemon with `spock daemon`,
+`spock mcp` (Model Context Protocol on stdio, backed by `spockd`) and `spock migrate`
+(TLA+ `.tla`/`.cfg` to `.spock`). At `53d7304` `main` doesn't build: `crates/spock/src/main.rs`
+declares `mod migrate_cmd`, whose file isn't in the commit. In 0.17.0 `spock test` still
+exits `2`.
 
 ## Caching & Environment Variables
 
@@ -214,7 +229,11 @@ the tag in favor of these streams: redirect stdout instead (`--json > report.jso
 
 ### Value Encoding
 - `Bool` / `Int` / `Nat`: JSON boolean / integer.
-- `String` and `Char` (`main`): a JSON string, as an atom is. Floats (`main`): a JSON number.
+- `String` and `Char`: a JSON string, as an atom is. Floats: a JSON number.
+- `Rational`: a reduced fraction as a string, `"1/3"` (`"0"`, `"5"` when whole). A trace line may also
+  write `"0.25"` or a JSON number.
+- A ghost field: keyed with its `#`, `"#sent": 2`. A trace line may leave it out; `spock trace`
+  computes it.
 - Fixed-width integers: `{"type": "u8", "value": "255"}`, the value a decimal string (spock prints `255u8`).
 - Atoms & fieldless enum constructors: JSON string (`"w1"`, `"Idle"`).
 - Constructors with positional payload: `{ "Busy": 0 }` (single) or `{ "Pair": [a, b] }` (multiple).
@@ -226,7 +245,7 @@ the tag in favor of these streams: redirect stdout instead (`--json > report.jso
 - An action from another module carries its module: `"acked_writes::State::write"`.
 
 ### Key Top-Level Fields by Mode
-- **`spock check --json`**: `outcome.kind` in `ok | assumption | invariant | step_property | property | deadlock | error` (`location: { file, line, column }`); `distinct`, `generated`, `depth`, `trace: [{ action, args, state }]`, plus optional `back_to` (0-based loop index in `trace`) and `back_step: { action, args }` for looping temporal lassos, and `trace_kind` when the trace is not a behavior that breaks the property: `"branching_prefix"` (a path to the state where a branching check fails) or `"probability_initial"` (an initial state where a probability property fails). The always-part of a temporal property (`always(|s| ..)`) reports as `invariant`, with the property's name. A passing top-level `possibly` or `possibly_fair` adds `witnesses: [{ name, kind: "reachability" | "fair_reachability", trace }]`: one shortest path to the target, after every initial state was checked; `trace` stays empty.
+- **`spock check --json`**: `outcome.kind` in `ok | assumption | invariant | step_property | property | deadlock | error` (`location: { file, line, column }`); `distinct`, `generated`, `depth`, `trace: [{ action, args, state }]`, plus optional `back_to` (0-based loop index in `trace`) and `back_step: { action, args }` for looping temporal lassos, and `trace_kind` when the trace is not a behavior that breaks the property: `"branching_prefix"` (a path to the state where a branching check fails) or `"probability_initial"` (an initial state where a probability property fails). The always-part of a temporal property (`always(fn(s: State) { .. })`) reports as `invariant`, with the property's name. A passing top-level `possibly` or `possibly_fair` adds `witnesses: [{ name, kind: "reachability" | "fair_reachability", trace }]`: one shortest path to the target, after every initial state was checked; `trace` stays empty.
 - **`spock check --symbolic --json`**: `mode: "symbolic"`, `depth_checked`, `outcome.kind` in `ok | assumption | invariant | step_property | unknown | error`, `trace`.
 - **`spock prove --json`**: `outcome.kind` in `proved | failed | unknown | error`; counts `obligations`, `proved`, `failed`, `unknown`; `failures[]` (`kind`, `label`, `action`, `target`, `pre`, `post`, optional `reachability: { kind: "reachable", steps, witness } | { kind: "unreachable", depth }`); `unknowns[]` (`kind`, `label`, `reason`).
 - **`spock trace --json`**: `outcome.kind` in `matches | coverage | invariant | step_property | diverges | error`; `states`, `matched`, `most`, `generated`, `behavior: [{ line, action, args, state }]`; on `diverges`, `misses[]` with `from` and `why` (`not_enabled`, `arguments`, or `differs` listing `{ path, seen, spec }`); plus `"coverage": { actions, leaf_actions, missing_actions, observed_fields, spec_fields, missing_fields, stutters }`.

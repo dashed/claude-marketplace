@@ -4,6 +4,25 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.6.0] - 2026-12-12
+
+### Added
+- `references/language-reference.md`: spock 0.17.0's `Rational` (constructors, methods, JSON, SMT limits), `#ghost` fields and the errors that keep them out of guards, arguments and real fields, built-in `Result<T, E>` and `?`, `match` guards, struct destructuring, generic top-level `fn`s, the combinators each collection has (`fold` and `find` only on sequences), and relations (`closure`, `rclosure(nodes)`, `reachable(a)`, which includes `a`).
+- `SKILL.md`: the 0.17 types (`Rational`, `Result`, floats and text now released), ghost fields, generic `fn`s, combinators and relations, and a migration row for closures.
+- `references/effective-specs-and-proofs.md`: modeling rows for fractions (`Rational`) and for history only a rule needs (ghost fields), and upstream's nine 0.17 examples.
+- `references/cli-and-json.md` and `references/trace-validation.md`: how `Rational` and ghost fields are written in JSON, `spock types` and traces; unread ghost fields left out by the reductions; and what `main` after the tag adds (`test` blocks, `spock trace check|gen|drive`, `spockd`, `spock mcp`, `spock migrate`), unreleased and not covered.
+- `references/proofs-and-symbolic.md`: linear `Rational` invariants prove; a product of two `Rational`s is refused.
+- `scripts/trace_to_mermaid.py` prints a list of pairs whose keys repeat as pairs, `{(A, B), (A, C)}`, not as a map; a 0.17 fixture (`tests/fixtures/spock/v0.17/relations.spock`) with a relation, a `Rational` and a ghost field.
+
+### Changed
+- Recalibrated for spock 0.17.0, checked with a build of the `v0.17.0` tag (`main` after it doesn't build). `SKILL.md` installs it.
+- Every `|s: State| ..` closure in the docs and examples is `fn(s: State) { .. }`, which 0.17.0 requires. The examples changed only there: `spock fmt` gives the same file for each, before and after. All `22/22` models pass with the same counts.
+- `references/traits-and-composition.md`: a top-level `fn` may be generic since 0.17; generic methods and actions parse but fail with `there's no type T`; a constructor infers its type arguments from the expected type, a trait's action still needs `::<..>` or a typed `let`.
+
+### Fixed
+- `references/trace-validation.md` and `references/effective-specs-and-proofs.md`: `--require-all-fields` counts ghost fields, which a trace never logs, so the skill names the real fields with `--require-fields` for a spec that has them.
+- The partial-order reduction caution names 0.17.0 too, and links [leostera/spock#58](https://github.com/leostera/spock/issues/58).
+
 ## [1.5.0] - 2026-12-11
 
 ### Added

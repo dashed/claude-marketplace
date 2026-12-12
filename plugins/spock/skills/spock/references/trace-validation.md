@@ -1,6 +1,6 @@
 # Trace Validation (`spock trace` & `spock_trace` Crate)
 
-Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, RFD0016, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock 0.16.0 (`main` at `fb6b99b`).
+Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, RFD0016, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock 0.17.0 (the `v0.17.0` tag).
 
 Contents: CLI trace format · typed recorders (`spock types`) · choosing runs
 (`spock generate`) · test-runner packages · recording runs from a test suite ·
@@ -20,6 +20,11 @@ Each NDJSON line (or element of a JSON array) describes one observation:
 - **First line**: Treated as an initial state observation matching `init` (`"action"` on line 1, if supplied, must name `init` — `State::init` or `"init"`).
 - **Partial `state`**: Omitted struct fields are existential (anything allowed by the spec matches). Individual map keys or sequence indices can use dotted/bracketed paths (`{"status[w1]": "Idle", "log[0]": 42}`).
 - **Unknown arguments**: Pass `null` (`_` in spock notation) inside `"args"` for an unobserved positional parameter; outside `args`, JSON `null` encodes `Option::None` for `Option<T>` fields and is an error (exit `150`) on any other field, as is `{}` for a struct that has fields. Leave a field out to say it wasn't observed.
+- **Ghost fields (0.17)**: leave a `#field` out of every line; `spock trace` computes it from
+  the steps it matches, so invariants over it still check. `--require-all-fields` counts it,
+  though, and fails a complete trace (`state fields observed 3/4: never observed #sent`):
+  list the real fields with `--require-fields` instead.
+- **`Rational` values (0.17)**: `"1/3"`, `"0.25"` or a JSON number.
 - **Unnamed action (`"action"` omitted)**: Matches any single step of `next` OR a pure stutter (state unchanged).
 - **Unlogged internal steps (`hidden = [State::lose]`)**: Any number of steps from `hidden` actions may execute silently between two consecutive trace lines.
 - **Safety checks during trace matching**: On every initial, hidden, and logged state/step, `spock trace` validates range invariants, model `invariants` (exit `12`), and `step_properties` (exit `13`).
@@ -68,8 +73,8 @@ Each records a real implementation's post-states as NDJSON, pipes them into
 `spock trace SPEC - --model NAME --json`, and reads the exit code and outcome kind
 (`0`/`matches`, `12`/`invariant`, `13`/`step_property`, `14`/`diverges`, `16`/`coverage`,
 `150`/`error`). They find the binary through `SPOCK_BIN` or `PATH`; keep it, the package and
-the specs on one release (0.16.0). Check which ones are published on your registry before
-depending on one (`tear-spock` and `spock-cli` are on npm at 0.16.0); otherwise copy the
+the specs on one release (0.17.0). Check which ones are published on your registry before
+depending on one (`tear-spock`, `vitest-spock` and `spock-cli` are on npm at 0.17.0); otherwise copy the
 pattern. For a model whose state holds an `any Trait`, pass a model that names one
 implementation: `spock trace` refuses one that would be checked once per implementation.
 
@@ -131,7 +136,7 @@ behavior oracle.
 
 ## Using `spock_trace` in Rust Projects
 
-Crate location: `crates/spock_trace` (`version = "0.16.0"` on crates.io, `Cargo.toml` features: `default = ["check"]`, `tracing`, `log`, `turmoil`, `full` = all of them). A relative spec path resolves from the current directory or up from `CARGO_MANIFEST_DIR` to the workspace root, and on `main` the spec's `use`s are read from the root inferred from that path, as `spock check` does.
+Crate location: `crates/spock_trace` (`version = "0.17.0"` on crates.io, `Cargo.toml` features: `default = ["check"]`, `tracing`, `log`, `turmoil`, `full` = all of them). A relative spec path resolves from the current directory or up from `CARGO_MANIFEST_DIR` to the workspace root, and on `main` the spec's `use`s are read from the root inferred from that path, as `spock check` does.
 
 Depend minimally in library/production crates (`default-features = false` avoids pulling in `spock_engine`/`spock_smt`), and enable `check`/`tracing`/`log` in `[dev-dependencies]`:
 
@@ -140,7 +145,7 @@ Depend minimally in library/production crates (`default-features = false` avoids
 tracing = "0.1" # production code only emits normal tracing events
 
 [dev-dependencies]
-spock_trace = { version = "0.16", features = ["full"] }
+spock_trace = { version = "0.17", features = ["full"] }
 serde_json = "1"
 ```
 
@@ -194,7 +199,7 @@ spec:
 
 ```toml
 [dev-dependencies]
-spock_trace = { version = "0.16", features = ["turmoil"] }
+spock_trace = { version = "0.17", features = ["turmoil"] }
 ```
 
 ```rust
@@ -231,7 +236,7 @@ a divergence as a Tear assertion, so Tear shrinks it and prints a replay token.
 
 ```toml
 [dev-dependencies]
-tear_spock = { version = "0.16" }
+tear_spock = { version = "0.17" }
 ```
 
 ```rust

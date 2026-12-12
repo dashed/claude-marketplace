@@ -1627,9 +1627,9 @@
     },
     {
       "name": "spock",
-      "version": "1.5.0",
+      "version": "1.6.0",
       "source": "./plugins/spock",
-      "description": "Write, check, prove, and debug .spock specs with spock 0.16, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking one spec against every implementation of a trait, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
+      "description": "Write, check, prove, and debug .spock specs with spock 0.17, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking one spec against every implementation of a trait, running inductive proofs (spock prove) or bounded symbolic checks (--symbolic), checking refinements, or validating JSONL/Rust traces (spock trace). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
       "author": {
         "name": "Leo Ostera"
       },

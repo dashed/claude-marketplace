@@ -190,7 +190,7 @@ impl State {
     // Eventually, consumers have read every published value.
     fn liveliness() -> Temporal {
         all r: Reader, i in 0..MAX_PUBLISHED {
-            eventually(always(|s: State| s.has_read(r, i)))
+            eventually(always(fn(s: State) { s.has_read(r, i) }))
         }
     }
 }
@@ -212,8 +212,8 @@ model spmc {
     constraints = [State::state_constraint];
     properties = [State::liveliness];
     fairness = [
-        all r: Reader { weakly_fair(|s: State| s.begin_read(r)) },
-        all r: Reader { weakly_fair(|s: State| s.end_read(r)) },
+        all r: Reader { weakly_fair(fn(s: State) { s.begin_read(r) }) },
+        all r: Reader { weakly_fair(fn(s: State) { s.end_read(r) }) },
     ];
     deadlock = false;
 }

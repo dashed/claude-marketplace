@@ -1,0 +1,54 @@
+// A spock 0.17 report with a relation, an exact `Rational` and a ghost field, for
+// tests/test_spock_trace_to_mermaid.py. Regenerate relations.jsonl with:
+//   spock check --no-cache --json relations.spock > relations.jsonl
+
+type Node =
+    | A
+    | B
+    | C
+
+struct State {
+    edges: Set<(Node, Node)>,
+    load: Rational,
+    #links: Int,
+}
+
+impl State {
+    action init() -> State {
+        State { edges: {}, load: 0.0, #links: 0 }
+    }
+
+    action link(self, from: Node, to: Node) -> State {
+        require from != to;
+        require !((from, to) in self.edges);
+        State {
+            edges: self.edges | {(from, to)},
+            load: self.load + Rational::new(1, 3),
+            #links: self.#links + 1,
+        }
+    }
+
+    action next(self) -> State {
+        any from: Node,
+        to: Node {
+            self.link(from, to)
+        }
+    }
+
+    fn fan_out_of_one(self) -> Bool {
+        self.edges.count(fn(e) { e.0 == A }) <= 1
+    }
+
+    fn few_links(self) -> Bool {
+        self.#links <= 3
+    }
+}
+
+model fan_out {
+    init = State::init;
+    next = State::next;
+    invariants = [State::fan_out_of_one];
+    constraints = [State::few_links];
+    deadlock = false;
+    expect = invariant(State::fan_out_of_one);
+}

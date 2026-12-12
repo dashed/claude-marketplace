@@ -85,7 +85,7 @@ impl State {
     }
 
     fn ends_locked() -> Temporal {
-        eventually(|s: State| s.phase == Locked)
+        eventually(fn(s: State) { s.phase == Locked })
     }
 }
 
@@ -115,7 +115,7 @@ model two_owned_and_liveness {
     ..base;
     invariants = [State::not_two_owned];
     properties = [State::ends_locked];
-    fairness = [weakly_fair(|s: State| s.next())];
+    fairness = [weakly_fair(fn(s: State) { s.next() })];
 }
 
 model locked_deadlocks {
@@ -131,7 +131,7 @@ model step_only {
 model liveness {
     ..base;
     properties = [State::ends_locked];
-    fairness = [weakly_fair(|s: State| s.next())];
+    fairness = [weakly_fair(fn(s: State) { s.next() })];
 }
 
 model traced {

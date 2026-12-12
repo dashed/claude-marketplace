@@ -1,6 +1,6 @@
 # Spock Language Guide (RFD0001)
 
-Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock 0.16.0 (`main` at `fb6b99b`). See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage. [Coming from TLA+](#coming-from-tla) maps TLA+'s declarations to spock's.
+Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock 0.17.0 (the `v0.17.0` tag). See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage. [Coming from TLA+](#coming-from-tla) maps TLA+'s declarations to spock's.
 
 ## Guide-level explanation
 
@@ -233,13 +233,13 @@ and quantifiers over constant domains work in it as in any expression:
 ```rust
 fn termination() -> Temporal {
     all p: Proc {
-        eventually(|s: State| s.pc[p] == Done)
+        eventually(fn(s: State) { s.pc[p] == Done })
     }
 }
 
 fn mutex_progress() -> Temporal {
     all p: Proc {
-        leads_to(|s: State| s.pc[p] == Wait, |s: State| s.pc[p] == Critical)
+        leads_to(fn(s: State) { s.pc[p] == Wait }, fn(s: State) { s.pc[p] == Critical })
     }
 }
 ```
@@ -250,7 +250,7 @@ A predicate may also be of a step, a closure over a state and its successor. TLA
 
 ```rust
 fn always_tick() -> Temporal {
-    always(eventually(|s: State, next: State| s.hc_nxt(next) && next.hr != s.hr))
+    always(eventually(fn(s: State, next: State) { s.hc_nxt(next) && next.hr != s.hr }))
 }
 ```
 
@@ -265,13 +265,13 @@ model two_procs_live {
     type Proc = {a, b};
     init = State::init;
     next = State::next;
-    fairness = [all p: Proc { weakly_fair(|s: State| s.step(p)) }];
+    fairness = [all p: Proc { weakly_fair(fn(s: State) { s.step(p) }) }];
     properties = [State::termination];
 }
 ```
 
 `weakly_fair(a)` and `strongly_fair(a)` are TLA+'s `WF` and `SF` of the action the closure
-calls. A step counts if it changes the state, or, with `changes: |s: State| (s.x, s.y)`,
+calls. A step counts if it changes the state, or, with `changes: fn(s: State) { (s.x, s.y) }`,
 if it changes that view.
 
 A fairness may be a property too, as TLA+'s `PROPERTY Liveness` checks `WF_vars(Do(p))`: a
@@ -296,7 +296,7 @@ model name {
     constraints = [State::bounded];          // states outside it are checked, not explored
     step_constraints = [State::fair_step];   // so are the successors of steps outside it
     properties = [State::termination];
-    fairness = [weakly_fair(|s: State| s.next())];
+    fairness = [weakly_fair(fn(s: State) { s.next() })];
     symmetry = [Proc];
     view = State::view;            // (RFD0007; reserved — safety only, check current engine support)
     deadlock = false;              // true by default

@@ -69,7 +69,7 @@ impl State {
     }
 
     fn liveness() -> Temporal {
-        leads_to(State::terminated, |s: State| s.termination_detected)
+        leads_to(State::terminated, fn(s: State) { s.termination_detected })
     }
 }
 

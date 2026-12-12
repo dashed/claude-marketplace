@@ -1,9 +1,9 @@
 # Composing Specs: Traits, Generics, Linearity, and Imports
 
-Spock 0.16.0 lets a spec name a part of the system by what it can do, a `trait`, and check
-the rest of the spec against each implementation of it: a store that keeps every write, one
-that may lose a write, a network that drops or duplicates a message. Every claim here was
-checked with spock built from upstream `main` at `fb6b99b` (`spock 0.16.0`), and the
+Spock (since 0.16.0) lets a spec name a part of the system by what it can do, a `trait`, and
+check the rest of the spec against each implementation of it: a store that keeps every write,
+one that may lose a write, a network that drops or duplicates a message. Every claim here was
+checked with spock 0.16.0 (`main` at `fb6b99b`) and again with the `v0.17.0` tag, and the
 examples are in [`examples/`](examples/): `store.spock`, `acked_writes.spock` and
 `acked_writes_liar.spock`.
 
@@ -171,13 +171,16 @@ model liar {
 `struct Mem<K, V> { .. }`, `trait Store<K, V> { .. }`,
 `impl<K, V> Store<K, V> for Mem<K, V> { .. }`, and a field `any Store<Key, Val>`.
 
-- Every use is made concrete before checking, and nothing infers a type argument. Write it
-  where a constructor or a trait's action is called: `Store::<Key, Val>::init()`,
-  `Res::<Int, Err>::Ok(1)`, or give the `let` a type:
-  `let s: any Store<Key, Val> = Store::init();`.
-- A `fn` or an `action` takes no type parameters of its own: `fn first<T>(s: Seq<T>) -> T`
-  is a parse error (``expected `(`, found `<` ``). Put the type parameter on an `impl` or a
-  trait, whose methods then use it.
+- Every use is made concrete before checking. A trait's action takes its type arguments
+  from `::<..>` or from the type expected where it stands: `Store::<Key, Val>::init()`, or
+  `let s: any Store<Key, Val> = Store::init();`. A bare `let s = Store::init();` is refused
+  (`there's no function Store::init`). Since 0.17 a constructor infers its own from the
+  expected type, so `r: Res<Int, Bad>` takes `Res::Ok(1)`, as it does `Res::<Int, Bad>::Ok(1)`.
+- Since 0.17 a top-level `fn` takes type parameters of its own, inferred from its arguments:
+  `fn first<T>(s: Seq<T>, d: T) -> T`, called as `first(q, 0)` or `first::<Int>(q, 0)`.
+  A method of an `impl` or an action with its own (`fn first<T>(self, ..)`,
+  `action pick<T>(self, ..)`) parses but fails to check: ``there's no type T``. In 0.16 a
+  `fn` with one was a parse error. Put the parameter on the `impl` or the trait instead.
 - Generics and traits cost nothing at run time. The compiler turns an `any Trait` field into
   the fields of its implementation, so the CPU and GPU checkers, the reductions and the SMT
   prover see the same state as a spec written without them. `spock check --symbolic` works

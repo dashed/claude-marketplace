@@ -159,7 +159,12 @@ def format_value(value: Any) -> str:
             isinstance(item, list) and len(item) == 2 and isinstance(item[0], (str, int, bool))
             for item in value
         ):
-            entries = ", ".join(f"{format_value(k)}: {format_value(v)}" for k, v in value)
+            # spock writes a map, a set of pairs and a sequence of pairs alike. Keys that
+            # repeat can't be a map's, so those print as pairs, as a relation.
+            if len({json.dumps(k) for k, _ in value}) < len(value):
+                entries = ", ".join(f"({format_value(k)}, {format_value(v)})" for k, v in value)
+            else:
+                entries = ", ".join(f"{format_value(k)}: {format_value(v)}" for k, v in value)
             return f"{{{entries}}}"
         items = ", ".join(format_value(item) for item in value)
         return f"[{items}]"

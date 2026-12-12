@@ -49,24 +49,24 @@ impl State {
 
     fn clients_will_return() -> Temporal {
         all c: Client {
-            leads_to(|s: State| s.unsat[c].is_empty(), |s: State| s.alloc[c].is_empty())
+            leads_to(fn(s: State) { s.unsat[c].is_empty() }, fn(s: State) { s.alloc[c].is_empty() })
         }
     }
 
     fn clients_will_obtain() -> Temporal {
         all c: Client, r: Resource {
-            leads_to(|s: State| r in s.unsat[c], |s: State| r in s.alloc[c])
+            leads_to(fn(s: State) { r in s.unsat[c] }, fn(s: State) { r in s.alloc[c] })
         }
     }
 
     fn inf_often_satisfied() -> Temporal {
-        all c: Client { always(eventually(|s: State| s.unsat[c].is_empty())) }
+        all c: Client { always(eventually(fn(s: State) { s.unsat[c].is_empty() })) }
     }
 
     fn fairness() -> Fairness {
         [
-            all c: Client { weakly_fair(|s: State| s.release(c, s.alloc[c])) },
-            all c: Client { strongly_fair(|s: State| any r: Set<Resource> { s.allocate(c, r) }) },
+            all c: Client { weakly_fair(fn(s: State) { s.release(c, s.alloc[c]) }) },
+            all c: Client { strongly_fair(fn(s: State) { any r: Set<Resource> { s.allocate(c, r) } }) },
         ]
     }
 }

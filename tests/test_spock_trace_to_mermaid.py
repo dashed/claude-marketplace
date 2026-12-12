@@ -725,7 +725,8 @@ def _rebuild(read: list[list[int]], lines: list[str]) -> list[list[int]]:
     whole = [line for line in lines if line.startswith("q = ")]
     if whole:
         text = whole[0][len("q = ") :]
-        return [[int(k), int(v)] for k, v in re.findall(r"(\d+): (\d+)", text)]
+        # `k: v` entries, or `(k, v)` pairs when a key repeats.
+        return [[int(k), int(v)] for k, v in re.findall(r"(\d+)(?:: |, )(\d+)", text)]
     out = [list(pair) for pair in read]
     for line in lines:
         match = re.fullmatch(r"q\[(\d+)\] = (.+)", line)
@@ -912,3 +913,14 @@ def test_a_passing_possibly_report_draws_its_witness() -> None:
         ttm.parse_input(raw, model="plant")
     with pytest.raises(ttm.TraceError, match="--witness picks a report's witness"):
         ttm.parse_input('{"state": {"x": 0}}', witness="State::p")
+
+
+V017 = FIXTURES / "v0.17"
+
+
+def test_pairs_with_a_repeated_key_print_as_pairs_not_a_map() -> None:
+    out = _render_json((V017 / "relations.jsonl").read_text(), model="fan_out")
+    assert "edges = {A: B}<br/>" in out
+    assert "edges = {(A, B), (A, C)}<br/>load = 2/3<br/>#links = 2" in out
+    assert ttm.format_value([["A", "B"], ["A", "C"]]) == "{(A, B), (A, C)}"
+    assert ttm.format_value([["A", "B"], ["B", "C"]]) == "{A: B, B: C}"

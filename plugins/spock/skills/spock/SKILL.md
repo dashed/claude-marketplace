@@ -30,7 +30,7 @@ Read the reference file that fits what you are authoring or debugging:
 | [references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md) | Modeling discipline (writers, atomicity, over-approximation), what to model when the code shows no state (order, failures, messages, deploys, flows), checking a rule for every input with a model that takes no steps, mutation checks, writing inductive invariants from CTIs, and avoiding solver `unknown`s |
 | [references/traits-and-composition.md](references/traits-and-composition.md) | `trait`, `impl Trait for`, `any Trait` fields, `&self` and `self` (linearity), `spec fn`, the compile errors that keep a trait honest, models expanded over every implementation or naming one, keeping a bug implementation out, generics and `::<..>`, helper actions that return values, `::` and selective imports |
 | [references/language-guide.md](references/language-guide.md) | End-to-end RFD0001 language walkthrough (`lost_update.spock`), coming from TLA+ (`VARIABLES`, `\E`, `EXCEPT`, `WF_vars`, `INSTANCE`), actions (`one_of`, `require let`), temporal/fairness examples, and full `model` guide |
-| [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, `Nat`, fixed-width integers (`u8`…`i64`), `String`, `Char`, floats and closures, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
+| [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, `Nat`, fixed-width integers (`u8`…`i64`), `Rational`, `String`, `Char`, floats, closures and combinators, relations, `#ghost` fields, `Result` and `?`, generic `fn`s, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
 | [references/cli-and-json.md](references/cli-and-json.md) | All CLI options (`check`, `prove`, `trace`, `fmt`, `types`, `generate`, `init`, `lsp`), `spock.toml`, the state-space reductions and `--exact`, `expect` grading and exit codes, exact `--json` schemas, and the JSON lines on stderr |
 | [references/proofs-and-symbolic.md](references/proofs-and-symbolic.md) | `spock prove` vs `--symbolic`, the 9 obligation kinds, `--triage-depth`, vacuity checks, and SMT boundaries |
 | [references/trace-validation.md](references/trace-validation.md) | NDJSON partial/hidden traces, coverage gates (`exit 16`), `spock types`, `spock generate`, the test-runner packages for 10 languages, recording and checking every run of a test suite (what to log, hidden-step placement, negative controls), `spock_trace` Rust API (`tracing::Layer`, `log::Logger`, JSON/OTel adapters, `turmoil` simulations), and `tear_spock` / `tear-spock` |
@@ -40,26 +40,27 @@ Read the reference file that fits what you are authoring or debugging:
 
 ## Install
 
-This skill is for spock 0.16.0, and was checked with a build of upstream `main` at
-`fb6b99b` (0.16.0 and 61 commits, still `spock 0.16.0`). Install the release, or that build:
+This skill is for spock 0.17.0, and was checked with a build of the `v0.17.0` tag:
 
 ```console
-$ cargo install --locked spock-cli --version 0.16.0
-$ cargo install --locked --git https://github.com/leostera/spock spock-cli
+$ cargo install --locked spock-cli --version 0.17.0
+$ cargo install --locked --git https://github.com/leostera/spock --tag v0.17.0 spock-cli
 ```
 
-`npm install -D spock-cli@0.16.0` and `curl -fsSL https://spock.leostera.dev/install.sh | sh`
-also install the release. `String`, `Char`, the floats and closures are only in builds of
-`main` after it. A spec written for 0.13.0 needs these changes:
+`npm install -D spock-cli@0.17.0` and `curl -fsSL https://spock.leostera.dev/install.sh | sh`
+also install it. `main` after the tag adds `test` blocks with `spock test`, `spock trace
+check|gen|drive`, `spock mcp`, `spockd` and `spock migrate` (TLA+ to `.spock`), none of them
+released or covered here. Older specs need these changes:
 
-| In 0.13.0 | Since 0.14.0 or 0.16.0 |
+| Before | Since |
 |---|---|
 | a Boolean `any x: T { p }` | `exists x: T { p }`; `any` only chooses steps (0.14) |
 | `use other { .. }`, from the importer's directory | `use lib::other { .. }` from one source root (0.16; `lib/other` was 0.14) |
 | `spock test`; one file and raw exits for `check` | `spock check` grades every model's `expect`; `spock test` exits 2 (0.14) |
 | `check --json` printed one object | a JSON line per model (0.14), and JSON lines on stderr too (0.16) |
 | every state explored | reductions skip states that can't matter; `--exact` turns them off (0.16) |
-| — | `Nat`, `spock fmt`, `spock init`, `spock lsp`, `spock generate` (0.14); traits and generics (0.16) |
+| `\|s: State\| s.done` closures | `fn(s: State) { s.done }`; `spock fmt` rewrites them, `check` refuses the old (0.17) |
+| — | `Nat`, `fmt`, `init`, `lsp`, `generate` (0.14); traits (0.16); generic `fn`s, `Rational`, `#ghost` fields (0.17) |
 
 `spock prove` and `--symbolic` need `z3` (or `cvc5`) on `PATH`. `spock skill` prints the
 upstream skill text, and `spock <command> --help` lists every option.
@@ -140,7 +141,7 @@ impl State {
     }
 
     fn all_done() -> Temporal {
-        eventually(|s: State| s.done.len() == JOBS)
+        eventually(fn(s: State) { s.done.len() == JOBS })
     }
 }
 
@@ -161,7 +162,7 @@ model finishes {
     init = State::init;
     next = State::next;
     properties = [State::all_done];
-    fairness = [weakly_fair(|s: State| s.next())];
+    fairness = [weakly_fair(fn(s: State) { s.next() })];
     deadlock = false;
 }
 ```
@@ -199,6 +200,9 @@ exits 1 because the model expects `ok`. Without `fairness`, `finishes` stutters 
   file checked, else its directory, or `--root DIR`. `lib/other`, `..` and cycles are errors.
 - `trait`, `impl Trait for` and a field `any Trait` put a part of the system behind an
   interface; see [Composing specs with traits](#composing-specs-with-traits).
+- `#sent: Int` in the state is a ghost field: history only invariants need. Invariants and
+  other ghosts read it; a guard, an `if`, an action's argument or a real field that reads one
+  is an error, a trace may leave it out, and the reductions drop it when nothing reads it.
 
 Every declaration writes its type: fields, constants, parameters and results. A `let` takes
 the type of its value. An empty `{}`, `[]` or `None` needs a place that gives its type, such
@@ -216,7 +220,9 @@ as a field, a parameter, a result or the other branch of an `if`.
 | `Set<T>`, `Map<K, V>`, `Seq<T>` | finite sets, maps and sequences; sequences index from 0 |
 | `(A, B)`, `Option<T>` | tuples, and `None` or `Some(x)` |
 | `any Store<K, V>` | some implementation of a trait, which the model picks |
-| `String`, `Char`, `f32` (`f8` … `f64`), `fn(Int) -> Int` | text, `"idle"` and `'a'`; floats, `1.5f32`; functions and closures, `\|x: Int\| x + 1`. Only in `main` after 0.16.0 |
+| `Rational` | exact fractions: `Rational::new(1, 3)`, `n.to_rational()`, or `0.5` where the type is `Rational`; printed `1/3` |
+| `String`, `Char`, `f8` … `f64` | text, `"idle"` and `'a'`; IEEE floats, where a bare `0.1` is an `f64`, so `0.1 + 0.1 + 0.1 != 0.3` |
+| `Result<T, E>`, `fn(A) -> B` | `Ok(x)` or `Err(e)`, unwrapped by `?`; functions and closures, `fn(x) { x + 1 }` |
 
 A field whose type has a range in it is checked on every state reached, as TLC checks
 `TypeOK`: `x: 0..=2` holding 3 violates the invariant `State.x: 0..=2`.
@@ -262,6 +268,8 @@ action receive(self, p: Proc) -> State {
   process. The successors are all of theirs. `any` only chooses steps: for "there is", a
   `Bool`, write `exists p: Proc { .. }`.
 - A step is named by the innermost action it reaches through calls on `self` in tail position.
+- A top-level `fn` may be generic, `fn first<T>(s: Seq<T>, d: T) -> T`, called as
+  `first(q, 0)` or `first::<Int>(q, 0)`. Generic methods and actions aren't supported.
 - A `fn` can't call an action, except inside `enabled(..)` and `steps_to(..)`, and actions
   can't be recursive. `one_of`, `require` and `any` around steps appear only in actions.
 
@@ -280,6 +288,9 @@ action receive(self, p: Proc) -> State {
 | `if c { a } else { b }`, `match e { P => a, .. }` | conditionals; `match` must cover every value |
 | `S { ..e, f: 1 }`, `m.update(k, v)`, `m.remove(k)`, `t.0` | update, tuple field |
 | `enabled(self.a(x))` | `a(x)` can take a step |
+| `q.map(fn(x) { x * 2 })`, `.filter`, `.any`, `.all`, `.count`, `q.fold(0, fn(a, x) { a + x })` | combinators; `fold` and `find` only on sequences, `map_values` on maps, `and_then` on `Option` and `Result` |
+| `r.closure()`, `r.reachable(a)`, `r.join(r)`, `.domain()`, `.range()`, `.transpose()` | relations, `Set<(A, B)>`; `reachable(a)` includes `a` |
+| `P if c => ..`, `let S { x, .. } = e;`, `check(o)?` | `match` guard, destructuring, an `Err` or `None` returned early |
 
 - A binder is `x in s` or `x: T`, or a tuple of names: `{ v for (b, v) in votes }`.
 - In a `match` arm, braces after `=>` start a block, so put a set or a map value in
@@ -293,14 +304,14 @@ fn safe(self) -> Bool { .. }                      // an invariant
 fn grows(self, next: State) -> Bool { .. }        // a step property, of every step
 fn progress() -> Temporal {                       // a temporal property
     all p: Proc {
-        leads_to(|s: State| s.pc[p] == Wait, |s: State| s.pc[p] == Critical)
+        leads_to(fn(s: State) { s.pc[p] == Wait }, fn(s: State) { s.pc[p] == Critical })
     }
 }
 ```
 
 Temporal formulas are built with `always(..)`, `eventually(..)`, `leads_to(a, b)`, `!`, `&&`,
-`||` and `==>`, over closures of a state, `|s: State| ..`. A closure of a step,
-`|s: State, next: State| ..`, needs `always` or `eventually` around it.
+`||` and `==>`, over closures of a state, `fn(s: State) { .. }`. A closure of a step,
+`fn(s: State, next: State) { .. }`, needs `always` or `eventually` around it.
 
 Three more kinds of property need a model without `symmetry`, `fairness` or `constraints`,
 and a model with `random` may have only probability properties (details in
@@ -350,8 +361,8 @@ action write(self, k: Key, v: Val) -> State {        // in impl State
 - The compiler refuses a field read through `any Store`, a store used after `put` consumed
   it, a new store not kept, a `require` after `put` (it would throw away the `Lost` steps),
   and a `spec fn` in an action.
-- `type`, `struct`, `trait` and `impl` take type parameters; nothing infers them, so write
-  `Store::<Key, Val>::init()`. A `fn` or an `action` takes none of its own.
+- `type`, `struct`, `trait` and `impl` take type parameters, and a trait's are written out:
+  `Store::<Key, Val>::init()`. Of functions, only a top-level `fn` takes its own.
 
 ## Models
 
@@ -367,7 +378,7 @@ A model picks the values to check with and what must hold. A file may have sever
 | `inductive = [State::inv];` | inductive invariants stronger than `invariants`, proved by `spock prove` |
 | `step_properties = [State::grows];` | functions of a step that must hold of every step |
 | `properties = [State::all_done];` | temporal properties |
-| `fairness = [weakly_fair(\|s: State\| s.next())];` | which actions must eventually take a step |
+| `fairness = [weakly_fair(fn(s: State) { s.next() })];` | which actions must eventually take a step |
 | `assumptions = [enough_jobs];` | `fn() -> Bool` of the constants, checked first |
 | `constraints = [State::bounded];` | states outside one are checked, but not explored |
 | `step_constraints = [State::fair_step];` | a step outside one is checked, but the state it reaches isn't explored |
@@ -384,7 +395,7 @@ A model picks the values to check with and what must hold. A file may have sever
 - **Fairness.** `weakly_fair(a)` is TLA+'s `WF`: an action that stays enabled eventually
   takes a step. `strongly_fair(a)` is `SF`: an action enabled again and again eventually
   takes one. For each process, write
-  `fairness = [all p: Proc { weakly_fair(|s: State| s.step(p)) }];`.
+  `fairness = [all p: Proc { weakly_fair(fn(s: State) { s.step(p) }) }];`.
 - **Deadlock and terminal states.** Deadlock is checked by default: a reachable state with
   no step is a violation. Set `terminal = State::is_done;` when valid terminal states may
   stop (without writing a manual `action done` stutter) while unexpected deadlocks must
@@ -422,22 +433,16 @@ temporal property), 15 (unknown) or 150. `spock trace` never reads `expect`: it 
 match, 12 or 13 when a rule breaks along it, 14 when no behavior matches, 16 when a coverage
 gate fails, and 150 on an error. A wrong command line, `spock test` included, exits 2.
 
-- **Reductions.** For invariants, step properties and deadlock, `spock check` leaves out
-  fields no rule, guard or error depends on, and takes one order of steps that can't affect
-  each other. The verdict is the same; the state count can be far lower than TLC's (compare
-  with `--exact`). A counterexample found this way can be longer than the shortest, with
-  wrong step names (seen at `fb6b99b`): check it again with `--exact` before reading it.
+- **Reductions.** `spock check` leaves out fields nothing depends on, and takes one order of
+  steps that can't affect each other: the same verdict, but fewer states than TLC's, and a
+  counterexample that can be wrong (see [Mistakes to avoid](#mistakes-to-avoid)).
 - A check of the same model with the same options by the same build answers from the cache,
   and says so on stderr. Use `--no-cache` when timing. `--gpu` never uses the cache.
 - A failed `spock prove` looks for a path from `init` to each counterexample to induction, up
   to `--triage-depth N` (default 6); none found is not a proof that none exists.
-- A `--json` report is a line per model: `outcome.kind` (`ok`, `invariant`, `property`,
-  `deadlock`, ...), `distinct`, `depth`, `unchecked`, `trace` (`{ action, args, state }`),
-  `expected`, `expectation_matched` and `passed`; a passing `possibly` adds `witnesses`.
-  stderr is JSON lines too (`{"kind": "note" | "diagnostic" | "error", ..}`), so a tool can
-  read both merged. There is no `--json-out`, though the 0.16 release notes list it:
-  redirect stdout. Schemas and value encoding are in
-  [references/cli-and-json.md](references/cli-and-json.md).
+- `--json` prints a line per model (`outcome`, `distinct`, `trace`, `expected`, `passed`,
+  `witnesses`, ..) and makes stderr JSON lines too. There is no `--json-out`: redirect
+  stdout. Schemas and value encoding are in [references/cli-and-json.md](references/cli-and-json.md).
 
 ## Check a run of the system
 
@@ -458,13 +463,10 @@ A line without an action is any step, or none; a left-out field wasn't observed.
 system can't log, such as a lost message, go in the model's `hidden`. Log a step while the
 code still holds its lock, and make a short trace fail with `--require-all-actions` or
 `--require-all-fields` (exit 16). `spock types` writes TypeScript types for the lines.
-In a Rust test, record with the `spock_trace` crate
-(`spock_trace = "0.16"`), from explicit calls or from `tracing` or `log` events, or run a
-`turmoil` simulation over many seeds and check each run (`features = ["turmoil"]`).
-`tear_spock` (Rust) and `tear-spock` (npm) check each run of a Tear model-based or
-property-based test, so Tear shrinks a failing one. Packages for pytest, Jest, Vitest, Go,
-Ruby, Elixir, Erlang, Gleam, Kotlin, C# and Swift do the same; see
-[references/trace-validation.md](references/trace-validation.md).
+In a Rust test, record with `spock_trace = "0.17"` (explicit calls, `tracing` or `log`
+events, or a `turmoil` simulation over many seeds). `tear_spock` and `tear-spock` check each
+run of a Tear test, so Tear shrinks a failing one, and packages for pytest, Jest, Vitest, Go
+and seven more languages do the same: [references/trace-validation.md](references/trace-validation.md).
 
 ## Mistakes to avoid
 
@@ -473,10 +475,10 @@ Ruby, Elixir, Erlang, Gleam, Kotlin, C# and Swift do the same; see
 - **A bug model with two properties.** The check stops at the first property that breaks,
   and lists the others in `unchecked`, so the model fails its grade (exit 15) even when the
   property it expects broke. Give each bug model only the property it expects to break.
-- **No `./spec`.** Bare `spock`, `check` and `prove` look in `./spec`, and exit 150 when there
-  is none. Pass the files or directories.
-- **Reading a trace found under the reductions.** It may be longer than the shortest, with
-  wrong step names. Check again with `--exact` first; compare state counts with `--exact`.
+- **No `./spec`.** Bare `spock`, `check` and `prove` exit 150 without one: pass the paths.
+- **Reading a trace found under the reductions.** In 0.16.0 and 0.17.0 it may be longer than
+  the shortest, with wrong step names ([#58](https://github.com/leostera/spock/issues/58)).
+  Check again with `--exact` first, and compare state counts with `--exact`.
 - **A bug implementation imported next to good ones.** A model that names no implementation
   is checked with each one the file imports. Give the bug model its own file.
 - **A `require` after a call that consumed a trait value.** It is refused: guard before the
@@ -486,14 +488,13 @@ Ruby, Elixir, Erlang, Gleam, Kotlin, C# and Swift do the same; see
 - **"eventually" without fairness.** A behavior may then stop at any point, so it fails.
 - **Symmetry.** spock refuses liveness under `symmetry`, and `choose` over a symmetric type
   answers the least atom, which a renaming changes, so the check may miss states, as in TLC.
-- **Braces around one value make a set.** `|s: State| { s.x > 0 }` is a set of one `Bool`.
-  Write `|s: State| s.x > 0`, and group with parentheses. In a `match` arm, braces start a
-  block, so a set there is `({ .. })`.
+- **Braces around one value make a set.** `let ok = { s.x > 0 };` is a set of one `Bool`;
+  group with parentheses. The braces of `fn(..) { .. }`, `if`, `all`, `exists` and `any` are
+  blocks, and so are those after `=>`, so a set there is `({ .. })`.
 - **Sequences index from 0,** there is no sequence comprehension, and subset is `<=`.
-- **Atoms belong to models.** A spec can't name a model's atoms, such as `w1`; a model's
-  `const` can.
+- **Atoms belong to models:** a spec can't name a model's atom `w1`; a model's `const` can.
 - **`_` is a value only in traces,** where it means unknown, and `view = ..` isn't supported.
 
 ## Credits
 
-Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`, updated to `v0.11.0` (`36478e0`), then to `main` at `888a5fd` and at `fb6b99b` (0.16.0). Added the `references/` suite (agent spec/proof-writing playbook, traits and composition, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.
+Adapted from [leostera/spock](https://github.com/leostera/spock) (`crates/spock/SKILL.md`), licensed under MIT (`LICENSE` at the plugin root), at commit `afda2d8`, updated to `v0.11.0` (`36478e0`), then to `main` at `888a5fd` and at `fb6b99b` (0.16.0), and to `v0.17.0`. Added the `references/` suite (agent spec/proof-writing playbook, traits and composition, full language grammar, CLI/JSON schemas, symbolic & inductive proofs, `spock_trace` API/adapters, and refinement/liveness) distilled from upstream RFDs and crate sources, cross-routing to `statechart` and `code-walkthrough`, narrowed frontmatter triggers (`Use when` / `Not for`), and removed interactive emoji flourishes.

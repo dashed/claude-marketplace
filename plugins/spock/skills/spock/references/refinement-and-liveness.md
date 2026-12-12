@@ -1,6 +1,6 @@
 # Refinement, Multi-File Specs, Temporal Properties, & Symmetry
 
-Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock 0.16.0 (`main` at `fb6b99b`). For traits, generics and selective imports, see [`traits-and-composition.md`](traits-and-composition.md).
+Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock 0.17.0 (the `v0.17.0` tag). For traits, generics and selective imports, see [`traits-and-composition.md`](traits-and-composition.md).
 
 ## Multi-File Specs (`use`) & `spec` Blocks
 
@@ -65,26 +65,26 @@ High-value engineering use case: keep two concrete implementations (e.g., primar
 ```rust
 impl State {
     fn termination() -> Temporal {
-        all p: Proc { eventually(|s: State| s.pc[p] == Done) }
+        all p: Proc { eventually(fn(s: State) { s.pc[p] == Done }) }
     }
     fn progress() -> Temporal {
-        all p: Proc { leads_to(|s: State| s.pc[p] == Wait, |s: State| s.pc[p] == Critical) }
+        all p: Proc { leads_to(fn(s: State) { s.pc[p] == Wait }, fn(s: State) { s.pc[p] == Critical }) }
     }
     fn always_moves() -> Temporal {
-        always(eventually(|s: State, next: State| s.step(next) && next.hr != s.hr))
+        always(eventually(fn(s: State, next: State) { s.step(next) && next.hr != s.hr }))
     }
     fn liveness() -> Fairness {
-        all p: Proc { weakly_fair(|s: State| s.work(p)) }
+        all p: Proc { weakly_fair(fn(s: State) { s.work(p) }) }
     }
 }
 ```
 
 - **Operators**: `always(p)`, `eventually(p)`, `leads_to(p, q)` (stuttering-insensitive `always(p ==> eventually(q))`), plus `!`, `&&`, `||`, `==>`, and `all` / `exists` quantifiers over constant finite domains (`any` only chooses steps).
-- **Step closures `|s: State, next: State| ...`**: under `always` they match stuttering (`[P]_state`), under `eventually` they require a non-stuttering change (`<<P>>_state`). Placing a step closure outside `always`/`eventually` is rejected by level checking.
+- **Step closures `fn(s: State, next: State) { ... }`**: under `always` they match stuttering (`[P]_state`), under `eventually` they require a non-stuttering change (`<<P>>_state`). Placing a step closure outside `always`/`eventually` is rejected by level checking.
 - **Weak vs Strong fairness**:
-  - `weakly_fair(|s: State| s.a())`: continuously enabled (meaning a step that changes `state` or a `changes:` view) implies eventually taken.
-  - `strongly_fair(|s: State| s.a())`: infinitely often enabled implies infinitely often taken.
-  - Narrow what counts as a state change with `changes: |s: State| (s.x, s.y)` on fairness closures if history/counter variables change idly.
+  - `weakly_fair(fn(s: State) { s.a() })`: continuously enabled (meaning a step that changes `state` or a `changes:` view) implies eventually taken.
+  - `strongly_fair(fn(s: State) { s.a() })`: infinitely often enabled implies infinitely often taken.
+  - Narrow what counts as a state change with `changes: fn(s: State) { (s.x, s.y) }` on fairness closures if history/counter variables change idly.
 - **Liveness as a property**: return `Fairness` and list `State::liveness` in `properties = [...]` to check `Fairness` as a claim (not assumption).
 - **Reading lasso counterexamples**:
   - `then stutters forever` → fairness missing or `terminal` halt reached (`back_to` points to last index in `--json`).
@@ -115,7 +115,7 @@ fn settles_soon() -> Temporal { within(2) { inevitably(State::settled) } }
 - `within(k) { .. }` bounds the `possibly`, `inevitably` and `always` inside it to `k`
   changes of state (a literal, not seconds); in `within(k) { leads_to(a, b) }` the bound is
   on the response. A deadlock outside `P` breaks `inevitably(P)` whatever the bound.
-- The predicates are closed state predicates (`State::settled`, `|s: State| ..`); a
+- The predicates are closed state predicates (`State::settled`, `fn(s: State) { .. }`); a
   quantifier around a branching operator isn't supported.
 - A broken `possibly` reports a path to the state where it fails (JSON
   `"trace_kind": "branching_prefix"`): no single run shows that a goal can't be reached. A

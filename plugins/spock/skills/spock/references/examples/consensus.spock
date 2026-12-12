@@ -39,7 +39,7 @@ impl State {
     }
 
     fn success() -> Temporal {
-        eventually(|s: State| !s.chosen.is_empty())
+        eventually(fn(s: State) { !s.chosen.is_empty() })
     }
 }
 

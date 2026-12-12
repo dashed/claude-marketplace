@@ -1,13 +1,14 @@
 # Spock Language Reference
 
-Verified against spock 0.16.0, built from `main` at `fb6b99b` (`crates/spock_syntax/src/lexer.rs` and `parser.rs`, RFD0001, RFD0018, RFD0019, RFD0020, and the tests of traits, generics, closures, text and floats). `String`, `Char`, floats and closures are in `main` after the 0.16.0 tag, not in the release. See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table, and [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports.
+Verified against spock 0.17.0, built from the `v0.17.0` tag (`crates/spock_syntax/src/lexer.rs` and `parser.rs`, `crates/spock_types/src/lower.rs`, RFD0001, RFD0018, RFD0019, RFD0020, `docs/migration.md`, and the tests of traits, generics, closures, ghost fields, `Rational`, text and floats). See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table, and [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports.
 
 ## Lexical Structure & Keywords
 
 - Comments: `// line comments` and nested `/* block comments */`.
 - Identifiers: `[A-Za-z][A-Za-z0-9_]*` or `_[A-Za-z0-9_]+`; bare `_` is a wildcard pattern/argument placeholder.
 - Integer literals: decimal digits with optional `_` separators (`1_000_000`), and an optional fixed-width suffix (`255u8`, `-128i8`, `18446744073709551615u64`).
-- Float literals (`main`): `1.5f32`, `0.5f16`, `1.0f8`; an unsuffixed `1.5` takes the type expected where it stands, else `f64`. Strings `"hi🖖"` and chars `'a'`, `'\u{65E5}'` (`main`).
+- Decimal literals: `1.5f32`, `0.5f16`, `1.0f8`; an unsuffixed `0.5` takes the type expected where it stands (`f8` … `f64` or `Rational`), else `f64`, so `let a = 0.1; a + a + a == 0.3` is false. `0.5f32` where a `Rational` is expected is an error (`` `0.5f32` is not a valid Rational literal ``). Strings `"hi🖖"` and chars `'a'`, `'\u{65E5}'`.
+- Symbols: `#` starts a ghost field's name (`#sent`), and a postfix `?` returns early from a `Result` or `Option`.
 - **Reserved keywords**: `action`, `all`, `any`, `as`, `choose`, `const`, `else`, `exists`, `false`, `fn`, `for`, `if`, `impl`, `in`, `let`, `match`, `model`, `require`, `self`, `Self`, `spec`, `struct`, `trait`, `true`, `type`, `use`. A spec that names something `exists` or `trait` must rename it.
 - **Contextual keyword**: `via` (reserved only inside `refines = [spec via mapping];`).
 
@@ -29,11 +30,15 @@ ctor        = IDENT [ "{" fields "}" | "(" type_expr { "," type_expr } ")" ] ;
 struct      = "struct" IDENT [ generics ] "{" fields "}" ;
 trait       = "trait" IDENT [ generics ] "{" { [ "spec" ] "fn" sig ";" | "action" sig ";" } "}" ;
 impl        = "impl" [ generics ] path [ "for" path ] "{" { [ "spec" ] fn | action } "}" ;
-fn          = "fn" IDENT "(" params ")" "->" type_expr block ;   (* no generics of its own *)
+fn          = "fn" IDENT [ generics ] "(" params ")" "->" type_expr block ;  (* generics: top-level fns only *)
 action      = "action" IDENT "(" params ")" "->" type_expr step_block ;
 params      = [ "self" | "&self" ] { "," IDENT ":" type_expr } ;  (* `&self` borrows; `self` in a trait's action consumes *)
 type_expr   = ... | "any" path [ "<" type_expr { "," type_expr } ">" ]   (* an implementation of a trait *)
-            | "fn" "(" [ type_expr { "," type_expr } ] ")" "->" type_expr ; (* main *)
+            | "fn" "(" [ type_expr { "," type_expr } ] ")" "->" type_expr ;
+field       = [ "#" ] IDENT ":" type_expr ;                    (* `#name`: a ghost field *)
+closure     = "fn" "(" [ IDENT [ ":" type_expr ] { "," IDENT [ ":" type_expr ] } ] ")" block ;
+arm         = pattern [ "if" expr ] "=>" ( expr | block ) ;      (* a match guard *)
+pattern     = ... | path "{" IDENT { "," IDENT } [ "," ".." ] "}" ;  (* destructuring, `let S { x, .. } = e;` *)
 statement   = "require" expr ";" | "require" "let" pattern "=" expr ";" | "let" pattern "=" expr ";" ;
 step        = expr
             | "any" "{" step_or_block { "," step_or_block } [ "," ] "}"
@@ -60,9 +65,11 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 | `Option<T>` | `None` or `Some(v)` |
 | `type T;` | Abstract atom set assigned per model (`type Worker = {w1, w2};`) |
 | `any Trait<A, ..>` | An implementation of a trait, chosen per model; opaque except through the trait's methods ([`traits-and-composition.md`](traits-and-composition.md)) |
-| `String`, `Char` (`main`) | UTF-8 text and a Unicode scalar; ordered, usable as set members and map keys |
-| `f8`, `f16`, `f32`, `f64` (`main`) | IEEE 754 floats (`f8` is FP8 E4M3FN). `==` is IEEE (`NaN != NaN`, `-0.0 == 0.0`); `total_eq` compares bits |
-| `fn(A, ..) -> R` (`main`) | A named function or a closure, which may be stored in state and compared; it can't be enumerated |
+| `Rational` | Exact fraction, always reduced (`1/3`); linear arithmetic in SMT |
+| `String`, `Char` | UTF-8 text and a Unicode scalar; ordered, usable as set members and map keys |
+| `f8`, `f16`, `f32`, `f64` | IEEE 754 floats (`f8` is FP8 E4M3FN). `==` is IEEE (`NaN != NaN`, `-0.0 == 0.0`); `total_eq` compares bits |
+| `Result<T, E>` | `Ok(v)` or `Err(e)`, built in; a spec's own `Ok`/`Err` constructors still work where the expected type is the spec's |
+| `fn(A, ..) -> R` | A named function or a closure, which may be stored in state and compared; it can't be enumerated |
 
 - Every `const`, field, parameter, and return type must be explicitly typed.
 - Empty `{}`, `[]`, and `None` require an expected type from context (field, parameter, return type, `let x: T = ...`, or sibling `if`/`match` branch).
@@ -92,10 +99,21 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - **Match/if subjects**: wrap struct literals in parentheses when used as an `if` condition or `match` scrutinee.
 - **`match` exhaustiveness**: the compiler rejects non-exhaustive matches and prints an uncovered pattern (`this match doesn't cover (Some(_), false)`).
 
-- **Generics**: `type`, `struct`, `trait` and `impl` take type parameters; each use is made concrete before checking, and nothing infers a type argument: write `Store::<K, V>::init()`, `Res::<Int, E>::Ok(1)`, or `let s: any Store<K, V> = Store::init();`.
-- **Text (`main`)**: `s ++ t`, `s.concat(t)`, `s.len()` (characters), `s.byte_len()`, `s[i]` (a `Char`), `s.slice(i, j)`, `s.contains(t)`, `s.starts_with(t)`, `s.ends_with(t)`, `s.chars()`, `s.bytes()`, `String::from_chars(cs)`; `c.to_string()`, `c.code()`, `c.len_utf8()`, `c.is_ascii()`.
-- **Floats (`main`)**: `+ - * /`, comparisons, `abs`, `floor`, `ceil`, `round` (half to even), `trunc`, `sqrt`, `is_nan`, `is_finite`, `is_infinite`, `to_bits`/`f32::from_bits`, `f32::nan()`, `f32::inf()`, `f32::from_int(7)`, `.to_int()`, `.to_f32()` and the other widths.
-- **Closures (`main`)**: `|x: Int| x + 1`, or `|x| x + k` where the expected `fn` type gives the parameter's type; a closure may capture values and return a closure. `all f: fn(Int) -> Int { .. }` is refused (`cannot be enumerated`).
+- **Generics**: `type`, `struct`, `trait`, `impl` and a top-level `fn` take type parameters; each use is made concrete before checking. A generic `fn`'s are inferred from its arguments (`first(q, 0)`, or `first::<Int>(q, 0)`); a constructor's from the type expected (`Res::Ok(1)` for a `Res<Int, E>` field); a trait's action needs them written or expected: `Store::<K, V>::init()`, or `let s: any Store<K, V> = Store::init();`. A method or an action with type parameters of its own parses but fails to check (``there's no type T``).
+- **Ghost fields**: a state field named `#total` is proof-only. Invariants, properties and other ghost fields read it (`self.#total`, `let State { held, #total, .. } = self;`); an action guard or `if` condition (``action guard or `if` condition cannot depend on a ghost `#field` ``), an action's argument (``action call argument cannot depend on a ghost `#field` ``) or a real field (``non-ghost field `n` cannot depend on a ghost `#field` ``) that reads one is refused. JSON names it `"#total"`; a trace line may leave it out, and `spock trace` computes it.
+- **`Result` and `?`**: `f(x)?` inside a `fn` returning `Result` or `Option` returns its `Err` or `None` early; elsewhere it is an error (`` `?` can only be used inside a function returning `Result` or `Option` ``). In an action, take the value with `require let Ok(v) = f(x);`.
+- **`Rational`**: `Rational::new(n, d)`, `Rational::from_int(n)`, `n.to_rational()`, decimal literals; `+ - * /`, comparisons, `.num()`, `.den()`, `.abs()`, `.floor()`, `.ceil()`, `.trunc()`, `.round()` (the last four give `Int`), `.is_int()`. Division by zero stops the check. `spock prove` refuses `r * r` (``nonlinear Rational multiplication is not supported in SMT``); multiply by a constant instead.
+- **Text**: `s ++ t`, `s.concat(t)`, `s.len()` (characters), `s.byte_len()`, `s[i]` (a `Char`), `s.slice(i, j)`, `s.contains(t)`, `s.starts_with(t)`, `s.ends_with(t)`, `s.chars()`, `s.bytes()`, `String::from_chars(cs)`; `c.to_string()`, `c.code()`, `c.len_utf8()`, `c.is_ascii()`.
+- **Floats**: `+ - * /`, comparisons, `abs`, `floor`, `ceil`, `round` (half to even), `trunc`, `sqrt`, `is_nan`, `is_finite`, `is_infinite`, `to_bits`/`f32::from_bits`, `f32::nan()`, `f32::inf()`, `f32::from_int(7)`, `.to_int()`, `.to_f32()` and the other widths.
+- **Closures**: `fn(x: Int) { x + 1 }`, or `fn(x) { x + k }` where the expected `fn` type gives the parameter's type; a closure may capture values and return a closure. The `|x| x + 1` of 0.16 is refused (`` `|...|` closure syntax was replaced by `fn(...) { ... }`; run `spock fmt` to migrate automatically ``). `all f: fn(Int) -> Int { .. }` is refused (`cannot be enumerated`).
+- **Combinators**, each taking a closure or a named `fn`:
+  - `Seq`: `.map`, `.filter`, `.fold(init, f)`, `.flat_map`, `.find` (an `Option`), `.any`, `.all`, `.count`.
+  - `Set`: `.map`, `.filter`, `.flat_map`, `.any`, `.all`, `.count`, and the relation methods below; no `.fold` or `.find`.
+  - `Map`: `.map_values`, `.filter`, `.any`, `.all`.
+  - `Option`: `.map`, `.and_then`, `.filter`, `.unwrap_or`, `.is_some`, `.is_none`.
+  - `Result`: `.map`, `.map_err`, `.and_then`, `.unwrap_or`, `.is_ok`, `.is_err`.
+  - `Ok(..)` and `Err(..)` need an expected `Result` type, which a closure's body and the right side of `==` don't give (``Ok needs a `Result<T, E>` type here``): use a typed `let` or a named `fn`.
+- **Relations** (`Set<(A, B)>`): `r.domain()`, `r.range()`, `r.transpose()`, `r.join(s)` (composition), `r.closure()` (transitive), `r.rclosure(nodes)` (reflexive-transitive over the set `nodes`), `r.reachable(a)` (every node reachable from `a`, `a` included).
 
 ## Built-in Container & Spec Operations
 
