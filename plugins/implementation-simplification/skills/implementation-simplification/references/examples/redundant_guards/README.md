@@ -32,7 +32,7 @@ spock prove --no-cache dispatch_simplify.spock --model implication_unbounded_pro
 spock prove --no-cache dispatch_simplify.spock --model simplified_unbounded_proof
 ```
 
-Observed results (`spock check --no-cache .` with spock 0.16.0: **`7 models: 7 passed, 0 failed (0.02 s)`**, the same counts as on 0.13):
+Observed results (`spock check --no-cache .` with spock 0.17.0: **`7 models: 7 passed, 0 failed (0.02 s)`**, the same counts as on 0.13):
 
 - [`dispatch_contract.spock`](dispatch_contract.spock) `unbounded`: **`proved 15/15 obligations (0.01 s)`** (`spock prove`: `0.00 s`) across arbitrary `Worker` and `Job` domains.
 - `witness_complete_reachable`: **`ok (invariant(State::never_completed), 0.03 s)`** — proves `complete` fires cleanly (non-vacuity witness).

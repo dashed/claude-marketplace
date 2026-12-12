@@ -1,7 +1,9 @@
 # A counterexample under partial-order reduction
 
 Found on 2026-12-11 with spock 0.16.0, built from upstream `main` at `fb6b99b`, while the
-`spock` skill was updated for 0.16.0. Not yet reported upstream.
+`spock` skill was updated for 0.16.0, and still there in 0.17.0 (re-checked 2026-12-12).
+Reported as [leostera/spock#58](https://github.com/leostera/spock/issues/58), with a fix on
+[`dashed/spock` `fix/por-counterexample-traces`](https://github.com/dashed/spock/commits/fix/por-counterexample-traces).
 
 [`por_trace.spock`](por_trace.spock) has two counters, raised by independent actions
 `inc_a` and `inc_b`, and an invariant that breaks when `a` reaches 2. The shortest behavior

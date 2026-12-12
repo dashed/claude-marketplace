@@ -1651,7 +1651,7 @@
     },
     {
       "name": "abstraction-discovery",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "source": "./plugins/abstraction-discovery",
       "description": "Orchestrate `statechart` and `spock` to discover, verify, and enforce higher-level abstractions that eliminate entire classes of bugs rather than adding piecemeal guards. Use when multiple bugs share state/lifecycle coupling, multiple writers or cleanup paths contend on one resource, callers repeatedly enforce protocol invariants, parallel implementations drift, or the user asks for verification-guided redesign. Defaults to propose-and-verify before editing code.",
       "author": {
@@ -1677,7 +1677,7 @@
     },
     {
       "name": "implementation-simplification",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "source": "./plugins/implementation-simplification",
       "description": "Systematically simplify implementations by removing redundant guards, derived/shadow state, dead branches, excessive synchronization, duplicate helpers, unnecessary intermediate states, shallow wrappers, and premature abstractions using subtractive verification with `statechart` and `spock` (falling back to compiler/tests only for trivial local dead code). Defaults to propose-and-verify with a Deletion Ledger before editing code.",
       "author": {

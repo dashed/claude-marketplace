@@ -140,11 +140,11 @@ impl State {
     }
 
     fn every_render_finishes() -> Temporal {
-        leads_to(|s: State| s.active_render != None, |s: State| s.active_render == None)
+        leads_to(fn(s: State) { s.active_render != None }, fn(s: State) { s.active_render == None })
     }
 
     fn initial_render_completes() -> Temporal {
-        leads_to(|s: State| s.imp == ImpReady && s.svg_theme == None, |s: State| s.svg_theme != None)
+        leads_to(fn(s: State) { s.imp == ImpReady && s.svg_theme == None }, fn(s: State) { s.svg_theme != None })
     }
 }
 
@@ -175,8 +175,8 @@ model fixed_liveness {
     invariants = [State::no_render_after_fallback, State::settled_svg_matches_theme];
     properties = [State::every_render_finishes, State::initial_render_completes];
     fairness = [
-        weakly_fair(|s: State| s.start_queued_render()),
-        weakly_fair(|s: State| s.render_succeeds()),
+        weakly_fair(fn(s: State) { s.start_queued_render() }),
+        weakly_fair(fn(s: State) { s.render_succeeds() }),
     ];
     deadlock = false;
 }

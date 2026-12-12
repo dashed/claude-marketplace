@@ -67,7 +67,7 @@ impl State {
     }
 
     fn all_done() -> Temporal {
-        eventually(|s: State| s.done.len() == JOBS)
+        eventually(fn(s: State) { s.done.len() == JOBS })
     }
 }
 
@@ -90,7 +90,7 @@ model finishes {
     init = State::init;
     next = State::next;
     properties = [State::all_done];
-    fairness = [weakly_fair(|s: State| s.next())];
+    fairness = [weakly_fair(fn(s: State) { s.next() })];
     deadlock = false;
 }
 

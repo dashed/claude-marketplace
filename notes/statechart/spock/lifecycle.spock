@@ -243,11 +243,11 @@ impl State {
     }
 
     fn tlc_stops_after_command() -> Temporal {
-        leads_to(|s: State| s.is_gone(), |s: State| s.check != CheckRunning)
+        leads_to(fn(s: State) { s.is_gone() }, fn(s: State) { s.check != CheckRunning })
     }
 
     fn folders_go_after_command() -> Temporal {
-        leads_to(|s: State| s.is_gone(), |s: State| !s.folders)
+        leads_to(fn(s: State) { s.is_gone() }, fn(s: State) { !s.folders })
     }
 }
 
@@ -269,9 +269,9 @@ model audited_liveness {
     invariants = [State::output_only_on_success];
     properties = [State::tlc_stops_after_command, State::folders_go_after_command];
     fairness = [
-        weakly_fair(|s: State| s.cleanup()),
-        weakly_fair(|s: State| s.janitor_cleans_up()),
-        weakly_fair(|s: State| s.worker_sees_command_gone()),
+        weakly_fair(fn(s: State) { s.cleanup() }),
+        weakly_fair(fn(s: State) { s.janitor_cleans_up() }),
+        weakly_fair(fn(s: State) { s.worker_sees_command_gone() }),
     ];
     deadlock = false;
 }

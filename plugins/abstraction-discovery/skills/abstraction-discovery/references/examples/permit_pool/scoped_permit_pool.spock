@@ -146,8 +146,8 @@ impl State {
     fn drains_complete() -> Temporal {
         all w: Worker, p: Permit {
             leads_to(
-                |s: State| (w, p) in s.draining,
-                |s: State| !((w, p) in s.draining),
+                fn(s: State) { (w, p) in s.draining },
+                fn(s: State) { !((w, p) in s.draining) },
             )
         }
     }
@@ -172,7 +172,7 @@ model finite_liveness {
     init = State::init;
     next = State::next;
     properties = [State::drains_complete];
-    fairness = [all w: Worker, p: Permit { weakly_fair(|s: State| s.finish_drain(w, p)) }];
+    fairness = [all w: Worker, p: Permit { weakly_fair(fn(s: State) { s.finish_drain(w, p) }) }];
     deadlock = false;
 }
 

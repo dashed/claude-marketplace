@@ -2,7 +2,7 @@
 
 Spock specifications extracted directly from [plugins/statechart/skills/statechart/scripts/](../../../plugins/statechart/skills/statechart/scripts/statechart.py) covering process lifecycle safety/liveness, `Assume_*` sensitivity checking, CLI engine & fallback routing, streaming 2-bucket group conflict detection, and the `breaks`/`mayBreak` marks of chart states.
 
-All specs run cleanly via `spock check --no-cache notes/statechart/spock` (**`28/28` models passed, `0` failed**, with spock `main` at `888a5fd` and again with 0.16.0, `fb6b99b`, on 2026-12-11). They write `exists` for "there is", so they need spock 0.14.0 or later; the 0.13.0 release rejects `exists`, and later releases reject the Boolean `any` the specs used before. The state counts below are exact, as TLC counts them: since 0.16.0 the default search skips fields and step orders that can't change a verdict, and reports fewer (`audited_safety` and `traced` 201, `exhaustive_contract` 9,601) unless you pass `--exact`.
+All specs run cleanly via `spock check --no-cache notes/statechart/spock` (**`28/28` models passed, `0` failed**, with spock `main` at `888a5fd`, with 0.16.0 (`fb6b99b`) on 2026-12-11, and with 0.17.0 on 2026-12-12, with the same counts). They write `exists` for "there is", so they need spock 0.14.0 or later; the 0.13.0 release rejects `exists`, and later releases reject the Boolean `any` the specs used before. The state counts below are exact, as TLC counts them: since 0.16.0 the default search skips fields and step orders that can't change a verdict, and reports fewer (`audited_safety` and `traced` 201, `exhaustive_contract` 9,601) unless you pass `--exact`.
 
 ## Modules & Verified Properties
 

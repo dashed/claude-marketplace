@@ -154,7 +154,7 @@ impl State {
 
     fn queued_jobs_finish() -> Temporal {
         all j: Job {
-            leads_to(|s: State| j in s.queued, |s: State| j in s.done)
+            leads_to(fn(s: State) { j in s.queued }, fn(s: State) { j in s.done })
         }
     }
 }
@@ -221,8 +221,8 @@ model simplified_liveness {
     next = State::next;
     properties = [State::queued_jobs_finish];
     fairness = [
-        all w: Worker, j: Job { weakly_fair(|s: State| s.assign(w, j)) },
-        all w: Worker, j: Job { weakly_fair(|s: State| s.complete(w, j)) },
+        all w: Worker, j: Job { weakly_fair(fn(s: State) { s.assign(w, j) }) },
+        all w: Worker, j: Job { weakly_fair(fn(s: State) { s.complete(w, j) }) },
     ];
     deadlock = true;
 }
