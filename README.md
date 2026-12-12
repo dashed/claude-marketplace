@@ -498,6 +498,6 @@ claude-marketplace/
 
 ## Version
 
-Current version: **0.65.0**
+Current version: **0.66.0**
 
 See [CHANGELOG.md](CHANGELOG.md) for version history.

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-12
+
+### Added
+- spock 1.6.0: spock 0.17.0's `Rational`, ghost fields, `Result` and `?`, generic `fn`s, combinators and relations in `SKILL.md` and the references; `trace_to_mermaid.py` prints a relation whose keys repeat as pairs
+
+### Changed
+- spock 1.6.0: recalibrated for spock 0.17.0 (the `v0.17.0` tag); closures are `fn(..) { .. }` everywhere; `--require-all-fields` and ghost fields
+- abstraction-discovery 1.0.3, implementation-simplification 1.0.3: example specs use `fn(..) { .. }` closures, which spock 0.17.0 requires
+- `notes/`: the spock specs use `fn(..) { .. }` closures and pass on spock 0.17.0 with the same counts; `notes/spock/reductions/` links leostera/spock#58 and the fix
+
 ## [0.65.0] - 2026-12-11
 
 ### Added
@@ -919,7 +929,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/dashed/claude-marketplace/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/dashed/claude-marketplace/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/dashed/claude-marketplace/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/dashed/claude-marketplace/compare/v0.62.0...v0.63.0
