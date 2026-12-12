@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-12
+
+### Changed
+- statechart 1.6.0: the chart's Legend moves into `report.md` as a Chart key, one entry per marked state; `chart.mmd` styles every mark and group color, so any Mermaid viewer shows what the key names
+- code-walkthrough 1.7.5: the statechart template follows statechart 1.6.0's styles and key
+
+### Added
+- `notes/statechart/spock/chart_key.spock`: a spock check that every look the Chart key names stays visible on a state with several marks
+
 ## [0.66.0] - 2026-12-12
 
 ### Added
@@ -929,7 +938,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/dashed/claude-marketplace/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/dashed/claude-marketplace/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/dashed/claude-marketplace/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/dashed/claude-marketplace/compare/v0.63.0...v0.64.0
