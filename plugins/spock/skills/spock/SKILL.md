@@ -28,7 +28,7 @@ Read the reference file that fits what you are authoring or debugging:
 
 | Reference | Read when you need |
 |---|---|
-| [references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md) | Modeling discipline (writers, atomicity, over-approximation), what to model when the code shows no state (order, failures, messages, deploys, flows), checking a rule for every input with a model that takes no steps, mutation checks, what `spock lint` finds and misses, writing inductive invariants from CTIs, and avoiding solver `unknown`s |
+| [references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md) | Modeling discipline (writers, atomicity, over-approximation), what to model when the code shows no state (order, failures, messages, deploys, flows), checking a rule for every input with a model that takes no steps, mutation checks, what `spock lint` finds and misses, facts versus decisions and a test generator's blind spots (`notes/shared-blind-spots`), writing inductive invariants from CTIs, and avoiding solver `unknown`s |
 | [references/traits-and-composition.md](references/traits-and-composition.md) | `trait`, `impl Trait for`, `any Trait` fields, `&self` and `self` (linearity), `spec fn`, the compile errors that keep a trait honest, models expanded over every implementation or naming one, keeping a bug implementation out, generics and `::<..>`, helper actions that return values, `::` and selective imports |
 | [references/language-guide.md](references/language-guide.md) | End-to-end RFD0001 language walkthrough (`lost_update.spock`), coming from TLA+ (`VARIABLES`, `\E`, `EXCEPT`, `WF_vars`, `INSTANCE`), actions (`one_of`, `require let`), temporal/fairness examples, and full `model` guide |
 | [references/language-reference.md](references/language-reference.md) | Complete keywords, EBNF grammar, `Nat`, fixed-width integers (`u8`…`i64`), `Rational`, `String`, `Char`, floats, closures and combinators, relations, `#ghost` fields, `Result` and `?`, generic `fn`s, operator precedence, truncating `/` `%`, container methods, canonical ordering, runtime errors, and all `model` settings |
@@ -69,7 +69,8 @@ text, and `spock <command> --help` every option. Older specs and scripts need th
 ## Work in this order
 
 1. **Write the state and the steps.** The state is a struct. Each step is an action that
-   returns the next state.
+   returns the next state. Keep the facts the environment writes, a step for each field it
+   can publish alone, apart from the decisions of the code under test.
 2. **Say what must hold.** An invariant is a function from a state to `Bool`. Add a temporal
    property only for "eventually", with the fairness it needs.
 3. **Check a small model:** two or three processes, and the smallest constants that can show
@@ -77,16 +78,19 @@ text, and `spock <command> --help` every option. Older specs and scripts need th
 4. **Read the behavior.** A violation prints the shortest behavior that reaches it. Decide
    whether the design or the spec is wrong, fix it, and check again.
 5. **Make sure the check can fail.** Break the design on purpose, for example by removing a
-   `require`, and see spock report it. An invariant that can't fail checks nothing.
-   `spock lint` finds actions and arms that no reachable state takes, but not an invariant
-   that can't fail.
+   `require`, and see spock report it. An invariant that can't fail checks nothing, and
+   `spock lint` doesn't find one. For progress, check that eligible work is taken, and that
+   a mutation that refuses all of it breaks the rule.
 6. **Grow the model** while checks stay fast. Add `symmetry` for interchangeable processes,
    put a part that can fail behind a `trait` and check each implementation (a store that
    loses writes, a network that drops messages), or write an `inductive` invariant and run
    `spock prove` for unbounded verification.
 7. **Check the code.** Log the real system's steps and run `spock trace` on the log, check
    them in a Rust test with the `spock_trace` crate, or add a `test` block that `spock test`
-   runs: it drives the code from the model, or runs a WASI build under injected faults.
+   runs: it drives the code from the model, or runs a WASI build under injected faults. A
+   test generator that changes fields together, or always in one order, never reaches the
+   states between: pool its coverage, and keep one run that no generator wrote
+   ([references/effective-specs-and-proofs.md](references/effective-specs-and-proofs.md)).
 
 ## An example
 

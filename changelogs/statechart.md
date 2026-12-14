@@ -4,6 +4,16 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.0] - 2026-12-14
+
+### Added
+- `references/effective-tla-specs.md`: "Independently Published Fields and the Adapter's View" ([issue #9](https://github.com/dashed/claude-marketplace/issues/9)). A model and a test generator can both change several fields in one step and so miss the states between them. It says to separate facts from decisions, name each poll after its situation, record a `--witness` for each in-between state and replay it with the adapter polling after every step, compare the model's actions with the generator's schedules, keep one trace that no generator wrote, give progress a rule and a mutation that refuses, and say what was verified where.
+- `notes/shared-blind-spots`: the worked example, checked with everystate and spock. Replaying the base-stale witness with one poll at the end lets the old adapter pass; with a poll after every step, it fails.
+
+### Changed
+- `references/effective-tla-specs.md`: the writer inventory counts the external systems that publish fields on their own, and asks what makes a snapshot of several fields atomic.
+- `SKILL.md`: a paragraph on adapters fed by a system that publishes fields on its own, next to the refusal-probe advice.
+
 ## [1.6.0] - 2026-12-12
 
 ### Changed

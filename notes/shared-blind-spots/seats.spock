@@ -1,0 +1,182 @@
+// A merge queue with two seats. Request 0 holds one seat; requests 1 and 2 wait for the
+// other. The scheduler's choice is the decision under test: admit a request, or idle.
+//
+// Which requests truly conflict is a fact, and it doesn't come from the classifier under
+// test. An oracle composes both orders of two changes, rebuilds the generated index each
+// time, and compares the two results (oracle.py). A model that took the classifier's
+// `blocked` flag as its input couldn't tell whether that flag was right.
+//
+// Facts: running, waiting, clash, same_file, reviewed, cancelled, expired.
+// Decisions: `admit(r)` and `idle`.
+
+const SEATS: Int;
+// Mutations of the scheduler.
+const FILE_LEVEL: Bool;     // blocks a request that shares a generated file with a running job
+const REFUSE_ALL: Bool;     // never admits anything
+const IGNORE_REVIEW: Bool;  // admits a request whose fresh review hasn't arrived
+
+type Req = 0..3;
+
+const PAIRS: Set<(Req, Req)> = {(0, 1), (0, 2), (1, 2)};
+
+struct State {
+    running: Set<Req>,
+    waiting: Set<Req>,
+    clash: Set<(Req, Req)>,
+    same_file: Set<(Req, Req)>,
+    reviewed: Set<Req>,
+    cancelled: Set<Req>,
+    expired: Set<Req>,
+}
+
+fn paired(pairs: Set<(Req, Req)>, a: Req, b: Req) -> Bool {
+    (a, b) in pairs || (b, a) in pairs
+}
+
+impl State {
+    // Every scenario: any pairs clash, any pairs share a generated file (a clash always does),
+    // and any of the waiting requests already has a review of its current commit.
+    action init() -> State {
+        let clash = one_of(PAIRS.subsets());
+        let same_file = one_of({ s for s in PAIRS.subsets() if clash <= s });
+        let reviewed = one_of({1, 2}.subsets());
+        State {
+            running: {0},
+            waiting: {1, 2},
+            clash: clash,
+            same_file: same_file,
+            reviewed: reviewed,
+            cancelled: {},
+            expired: {},
+        }
+    }
+
+    // The environment.
+
+    action finish(self, j: Req) -> State {
+        require j in self.running;
+        Self { ..self, running: self.running - {j} }
+    }
+
+    action cancel(self, r: Req) -> State {
+        require r in self.waiting && !(r in self.cancelled);
+        Self { ..self, cancelled: self.cancelled | {r} }
+    }
+
+    action expire(self, r: Req) -> State {
+        require r in self.waiting && !(r in self.expired);
+        Self { ..self, expired: self.expired | {r} }
+    }
+
+    action approve(self, r: Req) -> State {
+        require r in self.waiting && !(r in self.reviewed);
+        Self { ..self, reviewed: self.reviewed | {r} }
+    }
+
+    // The truth: what may take the free seat.
+
+    fn free(self) -> Bool {
+        self.running.len() < SEATS
+    }
+
+    fn eligible(self, r: Req) -> Bool {
+        r in self.waiting
+            && r in self.reviewed
+            && !(r in self.cancelled)
+            && !(r in self.expired)
+            && all j in self.running { !paired(self.clash, r, j) }
+    }
+
+    fn someone_ready(self) -> Bool {
+        self.free() && exists r: Req { self.eligible(r) }
+    }
+
+    // The scheduler: what the implementation lets take the seat.
+
+    fn allows(self, r: Req) -> Bool {
+        let blocks = if FILE_LEVEL { self.same_file } else { self.clash };
+        !REFUSE_ALL
+            && r in self.waiting
+            && (IGNORE_REVIEW || r in self.reviewed)
+            && !(r in self.cancelled)
+            && !(r in self.expired)
+            && all j in self.running { !paired(blocks, r, j) }
+    }
+
+    action admit(self, r: Req) -> State {
+        require self.free() && self.allows(r);
+        Self { ..self, waiting: self.waiting - {r}, running: self.running | {r} }
+    }
+
+    // A tick that admits nothing.
+    action idle(self) -> State {
+        require !exists r: Req { self.free() && self.allows(r) };
+        self
+    }
+
+    action schedule(self) -> State {
+        any {
+            self.idle(),
+            any r: Req { self.admit(r) },
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.schedule(),
+            any r: Req { self.finish(r), self.cancel(r), self.expire(r), self.approve(r) },
+        }
+    }
+
+    fn seats_held(self) -> Bool {
+        self.running.len() <= SEATS
+    }
+
+    // Only an eligible request takes a seat: a genuine dependency, a cancellation, an expiry
+    // and a missing fresh review each keep it waiting.
+    fn admits_only_eligible(self, next: State) -> Bool {
+        all r in next.running - self.running { self.eligible(r) }
+    }
+
+    // Free capacity is used: while a request may take the free seat, some request does, unless
+    // they all stop being eligible. A running job needn't finish.
+    fn work_is_taken() -> Temporal {
+        leads_to(fn(s: State) { s.someone_ready() }, fn(s: State) { !s.someone_ready() })
+    }
+}
+
+model scheduler {
+    const SEATS = 2;
+    const FILE_LEVEL = false;
+    const REFUSE_ALL = false;
+    const IGNORE_REVIEW = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::seats_held];
+    step_properties = [State::admits_only_eligible];
+    properties = [State::work_is_taken];
+    fairness = [weakly_fair(fn(s: State) { s.schedule() })];
+    deadlock = false;
+}
+
+model file_level {
+    ..scheduler;
+    const FILE_LEVEL = true;
+    expect = property(State::work_is_taken);
+}
+
+model refuses_all {
+    ..scheduler;
+    const REFUSE_ALL = true;
+    expect = property(State::work_is_taken);
+}
+
+// A safety control: the checks of a genuine dependency, a cancellation, an expiry and a
+// fresh review can fail too.
+model ignores_review {
+    ..scheduler;
+    const IGNORE_REVIEW = true;
+    properties = [];
+    fairness = [];
+    expect = step_property(State::admits_only_eligible);
+}

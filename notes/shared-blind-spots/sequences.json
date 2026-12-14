@@ -1,0 +1,27 @@
+{
+  "_comment": "The two orders the provider was seen to publish in issue #9, written by hand rather than by a generator. Each step is one provider publish or one poll of the adapter.",
+  "parent_merge": [
+    "poll",
+    "merge_parent",
+    "poll",
+    "retarget",
+    "push_head",
+    "poll",
+    "approve",
+    "poll"
+  ],
+  "unrelated_advance": [
+    "merge_parent",
+    "retarget",
+    "push_head",
+    "poll",
+    "advance_target",
+    "poll",
+    "approve",
+    "poll",
+    "push_head",
+    "poll",
+    "approve",
+    "poll"
+  ]
+}

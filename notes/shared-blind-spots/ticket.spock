@@ -1,0 +1,270 @@
+// A child change waits in a merge queue for its parent change. The provider publishes each
+// fact about the two changes on its own, and the adapter polls the provider and decides what
+// happens to the child's ticket. Only the adapter's decisions are under test.
+//
+// Facts, which the provider writes one field per step:
+//   parent   the parent change: Open or Merged
+//   base     the branch the child targets: the parent's branch, or Main once retargeted
+//   head     the child's head commit: 0 before any rebase, one more per rebased push
+//   head_on  the Main tip that the head commit is built on, or ON_PARENT for a commit built
+//            on the parent's branch
+//   review   the head commit that an approving review covers
+//   target   Main's tip: the parent's merge and unrelated commits move it
+//   withdrawn  the author cancelled the request, or its deadline passed
+// Decisions, which only `poll` writes: ticket, wait_head, wait_target.
+//
+// `poll` is named after the situation it polls in, and only the facts decide the situation,
+// so the actions a run covers say which in-between states its polls saw.
+
+const ON_PARENT: Int = -1;
+const MAX_TIP: Int;
+const MAX_HEAD: Int;
+// The old adapter's defects, for mutation checks.
+const DROP_MID_REBASE: Bool;
+const END_ON_ANY_CHANGE: Bool;
+const NEVER_ADMIT: Bool;
+// Only the progress models: a new head only when the head is behind Main's tip, so that the
+// cap on heads can't end progress.
+const PUSH_ONLY_WHEN_BEHIND: Bool;
+
+type Status =
+    | Open
+    | Merged
+
+type Branch =
+    | ParentBranch
+    | Main
+
+type Ticket =
+    | Waiting
+    | Admitted
+    | Gone
+
+struct State {
+    parent: Status,
+    base: Branch,
+    head: 0..=MAX_HEAD,
+    head_on: -1..=MAX_TIP,
+    review: 0..=MAX_HEAD,
+    target: 0..=MAX_TIP,
+    withdrawn: Bool,
+    ticket: Ticket,
+    wait_head: 0..=MAX_HEAD,
+    wait_target: 0..=MAX_TIP,
+}
+
+impl State {
+    // A reviewed child waits for its open parent.
+    action init() -> State {
+        State {
+            parent: Open,
+            base: ParentBranch,
+            head: 0,
+            head_on: ON_PARENT,
+            review: 0,
+            target: 0,
+            withdrawn: false,
+            ticket: Waiting,
+            wait_head: 0,
+            wait_target: 0,
+        }
+    }
+
+    // The provider: each step publishes one field.
+
+    action merge_parent(self) -> State {
+        require self.parent == Open;
+        require self.target < MAX_TIP;
+        Self { ..self, parent: Merged, target: self.target + 1 }
+    }
+
+    action retarget(self) -> State {
+        require self.parent == Merged;
+        require self.base == ParentBranch;
+        Self { ..self, base: Main }
+    }
+
+    // A new head commit, built on Main's current tip: a rebase, or an amend during review.
+    action push_head(self) -> State {
+        require self.parent == Merged;
+        require !PUSH_ONLY_WHEN_BEHIND || self.head_on != self.target;
+        require self.head < MAX_HEAD;
+        Self { ..self, head: self.head + 1, head_on: self.target }
+    }
+
+    // An unrelated commit lands on Main.
+    action advance_target(self) -> State {
+        require self.parent == Merged;
+        require self.target < MAX_TIP;
+        Self { ..self, target: self.target + 1 }
+    }
+
+    action approve(self) -> State {
+        require self.review != self.head;
+        Self { ..self, review: self.head }
+    }
+
+    action withdraw(self) -> State {
+        require !self.withdrawn;
+        Self { ..self, withdrawn: true }
+    }
+
+    // The adapter.
+
+    // The wait follows the child's head, and records Main's tip when it moved.
+    fn bound(self) -> State {
+        if self.head == self.wait_head {
+            self
+        } else {
+            Self { ..self, wait_head: self.head, wait_target: self.target }
+        }
+    }
+
+    // The old adapter ends a wait when Main moved since the wait began.
+    fn kept(self) -> State {
+        let s = self.bound();
+        if END_ON_ANY_CHANGE && s.wait_target != s.target { Self { ..s, ticket: Gone } } else { s }
+    }
+
+    action poll(self) -> State {
+        require self.ticket == Waiting;
+        if self.withdrawn {
+            self.poll_withdrawn()
+        } else if self.parent == Open {
+            self.poll_parent_open()
+        } else if self.base == ParentBranch || self.head_on == ON_PARENT {
+            self.poll_mid_rebase()
+        } else if self.review != self.head {
+            self.poll_review_pending()
+        } else if self.head_on != self.target {
+            self.poll_base_stale()
+        } else {
+            self.poll_ready()
+        }
+    }
+
+    action poll_withdrawn(self) -> State {
+        Self { ..self, ticket: Gone }
+    }
+
+    action poll_parent_open(self) -> State {
+        self.bound()
+    }
+
+    // The parent has merged, and the child doesn't yet report both its new base and a head
+    // rebased onto Main: keep the request.
+    action poll_mid_rebase(self) -> State {
+        if DROP_MID_REBASE && self.base == ParentBranch { Self { ..self, ticket: Gone } } else { self.kept() }
+    }
+
+    // The child's head waits for a fresh review: the wait stays bound to the child.
+    action poll_review_pending(self) -> State {
+        self.kept()
+    }
+
+    // Reviewed, but built on an older tip of Main: don't promote it.
+    action poll_base_stale(self) -> State {
+        self.kept()
+    }
+
+    action poll_ready(self) -> State {
+        if NEVER_ADMIT { self.bound() } else { Self { ..self.bound(), ticket: Admitted } }
+    }
+
+    action next(self) -> State {
+        any {
+            self.merge_parent(),
+            self.retarget(),
+            self.push_head(),
+            self.advance_target(),
+            self.approve(),
+            self.withdraw(),
+            self.poll(),
+        }
+    }
+
+    // The queue never loses a request that is still live.
+    fn live_request_kept(self) -> Bool {
+        self.ticket == Gone ==> self.withdrawn
+    }
+
+    // Admission needs a review of the current head, built on Main's current tip.
+    fn admits_reviewed_current(self, next: State) -> Bool {
+        (self.ticket == Waiting && next.ticket == Admitted)
+            ==> (next.review == next.head && next.head_on == next.target && next.base == Main && !next.withdrawn)
+    }
+
+    // A live request is eventually admitted, unless its author withdraws it.
+    fn decided() -> Temporal {
+        leads_to(
+            fn(s: State) { s.ticket == Waiting },
+            fn(s: State) { s.ticket == Admitted || s.withdrawn },
+        )
+    }
+}
+
+model fixed {
+    const MAX_TIP = 3;
+    const MAX_HEAD = 3;
+    const DROP_MID_REBASE = false;
+    const END_ON_ANY_CHANGE = false;
+    const NEVER_ADMIT = false;
+    const PUSH_ONLY_WHEN_BEHIND = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::live_request_kept];
+    step_properties = [State::admits_reviewed_current];
+    deadlock = false;
+}
+
+// The provider finishes what it starts: the parent merges, the child is retargeted, rebased
+// and reviewed, and the adapter keeps polling. Main may move up to MAX_TIP, and nothing makes
+// the author withdraw. A head is pushed only when it is behind Main: with any push allowed,
+// the pushes can use up MAX_HEAD before Main stops moving, and the request then waits forever
+// in the model only.
+model progress {
+    ..fixed;
+    const PUSH_ONLY_WHEN_BEHIND = true;
+    properties = [State::decided];
+    fairness = [
+        weakly_fair(fn(s: State) { s.merge_parent() }),
+        weakly_fair(fn(s: State) { s.retarget() }),
+        weakly_fair(fn(s: State) { s.approve() }),
+        weakly_fair(fn(s: State) { s.push_head() }),
+        weakly_fair(fn(s: State) { s.poll() }),
+    ];
+}
+
+model drops_mid_rebase {
+    ..fixed;
+    const DROP_MID_REBASE = true;
+    expect = invariant(State::live_request_kept);
+}
+
+model ends_on_any_change {
+    ..fixed;
+    const END_ON_ANY_CHANGE = true;
+    expect = invariant(State::live_request_kept);
+}
+
+model never_admits {
+    ..progress;
+    const NEVER_ADMIT = true;
+    expect = property(State::decided);
+}
+
+// spock picks every step, one field at a time, and checks what the real adapter does.
+test adapter_drive {
+    model = fixed;
+    mode = drive;
+    runtime = python;
+    entry = "driver.py";
+    seeds = 100;
+    steps = 30;
+}
+
+test old_adapter_drive {
+    ..adapter_drive;
+    args = ["--old"];
+    expect = diverges;
+}

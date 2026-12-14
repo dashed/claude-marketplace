@@ -1,0 +1,5 @@
+{
+  "_comment": "Shortest paths to the two in-between states that the old generator never polled in, from the statechart skill: `statechart.py Ticket.tla --witness MidRebasePoll` and `--witness BaseStalePoll` (report.md, '## Witness'). Only the provider's steps are kept; check.py adds the polls.",
+  "mid_rebase": ["merge_parent"],
+  "base_stale": ["merge_parent", "retarget", "push_head", "advance_target", "approve"]
+}

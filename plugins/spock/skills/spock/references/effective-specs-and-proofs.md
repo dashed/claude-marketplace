@@ -3,9 +3,9 @@
 Practical playbook for writing specs that catch real concurrency/logic bugs without vacuous passes or intractable solver queries.
 
 Contents: 1. Extract the model from code · 2. Model what doesn't look like state (and check a
-rule for every input) · 3. Defeat vacuous passes · 4. Choose the verification mode ·
-5. Inductive invariants · 6. Keeping `spock prove` fast · 7. Model hygiene checklist ·
-8. Reference specs
+rule for every input) · 3. Defeat vacuous passes · 4. Facts, decisions, and the generator's
+blind spots · 5. Choose the verification mode · 6. Inductive invariants · 7. Keeping
+`spock prove` fast · 8. Model hygiene checklist · 9. Reference specs
 
 ## 1. Extract the Model From Code, Not Prose
 
@@ -146,7 +146,63 @@ Run `spock check`, not `spock test`: since 0.18 `spock test` runs `test` blocks 
 
    Each finding gives a `fix` and a way to `verify` it (`-v` prints the details). Lint doesn't find an invariant that can't fail: a model whose invariant is `self.n >= 0 || self.n < 0` lints with no finding about it, so keep the mutation step above. It exits 0 even when it reports warnings, so read the summary line (`1 model: 0 clean, 2 warnings, 2 notes`). `--no-search` keeps only the findings that need no search, and `--max-distinct N` (default 1,000,000) bounds the searches.
 
-## 4. Choose the Right Verification Mode
+## 4. Facts, Decisions, and the Generator's Blind Spots
+
+A model and a test generator written from the same reading of a system can leave out the same
+behavior. Then every rule holds, every generated test conforms, and the bug is in a state that
+neither one has. [`notes/shared-blind-spots`](https://github.com/dashed/claude-marketplace/tree/master/notes/shared-blind-spots)
+is a worked example that runs in 2 seconds: a merge queue's adapter deleted a waiting request
+between two updates that its provider published separately, and a generator that published
+them together never showed that state.
+
+1. **Split the fields into facts and decisions.** Facts are what the environment writes: a
+   provider, a clock, a person. Decisions are what the code under test writes. When the
+   environment can publish two fields separately, give each its own action, so the states
+   between them exist. Before one action writes several fields, name what makes them change
+   at once (one row in one transaction, one commit), and whether the code reads them in one
+   snapshot.
+2. **Don't take a derived flag as a fact.** A model that is given `blocked = true` by the
+   classifier under test can't tell whether `blocked` is right. Model the facts it is derived
+   from, and establish them another way. The example finds which changes truly conflict by
+   composing both orders of two changes and rebuilding the generated index each time; the
+   scheduler's choice is then checked against the facts, not against itself.
+3. **Name a decision after its situation.** When the code under test makes one call (a poll,
+   a tick), write an action for each situation that the facts alone put it in
+   (`poll_mid_rebase`, `poll_review_pending`), and have the trace name each call the same way,
+   from the input the code was given, never from what it decided. Then `coverage.actions`
+   says which in-between states the tests reached.
+4. **Add progress, and a mutation that refuses.** A rule that nothing bad happens passes for
+   code that does nothing. Add a property that eligible work is taken, with fairness on the
+   scheduler, and a mutation that refuses every eligible request, which must break it:
+
+   ```rust
+   fn work_is_taken() -> Temporal {
+       leads_to(fn(s: State) { s.someone_ready() }, fn(s: State) { !s.someone_ready() })
+   }
+   ```
+
+   Make "do nothing" an action (`idle`) that is enabled only when nothing may go. A finite
+   trace then checks each tick: an idle tick beside eligible work doesn't match (exit `14`).
+5. **Compare the model's steps with the generator's schedules.** List what the test
+   generator always changes together, never does, or always does in one order. Each is a
+   state or a step that no generated test reaches. Pool `coverage.actions` over the suite's
+   `spock trace check --json` reports: in the example, 20 traces from a generator that
+   published three fields at once all matched, on the old code too, and two poll situations
+   were never covered. One trace with `--require-all-actions` exits `16`.
+6. **Let the model pick the steps.** A `test` block with `mode = drive` sends the code one
+   step of the model at a time ([`testing-real-code.md`](testing-real-code.md)), so it reaches
+   the states between fields. Raise `seeds` until the coverage gate passes: in the example,
+   20 runs of 30 steps covered 11 of 12 actions and 100 runs covered all 12, and the old code
+   diverged, shrunk to 2 steps.
+7. **Keep one run that no generator wrote.** Write down an order the real system was seen
+   to take (from an incident or a production log), and check it as a trace. It doesn't share
+   the generator's assumptions.
+8. **Say what was verified where.** A model check covers every behavior of the model within
+   its bounds. A trace or a driven run covers that run of the code. Fairness and atomicity are
+   assumptions about the environment: for each one, say whether a model, a trace or nothing
+   checked it.
+
+## 5. Choose the Right Verification Mode
 
 | Question | Mode | Why |
 |---|---|---|
@@ -158,7 +214,7 @@ Run `spock check`, not `spock test`: since 0.18 `spock test` runs `test` blocks 
 
 Remember: finite `spock check` treats `Int` as signed 64-bit integers and exits `150` on overflow; `--symbolic` and `spock prove` use **mathematical unbounded integers (`Int`)** and never overflow, wrap, or saturate automatically (`I64_MAX + 1` evaluates to `9_223_372_036_854_775_808`, not `-9_223_372_036_854_775_808`). Explicitly model the production code's exact integer semantics (checked bounds, modular wrapping helper, or saturating clamp helper — see [`proofs-and-symbolic.md`](proofs-and-symbolic.md)) before claiming overflow, wrapping, or saturation is verified.
 
-## 5. Writing Strong Inductive Invariants (`spock prove`)
+## 6. Writing Strong Inductive Invariants (`spock prove`)
 
 Safety invariants are rarely inductive by themselves — `P` holds on reachable states, yet an unreachable pre-state satisfying `P` can step into `!P`. Follow this CTI loop:
 
@@ -177,7 +233,7 @@ Common inductive-strengthening archetypes:
 - **Monotonicity & non-negativity**: open integer counters (`count >= 0`, `epoch <= current_epoch`) are unconstrained in arbitrary pre-states unless stated explicitly.
 - **Disjoint ownership**: at most one worker holds a non-expired lease or lock token at the current epoch.
 
-## 6. Keeping `spock prove` Fast & Decidable (Avoiding Exit `15` `unknown`)
+## 7. Keeping `spock prove` Fast & Decidable (Avoiding Exit `15` `unknown`)
 
 - **Prefer quantifiers over unsupported set cardinalities.** On unbounded sets/maps in `spock prove`, `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are supported directly. For quorum or general reasoning, express uniqueness/intersection with `all` / `exists` quantifiers instead of arithmetic on `.len()`.
 - **Split long conjunctions into small named helpers** (`inductive = [State::inv_phase, State::inv_msgs, State::inv_owner]`) so obligations run cleanly in parallel and a failed obligation points straight to the weak conjunct.
@@ -185,7 +241,7 @@ Common inductive-strengthening archetypes:
 - **Inspect stubborn obligations** by splitting them (above), or try `--solver cvc5`. `spock x dump-smt FILE --symbolic --depth N` prints the SMT-LIB of a bounded run.
 - **Remember unchecked rules**: `spock prove` skips `deadlock` and temporal `properties` (liveness, branching, past, probability), reporting them in `unchecked`; keep `deadlock = false;` in proof models and verify deadlock + liveness on finite instances with `spock check`.
 
-## 7. Model Hygiene Checklist Before Trusting Results
+## 8. Model Hygiene Checklist Before Trusting Results
 
 - [ ] Every action sets every changed field explicitly (`Self { ..self, ... }`) and splits non-atomic steps.
 - [ ] Every terminal model declares either `terminal = State::is_done;` (so unexpected deadlocks still fail) or `deadlock = false;`.
@@ -194,9 +250,11 @@ Common inductive-strengthening archetypes:
 - [ ] A field that only grows has a range, a `constraint` or a `view`. Otherwise the check runs until `--max-distinct`, `--max-memory`, or the floor of free memory that spock keeps, and stops with `Out of available memory` (exit `150`).
 - [ ] `spock lint` reports no `dead-action` or `dead-arm` warning you can't explain.
 - [ ] Every model with `expect = ok` has a companion bug variant (`expect = invariant(...)`) in the same `.spock` file run by `spock check`.
+- [ ] No fact is a flag that the code under test computes, and each action that writes several facts at once names what makes them atomic.
+- [ ] A generated test suite was compared with the model's steps: its pooled coverage, a driven run (`mode = drive`) or a replayed witness, and one run that no generator wrote.
 - [ ] Any spec modeling production Rust code has at least one `spock_trace` or `spock trace` test with `--require-all-actions` / `--require-all-fields` (with ghost fields, `--require-fields` naming the real ones).
 
-## 8. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)
+## 9. Reference Specs (`leostera/spock/specs` & `tlaplus/Examples`)
 
 A curated, locally verified runnable subset (`22/22` passing models, including `tcommit_unbounded.spock` for `spock prove` and the `store` trait examples) is bundled right here in [`examples/README.md`](examples/README.md).
 

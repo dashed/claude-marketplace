@@ -1,0 +1,4 @@
+{"state": {"running": [0], "waiting": [1, 2], "reviewed": [1, 2], "cancelled": [], "expired": [], "clash": [], "same_file": [[0, 1]]}}
+{"action": "cancel", "args": [1], "state": {"running": [0], "waiting": [1, 2], "reviewed": [1, 2], "cancelled": [1], "expired": [], "clash": [], "same_file": [[0, 1]]}}
+{"action": "expire", "args": [2], "state": {"running": [0], "waiting": [1, 2], "reviewed": [1, 2], "cancelled": [1], "expired": [2], "clash": [], "same_file": [[0, 1]]}}
+{"action": "idle", "state": {"running": [0], "waiting": [1, 2], "reviewed": [1, 2], "cancelled": [1], "expired": [2], "clash": [], "same_file": [[0, 1]]}}

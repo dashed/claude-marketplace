@@ -1,0 +1,7 @@
+{"state": {"parent": "Open", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 0, "withdrawn": false, "ticket": "Waiting", "wait_head": 0, "wait_target": 0}}
+{"action": "poll_parent_open", "state": {"parent": "Open", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 0, "withdrawn": false, "ticket": "Waiting", "wait_head": 0, "wait_target": 0}}
+{"action": "merge_parent", "state": {"parent": "Merged", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Waiting", "wait_head": 0, "wait_target": 0}}
+{"action": "poll_mid_rebase", "state": {"parent": "Merged", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}
+{"action": "retarget", "state": {"parent": "Merged", "base": "Main", "head": 0, "head_on": -1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}
+{"action": "push_head", "state": {"parent": "Merged", "base": "Main", "head": 1, "head_on": 1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}
+{"action": "approve", "state": {"parent": "Merged", "base": "Main", "head": 1, "head_on": 1, "review": 1, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}

@@ -1,0 +1,7 @@
+{"state": {"parent": "Open", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 0, "withdrawn": false, "ticket": "Waiting", "wait_head": 0, "wait_target": 0}}
+{"action": "PollParentOpen", "state": {"parent": "Open", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 0, "withdrawn": false, "ticket": "Waiting", "wait_head": 0, "wait_target": 0}}
+{"action": "MergeParent", "state": {"parent": "Merged", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Waiting", "wait_head": 0, "wait_target": 0}}
+{"action": "PollMidRebase", "state": {"parent": "Merged", "base": "ParentBranch", "head": 0, "head_on": -1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}
+{"action": "Retarget", "state": {"parent": "Merged", "base": "Main", "head": 0, "head_on": -1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}
+{"action": "PushHead", "state": {"parent": "Merged", "base": "Main", "head": 1, "head_on": 1, "review": 0, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}
+{"action": "Approve", "state": {"parent": "Merged", "base": "Main", "head": 1, "head_on": 1, "review": 1, "target": 1, "withdrawn": false, "ticket": "Gone", "wait_head": 0, "wait_target": 0}}

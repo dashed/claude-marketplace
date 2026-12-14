@@ -1,0 +1,8 @@
+# Defaults for `spock` and `spock check`. CLI flags override these values.
+[check]
+# Stop with an error (not a proof) after finding this many distinct states.
+# max_distinct = 1_000_000
+
+# Try GPU checking when eligible; otherwise fall back to the CPU.
+# Override with --gpu or --no-gpu.
+gpu = false

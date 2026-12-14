@@ -1,0 +1,31 @@
+{
+  "_comment": "Scenarios for seats.spock, written by hand. Request 0 holds one of two seats; requests 1 and 2 wait. A change writes entries of generated-index source files. Each step is an event or a scheduler tick.",
+  "_base": {"registry": {"a": 0, "b": 0}, "docs": {"c": 0}},
+  "compatible_work": {
+    "changes": {
+      "0": {"registry": {"a": 1}},
+      "1": {"registry": {"a": 2}},
+      "2": {"registry": {"b": 3}}
+    },
+    "reviewed": [1, 2],
+    "steps": ["tick", "tick", "finish 0", "tick"]
+  },
+  "cancelled_and_expired": {
+    "changes": {
+      "0": {"registry": {"a": 1}},
+      "1": {"registry": {"b": 2}},
+      "2": {"docs": {"c": 3}}
+    },
+    "reviewed": [1, 2],
+    "steps": ["cancel 1", "expire 2", "tick"]
+  },
+  "fresh_review": {
+    "changes": {
+      "0": {"registry": {"a": 1}},
+      "1": {"registry": {"a": 2}},
+      "2": {"registry": {"b": 3}}
+    },
+    "reviewed": [1],
+    "steps": ["tick", "approve 2", "tick"]
+  }
+}
