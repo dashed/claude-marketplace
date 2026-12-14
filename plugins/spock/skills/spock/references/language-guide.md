@@ -1,6 +1,6 @@
 # Spock Language Guide (RFD0001)
 
-Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock 0.17.0 (the `v0.17.0` tag). See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage. [Coming from TLA+](#coming-from-tla) maps TLA+'s declarations to spock's.
+Adapted from [leostera/spock `RFD0001-spock-language.md#guide-level-explanation`](https://github.com/leostera/spock/blob/main/docs/rfds/RFD0001-spock-language.md#guide-level-explanation) (MIT), in the language of spock 0.18.0 (the `v0.18.0` tag). See also [`language-reference.md`](language-reference.md) for the complete grammar, operator precedence, and runtime errors, [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports, and [`proofs-and-symbolic.md`](proofs-and-symbolic.md) for explicit machine-integer modeling under SMT and 4-outcome CTI triage. [Coming from TLA+](#coming-from-tla) maps TLA+'s declarations to spock's.
 
 ## Guide-level explanation
 
@@ -298,7 +298,7 @@ model name {
     properties = [State::termination];
     fairness = [weakly_fair(fn(s: State) { s.next() })];
     symmetry = [Proc];
-    view = State::view;            // (RFD0007; reserved — safety only, check current engine support)
+    view = State::view;            // states with one view count as one (RFD0007; 0.18)
     deadlock = false;              // true by default
     terminal = State::is_done;     // states where stopping isn't a deadlock
     hidden = [State::lose];        // steps a system's traces don't log
@@ -317,6 +317,13 @@ as TLC, doesn't check that the spec treats the atoms alike. `choose` among sever
 of such a type is one place it may not: `choose` answers the least atom, which a renaming
 changes, so the model can check fewer states than it should, unnoticed, as in TLC.
 
+`view` names a `fn(self) -> T`: two states with the same view count as one, and the first
+found stands for both, as TLC's `VIEW` (RFD0007, checked since 0.18). It can make a model
+with a counter or a history finite. The view must keep every field that the invariants,
+the properties and the next steps read: a dropped field can hide a violation, which spock
+doesn't detect. A model with a view can't have branching or past properties, and `--gpu` checks it
+on the CPU.
+
 `hidden` lists actions that `next` takes steps of but a system doesn't log, as a lost
 message. When spock checks a trace of the system against the model, any number of their
 steps may come between two lines (RFD0008). Checking the model ignores them.
@@ -331,11 +338,12 @@ settings, and replaces any it sets itself.
 
 `spock check spec.spock --model name` checks the models of that name; without `--model` it
 checks every model in the file, and without a path every model under `./spec`. `--workers
-N` sets one worker budget for the whole run (all cores by default), and `--max-distinct N`
-stops a model with an error after `N` distinct states. `--json` prints a JSON line per model
+N` sets one worker budget for the whole run (all cores by default), `--max-distinct N`
+stops a model with an error after `N` distinct states, and `--max-memory SIZE` stops it with
+`Out of available memory` (exit 150); a floor of free memory is always kept. `--json` prints a JSON line per model
 (RFD0003), and stderr is JSON lines too. `spock check` grades each model against its `expect` (below) and exits 0 when
 every model gives what it expects, 1 when one doesn't, 15 when an answer is incomplete, and
-150 for an error. With `--ignore-expect`, the exit codes are TLC's: 0 when nothing is
+150 for an error. With `--ignore-expect` (not in `--help` since 0.18, but still accepted), the exit codes are TLC's: 0 when nothing is
 violated, 10 a false assumption, 11 a deadlock, 12 an invariant, 13 a property, and 150 an
 error in the spec or while checking it.
 
@@ -349,9 +357,19 @@ and directories in parallel, comparing each outcome against its `expect` setting
 default, or `deadlock`, `assumption`, `invariant`, `step_property` or `property`, the last
 four optionally naming one of the model's items, as `expect = invariant(State::safe);`).
 `spock prove` grades the same way, so a 0 can come with an expected counterexample.
-`spock test`, which did this before 0.14.0, is gone: it exits 2.
+`spock test` did this before 0.14.0. Since 0.18 it runs `test name { .. }` blocks against
+real code instead ([`testing-real-code.md`](testing-real-code.md)): on a spec with no `test`
+block it prints ``no matching `test` blocks found`` and exits 0, so it checks no model.
 
 ## Coming from TLA+
+
+`spock migrate Spec.tla Spec.cfg -o spec.spock` (0.18) translates a TLA+ module and its
+`.cfg`, or a Quint `.qnt` file, into a `.spock` file with one model. It infers the types,
+turns primed formulas and `UNCHANGED` into actions that return `Self { ..self, .. }`, and
+leaves out a `TypeOK` that the field types already check (`--keep-typeok` keeps it). Check
+the result with `spock check spec.spock --exact` and compare its distinct states and depth
+with TLC's. Read the result before you build on it, and use the table below to write
+spock by hand.
 
 | TLA+ | spock |
 |---|---|

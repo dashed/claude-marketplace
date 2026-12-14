@@ -2,7 +2,7 @@
 // tests/test_spock_trace_to_mermaid.py. Regenerate them here:
 //   spock check features.spock --json --no-cache > check.jsonl
 //   spock check ../queue.spock --json --no-cache --ignore-expect > check_queue.jsonl
-// Each bug model expects what it breaks, so `spock test features.spock` passes. `spock trace
+// Each bug model expects what it breaks, so `spock check features.spock` passes. `spock trace
 // --json` writes the same report as 0.11.0 did, so ../trace_*.json stand for main too.
 
 type Stage = | Open | Signed | Ready | Shipped | Cancelled

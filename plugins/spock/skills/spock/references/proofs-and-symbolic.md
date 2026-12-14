@@ -1,6 +1,6 @@
 # Bounded Symbolic Checking & Unbounded Inductive Proofs
 
-Covers `spock check --symbolic`, `spock prove`, the dispatch of unbound models to `spock prove`, CTI triage, `expect` grading of proofs, and the SMT boundaries of spock 0.17.0 (the `v0.17.0` tag; RFD0009, RFD0021). Both need `z3` (or `cvc5` with `--solver cvc5`) on `PATH`; `brew install z3` or `apt install z3`.
+Covers `spock check --symbolic`, `spock prove`, the dispatch of unbound models to `spock prove`, CTI triage, `expect` grading of proofs, and the SMT boundaries of spock 0.18.0 (checked with a build of the `v0.18.0` tag; RFD0009, RFD0021). Both need `z3` (or `cvc5` with `--solver cvc5`) on `PATH`; `brew install z3` or `apt install z3`. The flags are in [cli-and-json.md](cli-and-json.md): `prove` takes `--solver`, `--timeout` (default `10` seconds per obligation), `--no-vacuity` and `--triage-depth` (default `6`); `--symbolic` takes `--depth` (default `10`), `--solver` and `--timeout` (default `30` seconds per query), and conflicts with `--exact` and `--gpu`.
 
 ## Explicit vs Symbolic BMC vs Inductive Proof
 
@@ -54,7 +54,7 @@ model unbounded {
 
 ### The 9 Proof Obligation Kinds
 `spock prove` decomposes checking into independent parallel SMT queries (logged under `kind` in `--json`):
-1. `vacuity`: `assumptions` are jointly satisfiable (skipped with `--no-vacuity`; contradictory assumptions fail with **exit `10`** under `--ignore-expect`).
+1. `vacuity`: `assumptions` are jointly satisfiable (skipped with `--no-vacuity`; contradictory assumptions fail the `vacuity` obligation, `error: assumptions are contradictory (vacuous proof)`, graded `got assumption`, and exit **`10`** under the hidden `--ignore-expect`).
 2. `init_type`: `init` satisfies declared field/constructor range bounds.
 3. `init_inductive`: `init` satisfies `inductive`.
 4. `init_property`: initial safety invariant checks (if needed).
@@ -102,7 +102,7 @@ Prefer linear conditional wrapping (`if a + b >= MOD { a + b - MOD } ...`) over 
 
 ## Counterexample to Induction (CTI) & Reachability Triage
 
-When consecution or safety fails (raw exit `12`), `spock prove` decodes a concrete `pre-state`, `step` action/args, and `post-state`, then automatically runs bounded symbolic reachability from `Init` up to `--triage-depth N` (default `6`; `--triage-depth 0` disables). Distinguish all four outcomes carefully before deciding whether to change code or strengthen your proof:
+When consecution or safety fails (graded exit `1` against `expect = ok`, raw exit `12`), `spock prove` decodes a concrete `pre-state`, `step` action/args, and `post-state`, then automatically runs bounded symbolic reachability from `Init` up to `--triage-depth N` (default `6`; `--triage-depth 0` disables). Distinguish all four outcomes carefully before deciding whether to change code or strengthen your proof:
 
 | Outcome | What failed & triage result | Correct interpretation & next action |
 |---|---|---|
@@ -126,12 +126,12 @@ FAIL  pr.spock helper_expects: expected invariant(State::x_small), got counterex
 ```
 
 So keep each bug model a finite `spock check` model with `expect = invariant(..)`, and give
-proof models `expect = ok`. Pass `--ignore-expect` to see a proof's raw exit code.
+proof models `expect = ok`. Pass the hidden `--ignore-expect` to see a proof's raw exit code.
 
 ## Solver Tips & Feature Boundaries
 
 - **Cardinals on unbounded sets/maps**: `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are translated directly without finite unrolling. Avoid general arithmetic over arbitrary-size `.len()` when `all` / `exists` quantifiers suffice.
-- **Handling `unknown` / timeout (exit `15`)**: Split large `inductive` predicates into separate functions, raise `--timeout 30`, test `--solver cvc5`, and inspect generated SMT-LIB2 with `--dump-smt`.
+- **Handling `unknown` / timeout (exit `15`)**: Split large `inductive` predicates into separate functions, raise `--timeout 30`, test `--solver cvc5`, and inspect the generated SMT-LIB2 with `spock x dump-smt` (or the hidden `--dump-smt`). For a proof it prints only the failed or `unknown` obligations, so nothing for a model that proves (`tcommit_unbounded.spock`); with `--symbolic` it prints every query.
 - **Caching**: `spock prove` and `spock check` cache proof results (`--no-cache`, `--cache-dir`).
 - **`Rational`** (0.17): linear rational arithmetic goes to the solver's reals (`LIRA`), so an
   inductive invariant over `+`, `-`, comparisons and multiplication by a constant proves
@@ -143,4 +143,6 @@ proof models `expect = ok`. Pass `--ignore-expect` to see a proof's raw exit cod
 - **`Nat` and fixed-width integers**: SMT reads `Nat` as an unbounded natural number. Fixed-width integers (`u8` … `i64`) stop `prove` and `--symbolic` with `error: SMT does not support fixed-width integers`; check them with explicit `spock check`, or model them with `Int` helpers as above.
 - **Not proved**: `prove` and `--symbolic` list deadlock and temporal properties (liveness, branching, past and probability) in `unchecked`, and refuse a model with `random`. Check those on finite models with `spock check`.
 - **Progress**: `prove` prints its phases and obligation counts on stderr, not states; `--quiet` and `--json` turn it off.
+- **No memory limit**: `prove` and `--symbolic` don't take `--max-memory` and the host memory reserve doesn't stop them; the solver runs on its own. Bound a solver with `--timeout`.
+- **Fixed in 0.18**: an audit fixed wrong verdicts in the EPR prover (quantifiers over a finite and an abstract type together), the SMT order of `choose` over maps, and CTI triage over abstract types, which now tries more than one size and no longer reports `unreachable` from one fixed size. Prove again a model proved with 0.16 or 0.17 that uses these.
 - **Implementation boundary**: RFD0009 proposals for inline `where` type refinements, `requires`/`ensures` function contracts, and `spock export --lean` are still draft RFD items and are not parsed.

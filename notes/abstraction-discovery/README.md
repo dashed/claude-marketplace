@@ -16,7 +16,7 @@
 
 ### 2. Spock finite, unbounded proof, & mutation checks (`workflow.spock`)
 - Spec: [`workflow/workflow.spock`](workflow/workflow.spock)
-- Observed `spock test --no-cache notes/abstraction-discovery/workflow`: `3 models: 3 passed, 0 failed` (re-checked with spock 0.16.0, `fb6b99b`, on 2026-12-11, and with 0.17.0 on 2026-12-12: same result; `spock test` is now `spock check`):
+- Observed `spock check --no-cache notes/abstraction-discovery/workflow`: `3 models: 3 passed, 0 failed` (first run as `spock test`; re-checked with spock 0.16.0, `fb6b99b`, on 2026-12-11, with 0.17.0 on 2026-12-12, and with 0.18.0 on 2026-12-14: same result. Since 0.18.0 `spock test` runs `test` blocks, not models):
   - `bounded_check`: **`ok, 42 distinct`**, verifies safety + terminal states + `revision_monotonic` step property.
   - `unbounded_proof`: **`ok, proved 94/94 obligations`**, leaves `type Candidate;` unbound and proves `no_wrapper_accretion`, `no_unverified_enforce`, `fresh_approval_in_default_mode`, `enforced_means_deleted_and_bound`, and `revision_monotonic` across arbitrary candidate sets and unbounded revision counts (`spock prove --no-cache`: `94/94 obligations in 1.48 s`).
   - `bug_stale_approval`: **`ok, invariant(State::fresh_approval_in_default_mode)`** (`47 distinct states, depth 8`) — when `RESET_ON_REVISE = false` leaves `approved_flag` set across `enforce_blocked_revise`, a revised revision-2 candidate skips `AwaitApproval` and enters `Enforce` with stale revision-1 approval.

@@ -1,11 +1,11 @@
 # Trace Validation (`spock trace` & `spock_trace` Crate)
 
-Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, RFD0016, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock 0.17.0 (the `v0.17.0` tag).
+Checks actual execution runs (NDJSON logs or live Rust test telemetry) against a `.spock` model without writing a custom TLA+ trace spec (RFD0008, `crates/spock/src/trace.rs`, `crates/spock_trace/src/*`), checked against spock 0.18.0 (a build of the `v0.18.0` tag). To have spock drive the code itself, with `test` blocks and `spock test`, see [testing-real-code.md](testing-real-code.md).
 
-Contents: CLI trace format · typed recorders (`spock types`) · choosing runs
-(`spock generate`) · test-runner packages · recording runs from a test suite ·
-`spock_trace` in Rust (and `turmoil` simulations) · Tear (`tear_spock`, `tear-spock`) ·
-the atomicity rule
+Contents: CLI trace format · typed recorders (`spock x types`) · choosing runs
+(`spock trace gen`, `spock lint`) · getting 0.18 packages · test-runner packages · recording
+runs from a test suite · `spock_trace` in Rust (`turmoil` simulations, the `dst` module) ·
+Tear (`tear_spock`, `tear-spock`) · the atomicity rule
 
 ## CLI Trace Format & Partial Observations
 
@@ -21,37 +21,70 @@ Each NDJSON line (or element of a JSON array) describes one observation:
 - **Partial `state`**: Omitted struct fields are existential (anything allowed by the spec matches). Individual map keys or sequence indices can use dotted/bracketed paths (`{"status[w1]": "Idle", "log[0]": 42}`).
 - **Unknown arguments**: Pass `null` (`_` in spock notation) inside `"args"` for an unobserved positional parameter; outside `args`, JSON `null` encodes `Option::None` for `Option<T>` fields and is an error (exit `150`) on any other field, as is `{}` for a struct that has fields. Leave a field out to say it wasn't observed.
 - **Ghost fields (0.17)**: leave a `#field` out of every line; `spock trace` computes it from
-  the steps it matches, so invariants over it still check. `--require-all-fields` counts it,
-  though, and fails a complete trace (`state fields observed 3/4: never observed #sent`):
-  list the real fields with `--require-fields` instead.
+  the steps it matches, so invariants over it still check. Since 0.18 `--require-all-fields`
+  and `coverage.spec_fields` leave ghost fields out; 0.17.0 counted them and failed a
+  complete trace (`state fields observed 2/3: never observed #steps`).
 - **`Rational` values (0.17)**: `"1/3"`, `"0.25"` or a JSON number.
 - **Unnamed action (`"action"` omitted)**: Matches any single step of `next` OR a pure stutter (state unchanged).
 - **Unlogged internal steps (`hidden = [State::lose]`)**: Any number of steps from `hidden` actions may execute silently between two consecutive trace lines.
 - **Safety checks during trace matching**: On every initial, hidden, and logged state/step, `spock trace` validates range invariants, model `invariants` (exit `12`), and `step_properties` (exit `13`).
 - **Diagnostic precision**: When no behavior matches (exit `14`), `spock trace` prints the exact 1-based failing line, the longest conforming prefix, whether the action wasn't enabled / arguments didn't match / successor fields differed (`path`, `seen`, `spec`).
 - **Coverage gates**: Pass `--require-all-actions`, `--require-actions a,b`, `--require-all-fields`, `--require-fields f,g`, and `--max-stutters N` so incomplete traces exit `16` instead of passing vacuously. A nested struct's fields are covered one by one (`coverage.spec_fields` lists `p.a`, `p.b`), so `--require-fields p` needs every `p.*` path and `--require-fields p.a` needs one. Pass `-` as `<TRACE>` to read from stdin.
-- **No `expect`, no cache**: `spock trace` never reads the model's `expect`, so a bad run can't pass as an expected bug, and it has no `--no-cache` (exit `2`). `--root DIR` sets where its `use`s are read from.
+- **No `expect`, no cache**: `spock trace` never reads the model's `expect`, so a bad run can't pass as an expected bug, and it has no `--no-cache` (exit `2`). `--root DIR` sets where its `use`s are read from, and `--max-states N` (default `1000000`) stops with an error when the run could be in more than N states at one line.
+- **`spock trace check`** (0.18) is the same as `spock trace SPEC TRACE`, with the same flags and exits. `--daemon` sends the check to `spock daemon`, which it starts if none runs and which keeps the compiled model warm for the next check; `--no-daemon` checks in the process, and `--socket PATH` names the daemon's socket. The verdicts and exits were the same through the daemon. Stop it with `spock daemon stop`.
 - **What a match shows**: one finite run matched. It says nothing about other runs, liveness, or whether the log captured every step.
 - **Refused on a trace** (exit `150`, `run spock check instead`): a model with branching or past properties, or with `random`. Check those with `spock check`, and trace a model without them.
 
-## Typed Recorders (`spock types`)
+## Typed Recorders (`spock x types`)
 
-`spock types spec.spock --model NAME > spec-trace.ts` writes TypeScript types for the
-model's trace lines. Annotate the recorder's first line with `satisfies InitEvent` and each
+`spock x types spec.spock --model NAME > spec-trace.ts` writes TypeScript types for the
+model's trace lines (it was `spock types` before 0.18; that name is now read as a path and
+exits `150`). Annotate the recorder's first line with `satisfies InitEvent` and each
 later line with `satisfies StepEvent`, so a misspelled action or a wrong argument tuple
 fails to compile. The types check shape only: integers are `number` (exact only up to
 2^53, and with no bounds), and fixed-width values are tagged strings
 (`{"type": "u8", "value": "255"}`). Still check the recorded lines with `spock trace`.
 
-## Choosing Runs to Record (`spock generate`)
+## Choosing Runs to Record (`spock trace gen`, `spock lint`)
 
-`spock generate spec.spock --model NAME --json` lists, without searching, the actions and
-parameters, the guards (`require`s) and the field writes a test of the code should reach,
-each with a stable ID. `--search` looks for a path to each within `--max-distinct` states
-(default `10000`) and keeps the ones it can't reach visible; `--test ID` searches for one.
-Use the replay inputs it finds to drive the real code, record what the code does, and pass
-that recording to `spock trace`. Don't feed the model's predicted states back as the
-observation: the point is to compare the code with the model.
+`spock generate` is gone in 0.18: like `spock types`, the name is read as a path and exits
+`150`. No command lists each guard and field write with a path to it any more. Three
+commands do parts of its work:
+
+- **`spock trace gen spec.spock --model NAME`** writes runs of the model as NDJSON, one
+  `{"action":..,"state":..}` line per step. `--strategy coverage` (the default) prefers
+  actions, arguments and states it hasn't visited, `random` walks at random, and `bfs`
+  gives a shortest run to each action within `--max-states` (default `100000`). `--count N`, `--steps N` (default `25`) and `--seed N` set how many and
+  how long; `--out PATH` writes one file, or a directory of `trace-001.ndjson`, ...;
+  `--include-ghost` adds `#field`s; `--json` adds `covered_actions` and `distinct_states`.
+  It leaves out the model's `hidden` actions.
+- **`spock lint`** names what no run can reach: `dead-action` (an action no reachable state
+  enables), `redundant-guard` and `dead-arm`. An unreachable action needs a fix in the
+  spec, not a test.
+- **`spock test` with `mode = drive`** steers the real code to actions and states it hasn't
+  seen ([testing-real-code.md](testing-real-code.md)).
+
+Use the actions and arguments of a generated run as inputs to the real code, record what the
+code does, and pass that recording to `spock trace`. Don't feed the model's states back as
+the observation: a generated run matches the model by construction, so it checks nothing
+about the code.
+
+## Getting 0.18 Packages
+
+0.18.0 was published on 2026-12-14: crates.io has `spock-cli`, `spock_trace` and
+`tear_spock` at 0.18.0, and npm has `spock-cli`, `vitest-spock` and `tear-spock` at 0.18.0
+(`spock-trace` and `jest-spock` aren't on npm). The published `spock_trace` has the tag's
+features. Keep the binary, the packages and the specs on one release:
+
+```toml
+[dev-dependencies]
+spock_trace = { version = "0.18", features = ["full"] }
+tear_spock = "0.18"
+```
+
+To pin a commit instead, take the crates from the tag: Cargo finds a crate by name in the
+repository's workspace (`spock_trace = { git = "https://github.com/leostera/spock", tag =
+"v0.18.0", features = ["full"] }`, checked with a clone of the tag).
 
 ## Test-Runner Packages
 
@@ -73,10 +106,14 @@ Each records a real implementation's post-states as NDJSON, pipes them into
 `spock trace SPEC - --model NAME --json`, and reads the exit code and outcome kind
 (`0`/`matches`, `12`/`invariant`, `13`/`step_property`, `14`/`diverges`, `16`/`coverage`,
 `150`/`error`). They find the binary through `SPOCK_BIN` or `PATH`; keep it, the package and
-the specs on one release (0.17.0). Check which ones are published on your registry before
-depending on one (`tear-spock`, `vitest-spock` and `spock-cli` are on npm at 0.17.0); otherwise copy the
-pattern. For a model whose state holds an `any Trait`, pass a model that names one
-implementation: `spock trace` refuses one that would be checked once per implementation.
+the specs on one release (above), or copy the pattern. Since 0.18 each language's core also
+has helpers for `spock test`: a stdio driver for `mode = drive` (in Python,
+`spock_trace.drive.drive_stdio` and `drive_object`) and a DST kit for `mode = dst` (a
+seeded random source, an NDJSON writer and a `/dev/spock_ctl` client), as upstream's
+`plugins/README.md` and skill text describe; this skill checked only the Rust one
+([testing-real-code.md](testing-real-code.md)). For a model whose state holds an
+`any Trait`, pass a model that names one implementation: `spock trace` refuses one that
+would be checked once per implementation.
 
 ## Recording Runs From a Test Suite
 
@@ -136,7 +173,7 @@ behavior oracle.
 
 ## Using `spock_trace` in Rust Projects
 
-Crate location: `crates/spock_trace` (`version = "0.17.0"` on crates.io, `Cargo.toml` features: `default = ["check"]`, `tracing`, `log`, `turmoil`, `full` = all of them). A relative spec path resolves from the current directory or up from `CARGO_MANIFEST_DIR` to the workspace root, and on `main` the spec's `use`s are read from the root inferred from that path, as `spock check` does.
+Crate location: `crates/spock_trace` (0.18.0 on crates.io and at the `v0.18.0` tag; `Cargo.toml` features: `default = ["check"]`, `tracing`, `log`, `turmoil`, `full` = all of them). The API is the same as in 0.17.0, plus the `dst` module (below). A relative spec path resolves from the current directory or up from `CARGO_MANIFEST_DIR` to the workspace root, and the spec's `use`s are read from the root inferred from that path, as `spock check` does.
 
 Depend minimally in library/production crates (`default-features = false` avoids pulling in `spock_engine`/`spock_smt`), and enable `check`/`tracing`/`log` in `[dev-dependencies]`:
 
@@ -145,7 +182,7 @@ Depend minimally in library/production crates (`default-features = false` avoids
 tracing = "0.1" # production code only emits normal tracing events
 
 [dev-dependencies]
-spock_trace = { version = "0.17", features = ["full"] }
+spock_trace = { version = "0.18", features = ["full"] }
 serde_json = "1"
 ```
 
@@ -199,7 +236,7 @@ spec:
 
 ```toml
 [dev-dependencies]
-spock_trace = { version = "0.17", features = ["turmoil"] }
+spock_trace = { version = "0.18", features = ["turmoil"] }
 ```
 
 ```rust
@@ -226,6 +263,16 @@ When a seed's run diverges, the failure names the seed, prints spock's divergenc
 host runs, the values it saw, as for any trace; the coverage gate fails a set of seeds that
 never took some action.
 
+### 5. A Guest for `spock test` (`spock_trace::dst`, 0.18)
+
+`spock_trace::dst` needs no feature, so a `wasm32-wasip1` guest depends on the crate with
+`default-features = false`. It has `env_seed()`, `env_steps(default)` and `env_faults()`
+(from `SPOCK_SEED`, `SPOCK_STEPS`, `SPOCK_FAULTS`), `Rng::from_env()` (SplitMix64),
+`Emitter::stdout()` with `init(state)` and `step(action, args, state)`, and `Ctl::connect()`
+for the WASI host's `/dev/spock_ctl` (`vfs_power_loss`, `time_advance_ms`,
+`net_partition_node`, `faults_chaos`, `snapshot_save`, ..). How `spock test` runs a guest is
+in [testing-real-code.md](testing-real-code.md).
+
 ## Tear (`tear_spock` for Rust, `tear-spock` for TypeScript)
 
 [Tear](https://github.com/anomalyco/tear) (`@anomaly/tear`) drives a real implementation
@@ -236,7 +283,7 @@ a divergence as a Tear assertion, so Tear shrinks it and prints a replay token.
 
 ```toml
 [dev-dependencies]
-tear_spock = { version = "0.17" }
+tear_spock = "0.18"
 ```
 
 ```rust
@@ -263,7 +310,8 @@ on, whose `to_failure_wire()` is what `tear_host::Failure::assert` takes. With c
 of 2 or more, several actions recorded at one step become an unlabeled observation, so spock
 matches any order of them. In TypeScript, `withSpock(test({ .. }), { spec, model })` from
 `tear-spock` wraps an `@anomaly/tear/mbt` test the same way:
-`npm install --save-dev tear-spock spock-cli @anomaly/tear`.
+`npm install --save-dev tear-spock spock-cli @anomaly/tear`. npm has both at 0.17.0, which
+go together; see [Getting 0.18 Packages](#getting-018-packages).
 
 Keep the observed values the implementation's own: a value computed from the spec makes the
 check pass whatever the code does.

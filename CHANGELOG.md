@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- spock 1.7.0: `references/testing-real-code.md` for spock 0.18's `test` blocks and `spock test` (`mode = drive` and `mode = dst`), with a runnable `references/examples/testing/` whose eight tests pass
+- spock 1.7.0: `references/migrating.md`, upgrading specs and scripts from 0.13–0.17 to 0.18 (what 0.18 prints for each old form) and moving a TLA+ or Quint spec over with `spock migrate`
+
+### Changed
+- spock 1.7.0: recalibrated for spock 0.18.0 (released 2026-12-14, and checked with a build of its tag): the 0.18 commands (`test`, `trace gen`, `lint`, `migrate`, `daemon`, `mcp`, `x`), removed and hidden commands and flags, memory limits, exit codes, views, and the fixed counterexample and lasso issues (leostera/spock#58, #59)
+- test-sloc-cut 1.3.1: the behavior oracle names `spock trace gen` and `spock lint` in place of the removed `spock generate`
+- abstraction-discovery 1.0.4, implementation-simplification 1.0.4: example models re-checked with spock 0.18.0, same counts
+- `notes/`: every spock suite re-checked with spock 0.18.0 (same outcomes, counts and depths as 0.17.0 for all 87 models in the repo, with and without `--exact`); the suites that were run with `spock test` say `spock check`, since 0.18's `spock test` checks no model
+
 ## [0.67.0] - 2026-12-12
 
 ### Changed

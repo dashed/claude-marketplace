@@ -28,7 +28,7 @@ spock prove --no-cache abstract_pool.spock --model unbounded
 spock prove --no-cache scoped_permit_pool.spock --model unbounded_proof
 ```
 
-Observed results (`spock check --no-cache .` with spock 0.17.0: **`5 models: 5 passed, 0 failed (0.02 s)`**, the same counts as on 0.13):
+Observed results (`spock check --no-cache .` with spock 0.17.0 and 0.18.0: **`5 models: 5 passed, 0 failed (0.02 s)`**, the same counts as on 0.13):
 
 - [`abstract_pool.spock`](abstract_pool.spock) `unbounded`: **`proved 8/8 obligations (0.01 s)`** for arbitrary `Worker` and `Permit` sets (`spock prove`: `0.00 s`).
 - `finite_refines`: **`ok (6 distinct, 0.04 s)`** — checks `exclusive_ownership`, `no_premature_reuse`, and symmetric refinement `refines = [abstract_pool::main via State::as_abstract]` (canceling moves `(w, p)` from `active` to `draining` without changing `active | draining`, stuttering cleanly on the abstract contract).

@@ -1,6 +1,6 @@
 # Spock Language Reference
 
-Verified against spock 0.17.0, built from the `v0.17.0` tag (`crates/spock_syntax/src/lexer.rs` and `parser.rs`, `crates/spock_types/src/lower.rs`, RFD0001, RFD0018, RFD0019, RFD0020, `docs/migration.md`, and the tests of traits, generics, closures, ghost fields, `Rational`, text and floats). See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table, and [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports.
+Verified against spock 0.18.0, built from the `v0.18.0` tag (`crates/spock_syntax/src/lexer.rs` and `parser.rs`, `crates/spock_types/src/lower.rs`, RFD0001, RFD0007, RFD0018, RFD0019, RFD0020, `docs/migration.md`, and the tests of traits, generics, closures, ghost fields, `Rational`, text, floats and views). The language changed little from 0.17.0: `test` blocks, `view`, and the errors marked 0.18 below. See [`language-guide.md`](language-guide.md) for RFD0001's end-to-end walkthrough (`lost_update.spock`) and Spock ↔ TLA+ translation table, and [`traits-and-composition.md`](traits-and-composition.md) for traits, generics and imports.
 
 ## Lexical Structure & Keywords
 
@@ -10,12 +10,12 @@ Verified against spock 0.17.0, built from the `v0.17.0` tag (`crates/spock_synta
 - Decimal literals: `1.5f32`, `0.5f16`, `1.0f8`; an unsuffixed `0.5` takes the type expected where it stands (`f8` … `f64` or `Rational`), else `f64`, so `let a = 0.1; a + a + a == 0.3` is false. `0.5f32` where a `Rational` is expected is an error (`` `0.5f32` is not a valid Rational literal ``). Strings `"hi🖖"` and chars `'a'`, `'\u{65E5}'`.
 - Symbols: `#` starts a ghost field's name (`#sent`), and a postfix `?` returns early from a `Result` or `Option`.
 - **Reserved keywords**: `action`, `all`, `any`, `as`, `choose`, `const`, `else`, `exists`, `false`, `fn`, `for`, `if`, `impl`, `in`, `let`, `match`, `model`, `require`, `self`, `Self`, `spec`, `struct`, `trait`, `true`, `type`, `use`. A spec that names something `exists` or `trait` must rename it.
-- **Contextual keyword**: `via` (reserved only inside `refines = [spec via mapping];`).
+- **Contextual keywords**: `via` (reserved only inside `refines = [spec via mapping];`), and `test` (0.18), which starts a `test` block only where an item may start, so a field or a function may still be called `test`.
 
 ## Grammar Summary
 
 ```ebnf
-file        = { use | spec | const | type | struct | trait | impl | fn | action | model } ;
+file        = { use | spec | const | type | struct | trait | impl | fn | action | model | test } ;
 use         = "use" IDENT { "::" IDENT } [ "as" IDENT ] ( "{" { given } "}" | ";" )
             | "use" IDENT { "::" IDENT } "::" ( IDENT [ "as" IDENT ] | "*"
                   | "{" IDENT [ "as" IDENT ] { "," IDENT [ "as" IDENT ] } "}" ) ";" ;
@@ -47,7 +47,16 @@ step        = expr
             | "if" expr step_block "else" ( step_block | if_step )
             | "match" expr "{" { pattern "=>" step_or_block "," } "}" ;
 model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
+test        = "test" IDENT "{" [ ".." IDENT ";" ] { IDENT "=" test_value ";" } "}" ;  (* 0.18 *)
+test_value  = STRING | INT | "true" | "false" | path | IDENT "(" path ")"
+            | "[" [ test_value { "," test_value } ] "]"
+            | "{" [ IDENT ":" test_value { "," IDENT ":" test_value } ] "}" ;
 ```
+
+A `test` block binds a model to real code that `spock test` runs (`model = name; mode = dst;`
+or `mode = drive; runtime = ..; entry = "..";`, `expect = diverges;` and more). `spock check`
+ignores it. Its settings and the two modes are in
+[`testing-real-code.md`](testing-real-code.md).
 
 ## Types & Range Invariants
 
@@ -72,7 +81,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 | `fn(A, ..) -> R` | A named function or a closure, which may be stored in state and compared; it can't be enumerated |
 
 - Every `const`, field, parameter, and return type must be explicitly typed.
-- Empty `{}`, `[]`, and `None` require an expected type from context (field, parameter, return type, `let x: T = ...`, or sibling `if`/`match` branch).
+- Empty `{}`, `[]`, and `None` require an expected type from context (field, parameter, return type, `let x: T = ...`, or sibling `if`/`match` branch). `{}` is an empty set or map, and `[]` an empty sequence: since 0.18, `let s: Seq<Int> = {};` is refused (``expected `Seq<Int>`, found an empty set``), which 0.17 accepted.
 - Any `State` field (or nested map/variant inside `State`) containing a range (`x: 0..=2`, `pc: Map<Proc, 0..N>`) is automatically checked on every reachable state before user `invariants` as `State.x: 0..=2`.
 - **`Nat`**: `Nat + Nat`, `*`, `/` and `%` give `Nat`; `-` and unary `-` give `Int`. An `Int` that goes where a `Nat` is expected, or through `.to_nat()`, is checked: a negative value stops the check (`-1 is not a Nat: a Nat is never negative`). `len()` stays `Int`; `min()`/`max()` of a `Set<Nat>` give `Nat`. A binder over all of `Nat` (`all n: Nat { .. }`) is rejected: bind a range or a set. Rename a user type called `Nat`. `--gpu` checks a model with `Nat` on the CPU.
 - **Fixed-width integers**: both operands of arithmetic or a comparison have the same type, with no implicit widening. `+`, `-` and `*` stop on overflow (`fixed-width integer overflow`); `.wrapping_add(..)` (and the other `wrapping_*`) wraps modulo 2ⁿ, and `.saturating_add(..)` clamps. `/` and `%` truncate and stop on zero or `MIN / -1`. `!` flips bits; `&`, `|`, `^`, `<<` and `>>` keep the width; shifts check the count (`.wrapping_shl`, `.wrapping_shr` don't). Convert with `.to_u8()` … `.to_i64()`, `.to_int()`, each checked. Enumerate an explicit set, never the whole type. `spock prove` and `--symbolic` refuse them (`SMT does not support fixed-width integers`), `--gpu` checks them on the CPU, and JSON writes them as `{"type": "u8", "value": "255"}`.
@@ -104,7 +113,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - **`Result` and `?`**: `f(x)?` inside a `fn` returning `Result` or `Option` returns its `Err` or `None` early; elsewhere it is an error (`` `?` can only be used inside a function returning `Result` or `Option` ``). In an action, take the value with `require let Ok(v) = f(x);`.
 - **`Rational`**: `Rational::new(n, d)`, `Rational::from_int(n)`, `n.to_rational()`, decimal literals; `+ - * /`, comparisons, `.num()`, `.den()`, `.abs()`, `.floor()`, `.ceil()`, `.trunc()`, `.round()` (the last four give `Int`), `.is_int()`. Division by zero stops the check. `spock prove` refuses `r * r` (``nonlinear Rational multiplication is not supported in SMT``); multiply by a constant instead.
 - **Text**: `s ++ t`, `s.concat(t)`, `s.len()` (characters), `s.byte_len()`, `s[i]` (a `Char`), `s.slice(i, j)`, `s.contains(t)`, `s.starts_with(t)`, `s.ends_with(t)`, `s.chars()`, `s.bytes()`, `String::from_chars(cs)`; `c.to_string()`, `c.code()`, `c.len_utf8()`, `c.is_ascii()`.
-- **Floats**: `+ - * /`, comparisons, `abs`, `floor`, `ceil`, `round` (half to even), `trunc`, `sqrt`, `is_nan`, `is_finite`, `is_infinite`, `to_bits`/`f32::from_bits`, `f32::nan()`, `f32::inf()`, `f32::from_int(7)`, `.to_int()`, `.to_f32()` and the other widths.
+- **Floats**: an `f16` or `f8` decimal literal rounds once, to the nearest value (0.18; 0.17 rounded through `f64` first, so `1.0004882812500000001f16` was `1.0f16`). `+ - * /`, comparisons, `abs`, `floor`, `ceil`, `round` (half to even), `trunc`, `sqrt`, `is_nan`, `is_finite`, `is_infinite`, `to_bits`/`f32::from_bits`, `f32::nan()`, `f32::inf()`, `f32::from_int(7)`, `.to_int()`, `.to_f32()` and the other widths.
 - **Closures**: `fn(x: Int) { x + 1 }`, or `fn(x) { x + k }` where the expected `fn` type gives the parameter's type; a closure may capture values and return a closure. The `|x| x + 1` of 0.16 is refused (`` `|...|` closure syntax was replaced by `fn(...) { ... }`; run `spock fmt` to migrate automatically ``). `all f: fn(Int) -> Int { .. }` is refused (`cannot be enumerated`).
 - **Combinators**, each taking a closure or a named `fn`:
   - `Seq`: `.map`, `.filter`, `.fold(init, f)`, `.flat_map`, `.find` (an `Option`), `.any`, `.all`, `.count`.
@@ -120,7 +129,7 @@ model       = "model" IDENT "{" [ ".." IDENT ";" ] { model_item } "}" ;
 - **Sets**: `{a, b}`, `{}`, `{ f(x) for x in s if p(x) }`, `s | t`, `s & t`, `s - t`, `s <= t` (subset), `x in s`, `s.len()`, `s.subsets()`, `s.min()`, `s.max()`.
 - **Maps**: `{ k -> v for k in s }`, `{ (a, b) -> 0 for a: A, b: B }`, `{a -> 1}`, `m[k]` (errors if key absent!), `m.keys()`, `m.update(k, v)`, `m.remove(k)` (no-op if absent), `maps(s, t)` (all total functions `s -> t`).
 - **Sequences (0-indexed!)**: `[a, b]`, `s ++ t`, `s.push(x)`, `s[i]`, `s.update(i, v)`, `s.slice(i, j)` (`0 <= i <= j <= s.len()`), `s.head()`, `s.tail()`, `s.len()`.
-- **Quantifiers & choice**: `all x in s { p }`, `exists x: T { p }`, `choose x in s { p }` (deterministic least `x` in spock's canonical value order). `any` is only for steps; a Boolean `any` is an error (`any` chooses steps, in an action; for a Boolean quantifier write `exists x: T { .. }`).
+- **Quantifiers & choice**: `all x in s { p }`, `exists x: T { p }`, `choose x in s { p }` (deterministic least `x` in spock's canonical value order). `s` is a set or a type, never a sequence: for a `Seq`, bind an index, `all i in 0..q.len() { q[i] > 0 }` (the error says so since 0.18). `any` is only for steps; a Boolean `any` is an error (`any` chooses steps, in an action; for a Boolean quantifier write `exists x: T { .. }`).
 - **Action inspection**: `enabled(self.act(x))`, `steps_to(self.act(x), next)`.
 
 ## Canonical Value Order & Runtime Errors
@@ -146,9 +155,10 @@ Execution stops with an error (exit `150` in `spock check`) on: signed 64-bit in
 | `step_properties = [State::p];` | Transition predicates (`fn(self, next: State) -> Bool`) |
 | `constraints = [State::c];` | State bounds (states failing `c` are still checked for invariants/ranges, then dropped from exploration) |
 | `step_constraints = [State::sc];` | Action constraints (post-states failing `sc` are checked, then dropped) |
-| `properties = [State::liveness];` | Temporal properties (`-> Temporal` or `-> Fairness`) |
+| `properties = [State::liveness];` | Temporal properties (`-> Temporal` or `-> Fairness`); such a function is one formula, with no `let` before it (0.18: `live returns a formula, so it cannot have statements before its body`) |
 | `fairness = [...];` | `weakly_fair(...)` / `strongly_fair(...)` constraints |
 | `symmetry = [Proc];` | Permute atom types to collapse symmetric states (safety only; error if constants break symmetry) |
+| `view = State::v;` | `fn(self) -> T`: states with the same `v` count as one (0.18, RFD0007); no branching or past properties, CPU only, and a view that drops a field a rule reads can hide a violation ([`refinement-and-liveness.md`](refinement-and-liveness.md)) |
 | `deadlock = false;` | Disable deadlock detection (`true` by default) |
 | `terminal = State::done;` | Valid halting states under `deadlock = true` (cannot combine with `deadlock = false;`) |
 | `hidden = [State::lose];` | Unlogged internal actions permitted between trace lines |

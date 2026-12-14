@@ -4,6 +4,11 @@ All notable changes to the implementation-simplification skill in this marketpla
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.0.4] - 2026-12-14
+
+### Changed
+- `references/examples/redundant_guards/README.md`: re-checked with spock 0.18.0. All `7/7` models pass with the same counts.
+
 ## [1.0.3] - 2026-12-12
 
 ### Changed

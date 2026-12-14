@@ -421,7 +421,7 @@ def test_audit_regressions(
         assert ttm.main([]) == 1
         assert "error:" in capsys.readouterr().err
 
-    # 4. spock test --json summary report rejected cleanly instead of 1-box diagram
+    # 4. spock 0.13's `spock test --json` summary rejected cleanly instead of 1-box diagram
     test_summary = json.dumps(
         {
             "version": 1,
@@ -924,3 +924,19 @@ def test_pairs_with_a_repeated_key_print_as_pairs_not_a_map() -> None:
     assert "edges = {(A, B), (A, C)}<br/>load = 2/3<br/>#links = 2" in out
     assert ttm.format_value([["A", "B"], ["A", "C"]]) == "{(A, B), (A, C)}"
     assert ttm.format_value([["A", "B"], ["B", "C"]]) == "{A: B, B: C}"
+
+
+V018 = FIXTURES / "v0.18"
+
+
+def test_a_diverging_trace_with_prefix_coverage_draws_as_before() -> None:
+    """spock 0.18 adds the matched prefix's `coverage` to a diverging trace report.
+
+    The fixture is `spock trace queue.spock run_bad.jsonl --model traced --json` from the
+    `v0.18.0` tag. Apart from `coverage` and timing, it is the 0.11.0 report.
+    """
+    new = json.loads((V018 / "trace_run_bad.json").read_text())
+    old = json.loads((FIXTURES / "trace_run_bad.json").read_text())
+    assert "coverage" not in old
+    assert "State::lock" in new["coverage"]["missing_actions"]
+    assert _render_json(new) == _render_json(old)

@@ -5,8 +5,9 @@
 // In `proof`, `x + y != 7` holds on every reachable state, as x == y there, but isn't
 // inductive, and neither counterexample to induction can be reached. With x == y as a helper,
 // `with_helper` proves `x + y != 7`, and the state that breaks `x <= 2` is reached in 3 steps.
-// Both fail `spock test`: `spock prove` can't grade a counterexample to induction as an
-// expected violation, even one it reaches, so an `expect` wouldn't help.
+// Both fail `spock prove` (and `spock check`, which sends them to it; it was `spock test`
+// before 0.14): `spock prove` can't grade a counterexample to induction as an expected
+// violation, even one it reaches, so an `expect` wouldn't help.
 
 const N: Int;
 

@@ -4,6 +4,29 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.0] - 2026-12-14
+
+### Added
+- `references/testing-real-code.md`: spock 0.18.0's `test` blocks and `spock test`. Covers when to use it rather than `spock trace` on a suite's own logs, every key with its default, how the project root and each runtime are found, flags and exit codes, the `mode = drive` stdio protocol (`reset`, `step`, `quit`; `took`, `refused`, `unsupported`; `disabled_every`; `ddmin` shrinking), `mode = dst` (native simulations, `.wasm` guests in spock's WASI host, injected faults, `/dev/spock_ctl`), and what a pass does and doesn't show.
+- `references/examples/testing/`: `pool.spock`, a two-slot pool with eight `test` blocks, with a Python drive driver, a Python dst simulation and a Rust WASI guest. Bug variants `expect = diverges`, and `pool_overbook_unprobed` shows a bug that passes until `disabled_every` probes it. All eight pass on 0.18.0 (six with `--runtime python`, without building the guest).
+- `references/cli-and-json.md`: every 0.18 command (`test`, `trace check`/`gen`, `lint`, `migrate`, `daemon`, `mcp`, `x`), what 0.18 removed, the flags that are hidden but still accepted (`--ignore-expect`, `--no-coi`, `--no-por`, `--dump-smt`), memory limits (`--max-memory`, `$SPOCK_MAX_MEMORY`, the host's free-RAM floor, exit `150`, not cached), and exit codes and `--json` shapes for each command.
+- `references/effective-specs-and-proofs.md`: running `spock lint` (what each rule finds, that it misses an invariant that can't fail, and that it exits 0 with warnings), `spock test` in the verification-mode table, and checklist items for views and fields that only grow.
+- `references/language-reference.md`, `language-guide.md` and `refinement-and-liveness.md`: `view = State::v;` (RFD0007), now checked, and that a view which drops a field a rule reads can hide a violation without a warning; the `test` item in the grammar; `spock migrate` for coming from TLA+; and the 0.18 language changes (an empty `{}` refused as a `Seq`, single rounding of `f16`/`f8` literals, the index hint for a quantifier over a `Seq`, no `let` before a temporal formula).
+- `SKILL.md`: a "Test the real code" section, `lint`, `migrate`, `daemon`, `mcp` and `x` in the command table, exit codes for `test` and `lint`, the `view` setting, and three mistakes: `spock test` on a spec with no `test` blocks exits 0 and checks nothing, an old command name (`spock types f.spock`) is read as a path and exits 150, and state counts compared without `--exact`.
+- `references/migrating.md`: upgrading specs and scripts to 0.18, with the message and exit 0.18.0 gives for each of 16 old forms, the changes in each release from 0.13 on (upstream's `docs/migration.md` stops at 0.17 and still calls `spock test` a usage error), and a `spock migrate` workflow checked on 17 TLA+ specs against everystate (16 match its distinct-state counts; one needs a hand edit).
+- `tests/fixtures/spock/v0.18/trace_run_bad.json`: a 0.18 diverging trace report, which adds the matched prefix's `coverage`; `scripts/trace_to_mermaid.py` draws it as before.
+
+### Changed
+- Recalibrated for spock 0.18.0, released on 2026-12-14 and checked with a build of the `v0.18.0` tag. `SKILL.md` installs it from crates.io (`cargo install --locked spock-cli --version 0.18.0`) or npm, and `references/trace-validation.md` takes `spock_trace` and `tear_spock` 0.18 from crates.io; the crates.io build gives the same results as the tag's, and the published `spock_trace` has the tag's features.
+- `spock types` is `spock x types`; `spock generate` is gone, and `references/trace-validation.md` says what comes nearest (`spock trace gen`, `spock lint`, `spock test` drive mode).
+- `--require-all-fields` no longer counts `#ghost` fields in 0.18 (it did in 0.17).
+- All 22 earlier example models give the same outcomes, distinct-state counts and depths on 0.18.0 as on 0.17.0, with and without `--exact` (compared with a build of the `v0.17.0` tag).
+- `SKILL.md` stays at 500 lines: the traits section is shorter, and lines that repeated a table row or a reference are gone.
+
+### Fixed
+- The caution about counterexamples found under the partial-order reduction: 0.18.0 searches again without it when a check doesn't end `ok`, so the counterexample is a shortest one with the right step names ([leostera/spock#58](https://github.com/leostera/spock/issues/58)). Reduced counts are still reported for passing models.
+- A lasso no longer takes detours ([leostera/spock#59](https://github.com/leostera/spock/issues/59)); `references/refinement-and-liveness.md` says to read a lasso from 0.17 or earlier as a violation, not the shortest one.
+
 ## [1.6.0] - 2026-12-12
 
 ### Added

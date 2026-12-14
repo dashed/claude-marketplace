@@ -3,8 +3,8 @@
 Spock (since 0.16.0) lets a spec name a part of the system by what it can do, a `trait`, and
 check the rest of the spec against each implementation of it: a store that keeps every write,
 one that may lose a write, a network that drops or duplicates a message. Every claim here was
-checked with spock 0.16.0 (`main` at `fb6b99b`) and again with the `v0.17.0` tag, and the
-examples are in [`examples/`](examples/): `store.spock`, `acked_writes.spock` and
+checked with spock 0.16.0 (`main` at `fb6b99b`), and again with the `v0.17.0` and `v0.18.0`
+tags (traits didn't change in 0.18), and the examples are in [`examples/`](examples/): `store.spock`, `acked_writes.spock` and
 `acked_writes_liar.spock`.
 
 Contents: a trait and its implementations · holding one in the state (`any Trait`) · the
@@ -234,7 +234,7 @@ file checked, else that file's directory, or `--root DIR`. Module paths use `::`
   ``trait store::Store<Key, 0..=1> has multiple implementations; choose one with `--model ..` ``;
   pass the whole bracketed name, `--model 'every_store[store::Store<Key, Val>=store::Mem]'`,
   or a model that names one (`--model lossy`).
-- **`spock types`** writes a TypeScript type for the implementation the model names.
+- **`spock x types`** (`spock types` before 0.18) writes a TypeScript type for the implementation the model names, as `Spock_store__Lossy_Key__0___1_` for `--model lossy`.
 - **Formatting**: `spock fmt` puts `any k: Key, v: Val { .. }` on several awkward lines;
   `any k: Key { any v: Val { .. } }` formats cleanly.
 

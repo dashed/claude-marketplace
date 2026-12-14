@@ -33,8 +33,9 @@ The fact matrix and branch coverage miss behavior in two places:
 3. Per test, compute its arrows, the arrows no other test drives, and a greedy cover: the
    computation `scripts/coverage_map.py` does for lines and arcs.
 4. Find what no test drives. An action no logged step takes is a missing test.
-   `spock generate --search` lists the guards and field writes too, with a path to each;
-   `statechart` draws every arrow of a TLA+ model.
+   `spock trace gen --strategy bfs` writes a shortest run of the model to each action (spock
+   0.18; `spock generate`, which also listed guards and writes, is gone), `spock lint` names
+   the actions and arms no run can reach, and `statechart` draws every arrow of a TLA+ model.
 
 ## Deciding
 

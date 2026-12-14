@@ -1,0 +1,110 @@
+// A pool of SLOTS units. A client reserves a free unit and releases a held one.
+// The `test` blocks check real implementations against the model with `spock test`.
+// `spock.toml` beside this file makes this directory the project root, which each
+// `entry` is read from.
+
+const SLOTS: Nat;
+
+struct State {
+    free: Int,
+    held: Int,
+}
+
+impl State {
+    action init() -> State {
+        State { free: SLOTS, held: 0 }
+    }
+
+    action reserve(self) -> State {
+        require self.free > 0;
+        Self { free: self.free - 1, held: self.held + 1 }
+    }
+
+    action release(self) -> State {
+        require self.held > 0;
+        Self { free: self.free + 1, held: self.held - 1 }
+    }
+
+    action next(self) -> State {
+        any { self.reserve(), self.release() }
+    }
+
+    // No unit is lost or made up.
+    fn conserved(self) -> Bool {
+        self.free >= 0 && self.held >= 0 && self.free + self.held == SLOTS
+    }
+}
+
+model two_slots {
+    const SLOTS = 2;
+    init = State::init;
+    next = State::next;
+    invariants = [State::conserved];
+}
+
+// mode = drive: spock picks each step and sends it to driver/pool.py.
+test pool_drive {
+    model = two_slots;
+    mode = drive;
+    runtime = python;
+    entry = "driver/pool.py";
+    seeds = 20;
+    steps = 12;
+}
+
+// A release that loses the unit. The first release shows it.
+test pool_leak {
+    ..pool_drive;
+    args = ["--bug-leak"];
+    expect = diverges;
+}
+
+// A reserve that takes a unit when none is free. The model never asks for that
+// step, so this test passes and misses the bug.
+test pool_overbook_unprobed {
+    ..pool_drive;
+    args = ["--bug-overbook"];
+}
+
+// The same bug. About one step in 2 is a step the model disables; the driver
+// must refuse it. This one takes it, so the run diverges.
+test pool_overbook {
+    ..pool_overbook_unprobed;
+    disabled_every = 2;
+    expect = diverges;
+}
+
+// mode = dst, the default: spock calls run(ctx) in driver/pool_sim.py once per
+// seed, and checks the lines it writes. A crash restarts the pool from its journal.
+test pool_dst {
+    model = two_slots;
+    runtime = python;
+    entry = "driver/pool_sim.py";
+    seeds = 20;
+    steps = 12;
+    faults = { crash: 20 };
+}
+
+// Duplicated requests: the pool has no request ids, so it applies a repeated
+// release twice.
+test pool_dst_duplicates {
+    ..pool_dst;
+    faults = { crash: 20, duplicate: 20 };
+    expect = diverges;
+}
+
+// runtime = wasm: spock's own WASI host runs build/pool.wasm once per seed. Build it
+// first: mkdir -p build && rustc --edition 2024 --target wasm32-wasip1 -O wasm/pool.rs -o build/pool.wasm
+test pool_wasm {
+    model = two_slots;
+    runtime = wasm;
+    entry = "build/pool.wasm";
+    seeds = 20;
+    steps = 12;
+}
+
+test pool_wasm_leak {
+    ..pool_wasm;
+    args = ["--bug-leak"];
+    expect = diverges;
+}

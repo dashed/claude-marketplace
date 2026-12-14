@@ -1,6 +1,6 @@
 # Refinement, Multi-File Specs, Temporal Properties, & Symmetry
 
-Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock 0.17.0 (the `v0.17.0` tag). For traits, generics and selective imports, see [`traits-and-composition.md`](traits-and-composition.md).
+Covers rooted `use`, `spec`, `refines`, temporal/fairness formulas, branching, past and probability properties, and `symmetry` (`crates/spock_syntax`, `RFD0005`, `RFD0006`, `RFD0007`, `RFD0012`, `RFD0020`), checked against spock 0.18.0 (the `v0.18.0` tag). For traits, generics and selective imports, see [`traits-and-composition.md`](traits-and-composition.md).
 
 ## Multi-File Specs (`use`) & `spec` Blocks
 
@@ -88,7 +88,8 @@ impl State {
 - **Liveness as a property**: return `Fairness` and list `State::liveness` in `properties = [...]` to check `Fairness` as a claim (not assumption).
 - **Reading lasso counterexamples**:
   - `then stutters forever` → fairness missing or `terminal` halt reached (`back_to` points to last index in `--json`).
-  - `then back to state N forever` → cycle back to 1-based state `N` (`back_to` + `back_step` in `--json`).
+  - `then back to state N forever` → cycle back to 1-based state `N` (`back_to` + `back_step` in `--json`); the last line, `back to N: State::act(..)`, names the step that closes the cycle.
+  - Since 0.18 the cycle takes no detours ([leostera/spock#59](https://github.com/leostera/spock/issues/59)): for the issue's lock with three processes and weak fairness, 0.17.0 printed 16 states, and 0.18.0 prints 4 (`request(a)`, `request(b)`, `acquire(b)`, then back to 2 by `release(b)`). Read a lasso from 0.17 or earlier as a violation, not as the shortest one.
 
 ## Branching, Past, & Probability Properties
 
@@ -179,9 +180,11 @@ fn arrives() -> Temporal { almost_surely(eventually(State::delivered)) }
 ## Symmetry & Views
 
 - **`symmetry = [Acceptor, Value];`**: canonicalizes states across all permutations of the named atom types (exponential reduction up to `n1! * n2!`).
-- **Safety checks only**: liveness/temporal `properties` **cannot** be combined with `symmetry` (nor with `view`). Split safety (symmetric) and liveness (smaller concrete atoms without `symmetry`) into two models in the same file.
+- **Safety checks only**: liveness/temporal `properties` **cannot** be combined with `symmetry` (`error: the engine doesn't check liveness under symmetry yet: checking it on the classes of states can miss violations under fairness (RFD0007)`). Split safety (symmetric) and liveness (smaller concrete atoms without `symmetry`) into two models in the same file.
 - **Soundness traps**:
   - `spock` refuses constants that name individual symmetric atoms (e.g., `const LEADER: Acceptor = a1;`).
   - `choose x in s { p }` picks the least element in canonical order and breaks symmetry — never rely on `choose` over a symmetric type if the choice matters.
   - Permutation groups larger than `9! = 362,880` are rejected to avoid excessive per-state canonicalization cost.
-- **`view = State::view;`**: RFD0007 specifies state projection views (`view = ...`), but the engine on `main` still rejects a model with `view` (exit `150`: "the engine doesn't check views yet") (prefer explicit state fields or `statechart --view` when projection views are required).
+- **`view = State::v;`** (since 0.18): `v` is a `fn(self) -> T`. Two states with the same `v` count as one, and the first one found stands for both, as TLC's `VIEW` (RFD0007). A view can make a model finite: with `x` that cycles 0, 1, 2 and a `clock` that only grows, `view = State::v` with `fn v(self) -> Int { self.x }` gives 3 distinct states, where the model without it never ends. A trace still shows real states.
+  - **A view can hide a violation, and spock doesn't warn.** The search explores only the first state of each class. With the same model and an invariant `self.clock < 5`, `spock check` says `ok`. Liveness is checked on the classes too: a model whose second initial state never reaches `c == 1` breaks `eventually(c == 1)` without the view and passes with a view that drops `c`. Keep in the view every field that the invariants, the properties, the guards and the steps read, and compare with a model without the view on a small size.
+  - With `symmetry`, the view is taken of the least renaming of each state. A model with a view refuses branching properties (`the engine doesn't check branching properties with views`) and past ones (`cannot check pure-past safety: symmetry and views can merge unequal user states`), `--gpu` checks it on the CPU (`view functions are not yet supported on GPU`), and `spock prove` and `--symbolic` don't use it. A view that isn't `fn(self) -> T` is refused (`State::v must be fn(self) -> T to be the view`).

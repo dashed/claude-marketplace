@@ -109,7 +109,8 @@ model owner_override {
 `spock check` passes both models in hundredths of a second: `all_inputs` holds on all 12
 inputs, and `owner_override` breaks the rule at `role = Owner`, `archived = true`, as its
 `expect` says. Without `deadlock = false;`, the first input is reported as a deadlock,
-since no input has a step.
+since no input has a step. `spock lint` reports `dead-action` for `Case::next`, which is
+right here: the model takes no step on purpose.
 For more inputs, add a `one_of` per field; the check visits each combination once.
 
 ## 3. Defeat Vacuous Passes With Mutation & Reachability Checks
@@ -134,9 +135,16 @@ model bug_missing_lock {
 }
 ```
 
-Run `spock check` (`spock test` is gone since 0.14.0): the suite fails unless `bug_missing_lock` actually breaks `State::safe`. Keep bug models finite: `spock prove` never grades a counterexample to induction as an expected violation. Give a bug model only the rule it expects to break; a second temporal property left in `unchecked` fails the grade.
+Run `spock check`, not `spock test`: since 0.18 `spock test` runs `test` blocks against real code, and on a file with none it prints ``no matching `test` blocks found`` and exits 0 without checking a model. The suite fails unless `bug_missing_lock` actually breaks `State::safe`. Keep bug models finite: `spock prove` never grades a counterexample to induction as an expected violation. Give a bug model only the rule it expects to break; a second temporal property left in `unchecked` fails the grade.
 2. **Assert non-trivial reachability.** Temporarily add an inverted invariant (`fn never_commits(self) -> Bool { !(all r: RM { self.rm[r] == Committed }) }`) to verify the protocol can reach completion rather than deadlocking or getting stuck under overly tight guards.
 3. **Guard against trivial `expect = ok` on traces.** In `spock trace` and `spock_trace`, always pair conformance checks with `--require-all-actions` / `--require-all-fields` (or `assert_diverges!` on negative tests) so omitting a field never silently passes.
+4. **Run `spock lint`** (0.18) on the spec. It searches each model's reachable states and reports:
+   - `dead-action` (warning): an action of `next` that no reachable state takes, so the invariants never see its steps;
+   - `dead-arm` (warning, or a note when another model of the file takes the arm): an arm of an `if` or a `match` in `next` that no reachable state takes;
+   - `redundant-guard` (note): a `require` that never alone refuses its action, checked by removing it and comparing every model's answer, states and transitions;
+   - `symmetry-undeclared`, `symmetry-inert` and `symmetry-choose`: atoms that a `symmetry` could merge (`--measure N` checks the model with and without it, stopped at `N` states, and compares), a `symmetry` over a type with one atom, and a `choose` that breaks the model's symmetry.
+
+   Each finding gives a `fix` and a way to `verify` it (`-v` prints the details). Lint doesn't find an invariant that can't fail: a model whose invariant is `self.n >= 0 || self.n < 0` lints with no finding about it, so keep the mutation step above. It exits 0 even when it reports warnings, so read the summary line (`1 model: 0 clean, 2 warnings, 2 notes`). `--no-search` keeps only the findings that need no search, and `--max-distinct N` (default 1,000,000) bounds the searches.
 
 ## 4. Choose the Right Verification Mode
 
@@ -146,6 +154,7 @@ Run `spock check` (`spock test` is gone since 0.14.0): the suite fails unless `b
 | Extreme `Int` thresholds / machine arithmetic | `spock check --symbolic --depth N` | Unbounded Z3/cvc5 integer solving; model checked bounds, wraparound, or saturation explicitly |
 | Proof across ALL sizes (`type RM;`, `const N: Int;`) | `spock prove` | Inductive proof via EPR + Z3/cvc5; decodes concrete CTIs |
 | Rust implementation matches the spec | `spock_trace` / `spock trace` | Checks `tracing` / `log` / NDJSON runs line by line with coverage gates |
+| Real code, driven by the model or run under injected faults | `spock test` with `test` blocks (0.18) | `mode = drive` steers a driver toward unexplored states and shrinks a failure; `mode = dst` runs a WASI build under seeds and faults ([`testing-real-code.md`](testing-real-code.md)) |
 
 Remember: finite `spock check` treats `Int` as signed 64-bit integers and exits `150` on overflow; `--symbolic` and `spock prove` use **mathematical unbounded integers (`Int`)** and never overflow, wrap, or saturate automatically (`I64_MAX + 1` evaluates to `9_223_372_036_854_775_808`, not `-9_223_372_036_854_775_808`). Explicitly model the production code's exact integer semantics (checked bounds, modular wrapping helper, or saturating clamp helper — see [`proofs-and-symbolic.md`](proofs-and-symbolic.md)) before claiming overflow, wrapping, or saturation is verified.
 
@@ -173,14 +182,17 @@ Common inductive-strengthening archetypes:
 - **Prefer quantifiers over unsupported set cardinalities.** On unbounded sets/maps in `spock prove`, `s.len() == 0`, `s.len() <= 1`, `s.len() == 1`, and `s.len() >= 2` are supported directly. For quorum or general reasoning, express uniqueness/intersection with `all` / `exists` quantifiers instead of arithmetic on `.len()`.
 - **Split long conjunctions into small named helpers** (`inductive = [State::inv_phase, State::inv_msgs, State::inv_owner]`) so obligations run cleanly in parallel and a failed obligation points straight to the weak conjunct.
 - **Minimize nonlinear arithmetic (`*`, `/`, `%` by non-constant variables)** in `inductive` formulas — linear arithmetic + arrays + equality (EPR/SMT) solves in milliseconds; modulo over an unbound `N` (`(p + N - 1) % N`) may need helper invariants or larger `--timeout`.
-- **Inspect stubborn obligations** with `spock prove spec.spock --dump-smt` or try `--solver cvc5`.
+- **Inspect stubborn obligations** by splitting them (above), or try `--solver cvc5`. `spock x dump-smt FILE --symbolic --depth N` prints the SMT-LIB of a bounded run.
 - **Remember unchecked rules**: `spock prove` skips `deadlock` and temporal `properties` (liveness, branching, past, probability), reporting them in `unchecked`; keep `deadlock = false;` in proof models and verify deadlock + liveness on finite instances with `spock check`.
 
 ## 7. Model Hygiene Checklist Before Trusting Results
 
 - [ ] Every action sets every changed field explicitly (`Self { ..self, ... }`) and splits non-atomic steps.
 - [ ] Every terminal model declares either `terminal = State::is_done;` (so unexpected deadlocks still fail) or `deadlock = false;`.
-- [ ] Temporal properties never share a model with `symmetry` or `view` (check safety with symmetry, liveness without it).
+- [ ] Temporal properties never share a model with `symmetry` (check safety with symmetry, liveness without it). spock refuses liveness under symmetry and branching or past properties under a `view`.
+- [ ] A `view` (0.18) keeps every field that the invariants, properties, guards and steps read. A view that drops one can hide a violation, and spock doesn't warn; compare with the model without the view on a small size.
+- [ ] A field that only grows has a range, a `constraint` or a `view`. Otherwise the check runs until `--max-distinct`, `--max-memory`, or the floor of free memory that spock keeps, and stops with `Out of available memory` (exit `150`).
+- [ ] `spock lint` reports no `dead-action` or `dead-arm` warning you can't explain.
 - [ ] Every model with `expect = ok` has a companion bug variant (`expect = invariant(...)`) in the same `.spock` file run by `spock check`.
 - [ ] Any spec modeling production Rust code has at least one `spock_trace` or `spock trace` test with `--require-all-actions` / `--require-all-fields` (with ghost fields, `--require-fields` naming the real ones).
 
@@ -188,7 +200,7 @@ Common inductive-strengthening archetypes:
 
 A curated, locally verified runnable subset (`22/22` passing models, including `tcommit_unbounded.spock` for `spock prove` and the `store` trait examples) is bundled right here in [`examples/README.md`](examples/README.md).
 
-For the full upstream corpus (132 specs on `main`, including `recovery_choices.spock` for branching, `shipping_history.spock` for past, `retrying_delivery.spock` for probability and `packet_sequence.spock` for fixed-width integers) alongside its TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
+For the full upstream corpus (134 `.spock` files under `specs/` at `v0.18.0`, including `recovery_choices.spock` for branching, `shipping_history.spock` for past, `retrying_delivery.spock` for probability and `packet_sequence.spock` for fixed-width integers) alongside its TLA+ counterparts, compare [leostera/spock/specs](https://github.com/leostera/spock/tree/main/specs) with [tlaplus/Examples](https://github.com/tlaplus/Examples) as a side-by-side Rosetta Stone for translating TLA+ models into typed `.spock`:
 
 | `.spock` spec (`leostera/spock/specs`) | Concepts demonstrated |
 |---|---|
@@ -197,4 +209,5 @@ For the full upstream corpus (132 specs on `main`, including `recovery_choices.s
 | `ewd840.spock`, `ewd998.spock` | Ring/termination detection and `symmetry` |
 | `simple_allocator.spock`, `scheduling_allocator.spock`, `allocator_implementation.spock` | Layered refinement and fairness/liveness properties |
 | `disruptor_mpmc.spock`, `bakery.spock`, `chang_roberts.spock`, `lamport_mutex.spock` | Lock-free ring buffers and mutual-exclusion protocols |
+| `ddmin.spock`, `dst/spock_check_dst.spock`, `dst/spock_cache_dst.spock` (0.18) | A proof of the shrinker that `spock test` uses, and models with `test` blocks that run spock's own code under `mode = dst` |
 | `examples/escrow_ghost.spock`, `order_pipeline.spock`, `wait_for_deadlock.spock`, `token_bucket_rational.spock`, `generic_pipeline.spock` (0.17) | Ghost fields, `Result` and `?`, `.closure()` and `.reachable()`, `Rational` with `spock prove`, generic `fn`s and combinators |
