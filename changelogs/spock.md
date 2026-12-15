@@ -4,6 +4,11 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.2] - 2026-12-15
+
+### Changed
+- `references/effective-specs-and-proofs.md`: how to make `spock lint` confirm each kind of harmless warning before setting it aside. For a step only a bug model reaches, lint a copy whose bug model has `invariants = []` and no `expect`: the warning becomes a note naming that model. Checked on both such warnings in `notes/` and on a two-state spec, so that kind is now tested, not inferred.
+
 ## [1.7.1] - 2026-12-15
 
 ### Added

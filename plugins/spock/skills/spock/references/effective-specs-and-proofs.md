@@ -148,6 +148,8 @@ Run `spock check`, not `spock test`: since 0.18 `spock test` runs `test` blocks 
 
    A warning means no model of the linted file takes the step, which isn't always a gap. In this repository's `notes/`, all 18 warnings over five specs were one of these: (a) a `dead-action` in a model whose constant switches the action off on purpose, such as a liveness model that assumes renders succeed, while a sibling model takes it; (b) a step that only a bug model reaches, after the state where its search stops at the first violation; (c) an arm that only another file's model takes: `traced.spock` imports `lifecycle.spock` with a constant set, so linting the directory warns on lifecycle's lines that lifecycle's own bug model takes, while linting `lifecycle.spock` alone gives notes; (d) the `None` arm of a `require let Some(c) = self.candidate;` that never refuses. For (d), write the fact that makes it safe as an invariant (`self.stage == Verify ==> self.candidate != None`) or make the field non-optional.
 
+   Make lint confirm the kind before you set a warning aside. For (a), the sibling's report has no warning for that action. For (b), lint a copy whose bug model has `invariants = []` and no `expect`, so its search runs to the end: the warning becomes a `dead-arm` note naming the bug model. That happened for both such warnings here (`mermaid_queue.spock`, `engine_routing.spock`), and in a two-state spec whose arm runs only after its bug model's violation. For (c), lint the imported file alone. A warning that survives its check is a step that no model takes.
+
 ## 4. Facts, Decisions, and the Generator's Blind Spots
 
 A model and a test generator written from the same reading of a system can leave out the same
