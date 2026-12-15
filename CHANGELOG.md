@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- spock 1.7.1: each language's `mode = drive` helper and `mode = dst` kit at spock 0.18.0, with the Python one run here; how to read `spock lint` warnings that aren't gaps, from all 18 in `notes/`
+
+### Fixed
+- spock 1.7.1: `scripts/trace_to_mermaid.py` refuses the reports of spock 0.18's `test`, `lint`, `migrate` and `trace gen --json`, which it drew as one box of fields, and reads a run's lines as `spock trace` does
+
 ## [0.68.0] - 2026-12-14
 
 ### Added

@@ -1,0 +1,152 @@
+[
+  {
+    "spec": "pool.spock",
+    "name": "pool_drive",
+    "line": 46,
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool.py",
+    "args": [],
+    "mode": "drive",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {},
+    "coverage": "strict",
+    "expect": "ok"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_leak",
+    "line": 56,
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool.py",
+    "args": [
+      "--bug-leak"
+    ],
+    "mode": "drive",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {},
+    "coverage": "strict",
+    "expect": "diverges"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_overbook_unprobed",
+    "line": 64,
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool.py",
+    "args": [
+      "--bug-overbook"
+    ],
+    "mode": "drive",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {},
+    "coverage": "strict",
+    "expect": "ok"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_overbook",
+    "line": 71,
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool.py",
+    "args": [
+      "--bug-overbook"
+    ],
+    "mode": "drive",
+    "strategy": "coverage",
+    "shrink": true,
+    "disabled_every": 2,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {},
+    "coverage": "strict",
+    "expect": "diverges"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_dst",
+    "line": 79,
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool_sim.py",
+    "args": [],
+    "mode": "dst",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {
+      "crash": 20
+    },
+    "coverage": "strict",
+    "expect": "ok"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_dst_duplicates",
+    "line": 90,
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool_sim.py",
+    "args": [],
+    "mode": "dst",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {
+      "crash": 20,
+      "duplicate": 20
+    },
+    "coverage": "strict",
+    "expect": "diverges"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_wasm",
+    "line": 98,
+    "model": "two_slots",
+    "runtime": "wasm",
+    "entry": "build/pool.wasm",
+    "args": [],
+    "mode": "dst",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {},
+    "coverage": "strict",
+    "expect": "ok"
+  },
+  {
+    "spec": "pool.spock",
+    "name": "pool_wasm_leak",
+    "line": 106,
+    "model": "two_slots",
+    "runtime": "wasm",
+    "entry": "build/pool.wasm",
+    "args": [
+      "--bug-leak"
+    ],
+    "mode": "dst",
+    "strategy": "coverage",
+    "shrink": true,
+    "seeds": 20,
+    "steps": 12,
+    "faults": {},
+    "coverage": "strict",
+    "expect": "diverges"
+  }
+]

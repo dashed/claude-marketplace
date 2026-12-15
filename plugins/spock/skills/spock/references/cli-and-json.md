@@ -176,8 +176,11 @@ in [`trace-validation.md`](trace-validation.md).
 taken), `--count` (default `1`), `--steps` (most steps per trace, default `25`), `--seed`
 (default `1`), `--max-states` (for `bfs`, default `100000`), `--include-ghost`, `--out PATH`
 (a file for one trace, else a directory of `trace-001.ndjson`, ..), the same daemon flags,
-and `--json`. The text output starts with a line such as
-`generated 2 trace(s) for tcommit.spock [three_rms] (strategy=coverage, seed=1, actions=2/3, states=10, 4.3ms)`.
+and `--json`. One trace on stdout is bare NDJSON, which `spock trace` and
+`scripts/trace_to_mermaid.py` read; its first line is `{"action":"State::init",..}`. With
+`--count` above 1 or with `--out`, the text output starts with a line such as
+`generated 2 trace(s) for tcommit.spock [three_rms] (strategy=coverage, seed=1, actions=2/3, states=10, 4.3ms)`,
+and on stdout a `--- trace 1 (4 events) ---` line comes before each trace.
 These are the model's states, not the code's: use them to choose inputs, then check what
 the code does with `spock trace`.
 
@@ -455,15 +458,17 @@ $ spock check spec.spock --json > all.jsonl; python3 scripts/trace_to_mermaid.py
 $ spock check spec.spock --symbolic --json --model bug > sym.jsonl; python3 scripts/trace_to_mermaid.py sym.jsonl
 $ spock prove spec.spock --json --model proof > prove.jsonl; python3 scripts/trace_to_mermaid.py prove.jsonl --failure-index 0
 $ spock trace spec.spock run.jsonl --json > trace.json; python3 scripts/trace_to_mermaid.py trace.json
+$ spock trace gen spec.spock --model fixed | python3 scripts/trace_to_mermaid.py --diff-only
 $ python3 scripts/trace_to_mermaid.py run.jsonl --fields pc,rm --direction LR -o trace.mmd
 ```
 
 - Reads one report (0.11.0 and 0.13.0 write one object), or JSON lines of reports from `check` and `prove`. With several reports, `--model NAME` picks one; without it the script lists the models and stops. It skips the `note`, `diagnostic` and `error` lines spock writes on stderr, so `2>&1` is fine.
+- A run's lines may have only `action`, `args` and `state`, as `spock trace` reads them. A line with another key is refused, naming the first such key in sorted order, as spock does. So are the reports of `spock test` (`--json` and `--list --json`), `spock lint`, `spock migrate` and `spock trace gen --json`, which hold no run; before skill 1.7.1 each was drawn as one box of its fields. Each error says where to get a run: a failing test's `replay` command, or `spock trace gen` with `--count 1` (with `--count N` it prints headers between the runs) or `--out DIR` (a file per run).
 - A passing `possibly` or `possibly_fair` report draws its witness, the first or the one `--witness NAME` names, with a note that it is one example path, not every path.
 - Renders three input classes with distinct omitted-field semantics:
   - **Complete model states** (`spock check --json`, `--symbolic --json`, `spock prove --json`): draws `[*]` for reachable traces/witnesses and omits `[*]` for unreached CTIs.
   - **Reconstructed conforming behaviors** (`spock trace --json`): renders complete reconstructed `behavior` steps (including `L{line}` / `hidden` tags and `Diverge` misses).
-  - **Partial runtime observations** (raw `.jsonl` / NDJSON arrays): preserves action-only lines (`{"action":"increment"}`) as `(unobserved)` states with labeled edges, tracks cumulative last-observed values under `--diff-only`, and never mislabels omitted fields as `(removed)`.
+  - **Partial runtime observations** (raw `.jsonl` / NDJSON arrays, including the run `spock trace gen` prints): preserves action-only lines (`{"action":"increment"}`) as `(unobserved)` states with labeled edges, tracks cumulative last-observed values under `--diff-only`, and never mislabels omitted fields as `(removed)`.
 - Marks: the state where a rule breaks is red (`breaks`), with a note naming the rule. A liveness lasso (`back_to`) breaks its rule by repeating forever, so every state of its loop gets a dashed border (`repeats`, as in `statechart`) instead, and the note says `goes back to Init and repeats forever, so it breaks property …` (or `repeats here forever` for a stutter). A `branching_prefix` note says the rule is about the paths that can start at that state, and a `probability_initial` note that it is about all the runs that start there.
 - When the search stopped at a broken invariant, step property or deadlock, the note adds `spock stops at the first rule it finds broken, so other rules may break too`. When the report lists `unchecked` rules, it adds `this run did not check all of …`. A report with `expected` gets a comment such as `%% expect = invariant(State.safe): met`.
 - A map is shown as `{k: v}`, and a fixed-width integer as spock prints it (`254u8`). spock's JSON writes a map, a `Set<(K, V)>` and a `Seq<(K, V)>` alike, as a list of `[key, value]` pairs, so any list of pairs is shown that way. Under `--diff-only`, a changed map prints only its changed entries (`status[w1] = Busy(0)`, `m[k] = (removed)`), unless replaying them on the value before wouldn't give the new value, as for a reordered sequence of pairs or a new key ahead of old ones; then it prints whole. `notes/spock/trace_to_mermaid/diff_only.spock` checks that rule.

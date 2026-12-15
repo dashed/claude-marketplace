@@ -1,0 +1,7 @@
+{
+  "code": "// Migrated from UserNoDeadlock.tla by `spock migrate`.\n\nstruct State {\n    x: Int,\n}\n\nimpl State {\n    action init() -> State {\n        State { x: 0 }\n    }\n\n    action next(self) -> State {\n        require self.x < 3;\n        Self {\n            ..self,\n            x: self.x + 1,\n        }\n    }\n\n    fn no_deadlock(self) -> Bool {\n        self.x != 1\n    }\n}\n\nmodel user_no_deadlock {\n    init = State::init;\n    next = State::next;\n    invariants = [State::no_deadlock];\n}\n",
+  "diagnostics": [],
+  "formatted": true,
+  "optimizations": [],
+  "typecheck_errors": []
+}

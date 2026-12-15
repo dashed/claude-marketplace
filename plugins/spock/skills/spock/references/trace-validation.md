@@ -89,31 +89,54 @@ repository's workspace (`spock_trace = { git = "https://github.com/leostera/spoc
 ## Test-Runner Packages
 
 Upstream `plugins/<registry>/<package>/` (it was `integrations/` before 0.16) has a package
-for each of these, with a core that records and a thin adapter for the test framework:
+for each of these, with a core that records and a thin adapter for the test framework. Since
+0.18 each core also has a stdio driver for `mode = drive` and a DST kit for `mode = dst` (a
+seeded random source, an NDJSON writer and a `/dev/spock_ctl` client):
 
-| Language | Packages |
-|---|---|
-| Python | `spock-trace`, `pytest-spock` (`@pytest.mark.spock`, a `spock` fixture) |
-| JavaScript / TypeScript | `spock-trace`, `jest-spock` (`toConformTo`), `vitest-spock`, `tear-spock` |
-| Go | `spocktest` (`spocktest.Expect`, `log/slog`) |
-| Ruby | `spock-trace`, `minitest-spock` |
-| Elixir, Erlang, Gleam | `spock` (Hex core), `ex_unit_spock`, `gleeunit_spock` |
-| Kotlin / JVM | `spock-trace`, `spock-junit5` |
-| C# | `Spock.Trace`, `Spock.Xunit` |
-| Swift | `xctest-spock` |
+| Language | Packages, under `plugins/` | `mode = drive` | `mode = dst` |
+|---|---|---|---|
+| Python | `pypi/spock-trace`, `pypi/pytest-spock` (`@pytest.mark.spock`, a `spock` fixture) | `spock_trace.drive`: `drive_stdio`, `drive_object` | `spock_trace.dst`: `Rng`, `Emitter`, `Ctl`, `WarmLoop`, `Spy`, `Barrier` |
+| JavaScript / TypeScript | `npm/spock-trace`, `npm/jest-spock` (`toConformTo`), `npm/vitest-spock`, `npm/tear-spock` | `runDrive`, `createDriveDispatcher` | `DstRng`, `DstCtl` |
+| Go | `go/spocktest` (`spocktest.Expect`, `log/slog`) | `spocktest.ServeDrive` | `spocktest/dst`: `NewRngFromEnv`, `Connect` |
+| Ruby | `rubygems/spock-trace`, `rubygems/minitest-spock` | `Spock::Trace::Driver` | `Spock::Dst` |
+| Elixir, Erlang | `hexpm/spock` (core), `hexpm/ex_unit_spock` | `Spock.Drive`, `spock_drive` | `Spock.Dst`, `spock_dst` |
+| Gleam | `hexpm/gleeunit_spock` | | `gleeunit_spock/dst` |
+| Kotlin / JVM | `maven/spock-trace`, `maven/spock-junit5` | `SpockDrive` | `DstEnv`, `DstRng` |
+| C# | `nuget/Spock.Trace`, `nuget/Spock.Xunit` | `SpockDrive` | `DstEnv`, in `SpockDst.cs` |
+| Swift | `swiftpm/xctest-spock` (`SpockTrace`) | `SpockDrive` | `DstEnv`, `DstRng`, `DstEmitter` |
 
 Each records a real implementation's post-states as NDJSON, pipes them into
 `spock trace SPEC - --model NAME --json`, and reads the exit code and outcome kind
 (`0`/`matches`, `12`/`invariant`, `13`/`step_property`, `14`/`diverges`, `16`/`coverage`,
 `150`/`error`). They find the binary through `SPOCK_BIN` or `PATH`; keep it, the package and
-the specs on one release (above), or copy the pattern. Since 0.18 each language's core also
-has helpers for `spock test`: a stdio driver for `mode = drive` (in Python,
-`spock_trace.drive.drive_stdio` and `drive_object`) and a DST kit for `mode = dst` (a
-seeded random source, an NDJSON writer and a `/dev/spock_ctl` client), as upstream's
-`plugins/README.md` and skill text describe; this skill checked only the Rust one
-([testing-real-code.md](testing-real-code.md)). For a model whose state holds an
-`any Trait`, pass a model that names one implementation: `spock trace` refuses one that
-would be checked once per implementation.
+the specs on one release, or copy the pattern.
+
+**Getting them.** Of these, only `vitest-spock` and `tear-spock` are on a registry (npm,
+0.18.0), beside `spock_trace` and `tear_spock` on crates.io (above); npm's `spock-trace` and
+`jest-spock` and PyPI's `spock-trace` and `pytest-spock` don't exist. Take the rest from the
+`v0.18.0` tag, where every path in the table exists. For Python:
+
+```console
+$ pip install "git+https://github.com/leostera/spock.git@v0.18.0#subdirectory=plugins/pypi/spock-trace"
+```
+
+`spock skill` prints upstream's line for each other language: a Git source for Ruby and
+Elixir, a `replace` for Go, a local path for Gleam and SwiftPM, `publishToMavenLocal` for
+Kotlin and `dotnet pack` for .NET. Its Python line has no tag, so it takes `main`. The
+manifests' own versions (`0.15.0` for most, `0.17.0` on Hex) aren't the spock they match;
+the tag is.
+
+**Checked here:** the Python drive helper, installed with that line, under spock 0.18.0. A
+driver of the example's pool written with `drive_object` passes `pool_drive`'s settings, and
+its leak and overbook bugs diverge. The helper replies `{"state": ..}` to every step it takes and
+`{"error": ".."}` when the code raises. spock reads an error on a step the model disables (a
+`disabled_every` probe) as a refusal, and an error on a step the model allows as a failed test
+(`error`), not a divergence, so a bug that raises where the model takes a step can't be an
+`expect = diverges` test. The other languages' helpers, and every DST kit but Rust's
+([testing-real-code.md](testing-real-code.md)), were not run.
+
+For a model whose state holds an `any Trait`, pass a model that names one implementation:
+`spock trace` refuses one that would be checked once per implementation.
 
 ## Recording Runs From a Test Suite
 

@@ -4,6 +4,22 @@ All notable changes to the spock skill in this marketplace will be documented in
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.7.1] - 2026-12-15
+
+### Added
+- `references/trace-validation.md`: each language's `mode = drive` helper and `mode = dst` kit, by name and by path under upstream's `plugins/` at the `v0.18.0` tag; which packages are on a registry (npm's `vitest-spock` and `tear-spock`, and crates.io's) and which aren't; a pinned `pip install` line for Python (upstream's has no tag); and what the manifests' own versions don't mean. The Python drive helper was installed with that line and run under spock 0.18.0 on the pool example: it passes, and its two bugs diverge.
+- `references/effective-specs-and-proofs.md`: how to read a `spock lint` warning that isn't a gap. All 18 warnings in this repository's `notes/` were a constant that switches an action off while a sibling model takes it, a step only a bug model reaches past its first violation, an arm only another file's model takes, or a `require let Some(..)` that never refuses.
+- `SKILL.md`, `references/cli-and-json.md`: draw an example run with `spock trace gen spec.spock --model fixed | python3 scripts/trace_to_mermaid.py`.
+- `tests/fixtures/spock/v0.18/`: real 0.18.0 reports from `spock test` (passing and failing), `spock test --list`, `spock lint`, `spock migrate` and `spock trace gen` (`--json` and its lines).
+
+### Changed
+- `SKILL.md`'s workflow step 5 runs `spock lint` first: a dead action or arm is a step the invariants never see. Then break the design on purpose, since lint doesn't find an invariant that can't fail.
+- `references/testing-real-code.md`: an `{"error": ".."}` reply to a step the model enables fails the test as `error`, not `diverges`; to a `disabled_every` probe it counts as a refusal (checked by recording a driver's traffic).
+- `references/cli-and-json.md`: one `spock trace gen` trace on stdout is bare JSON lines; the `generated N trace(s)` line and `--- trace N ---` headers come only with `--count` above 1 or `--out`.
+
+### Fixed
+- `scripts/trace_to_mermaid.py` drew any JSON object it didn't recognize as one state, so the reports of spock 0.18's `test`, `test --list`, `lint`, `migrate` and `trace gen --json` came out as one box of their fields, with exit 0. A run's line may now have only `action`, `args` and `state`, as `spock trace` requires; another key is refused, named as spock names it. Each 0.18 report gets an error that says where to get a run, and so does `trace gen --count N`'s text. A test runs `spock trace` on the same lines and checks that the script refuses exactly the lines spock does.
+
 ## [1.7.0] - 2026-12-14
 
 ### Added

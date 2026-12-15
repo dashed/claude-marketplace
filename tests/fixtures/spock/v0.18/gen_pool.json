@@ -1,0 +1,82 @@
+{
+  "spec": "pool.spock",
+  "model": "two_slots",
+  "strategy": "coverage",
+  "seed": 1,
+  "cache_hit": false,
+  "elapsed_ms": 1.7145000000000001,
+  "covered_actions": [
+    "State::reserve",
+    "State::release"
+  ],
+  "total_leaf_actions": 3,
+  "distinct_states": 2,
+  "traces": [
+    {
+      "events": [
+        {
+          "action": "State::init",
+          "state": {
+            "free": 2,
+            "held": 0
+          }
+        },
+        {
+          "action": "State::reserve",
+          "state": {
+            "free": 1,
+            "held": 1
+          }
+        },
+        {
+          "action": "State::release",
+          "state": {
+            "free": 2,
+            "held": 0
+          }
+        },
+        {
+          "action": "State::reserve",
+          "state": {
+            "free": 1,
+            "held": 1
+          }
+        }
+      ],
+      "ndjson": "{\"action\":\"State::init\",\"state\":{\"free\":2,\"held\":0}}\n{\"action\":\"State::reserve\",\"state\":{\"free\":1,\"held\":1}}\n{\"action\":\"State::release\",\"state\":{\"free\":2,\"held\":0}}\n{\"action\":\"State::reserve\",\"state\":{\"free\":1,\"held\":1}}"
+    },
+    {
+      "events": [
+        {
+          "action": "State::init",
+          "state": {
+            "free": 2,
+            "held": 0
+          }
+        },
+        {
+          "action": "State::reserve",
+          "state": {
+            "free": 1,
+            "held": 1
+          }
+        },
+        {
+          "action": "State::release",
+          "state": {
+            "free": 2,
+            "held": 0
+          }
+        },
+        {
+          "action": "State::reserve",
+          "state": {
+            "free": 1,
+            "held": 1
+          }
+        }
+      ],
+      "ndjson": "{\"action\":\"State::init\",\"state\":{\"free\":2,\"held\":0}}\n{\"action\":\"State::reserve\",\"state\":{\"free\":1,\"held\":1}}\n{\"action\":\"State::release\",\"state\":{\"free\":2,\"held\":0}}\n{\"action\":\"State::reserve\",\"state\":{\"free\":1,\"held\":1}}"
+    }
+  ]
+}

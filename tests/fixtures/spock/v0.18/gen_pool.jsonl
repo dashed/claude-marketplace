@@ -1,0 +1,4 @@
+{"action":"State::init","state":{"free":2,"held":0}}
+{"action":"State::reserve","state":{"free":1,"held":1}}
+{"action":"State::release","state":{"free":2,"held":0}}
+{"action":"State::reserve","state":{"free":1,"held":1}}

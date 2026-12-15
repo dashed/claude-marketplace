@@ -7,6 +7,7 @@ import io
 import itertools
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -303,7 +304,7 @@ def test_trace_matches_hidden_and_diverges() -> None:
 def test_raw_ndjson_lines_and_cli_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ndjson_path = tmp_path / "run.jsonl"
     ndjson_path.write_text(
-        '{"pc": "Idle", "msg": {"PreparedMsg": {"rm": "r1"}}}\n'
+        '{"state": {"pc": "Idle", "msg": {"PreparedMsg": {"rm": "r1"}}}}\n'
         '{"action": "State::finish", "args": ["r1"], "state": {"pc": "Done", "msg": "None"}}\n',
         encoding="utf-8",
     )
@@ -315,7 +316,7 @@ def test_raw_ndjson_lines_and_cli_out(tmp_path: Path, monkeypatch: pytest.Monkey
     assert "msg = PreparedMsg(rm=r1)" in written
     assert "S0 --> S1 : finish(r1)" in written
 
-    monkeypatch.setattr(sys, "stdin", io.StringIO('{"pc": "Solo"}\n'))
+    monkeypatch.setattr(sys, "stdin", io.StringIO('{"state": {"pc": "Solo"}}\n'))
     buf = io.StringIO()
     monkeypatch.setattr(sys, "stdout", buf)
     assert ttm.main([]) == 0
@@ -471,21 +472,21 @@ def test_audit_regressions(
     assert ttm.main([]) == 1
     assert "non-integer 'line'" in capsys.readouterr().err
 
-    # 7. Valid 1-line NDJSON objects with reserved keys render cleanly
-    for ndjson_obj in [
+    # 7. A state whose fields share names with a report's keys renders cleanly
+    for state in [
         {"obligations": ["t1"], "pc": "Idle"},
         {"behavior": "active", "step": 1},
         {"outcome": "Committed", "rm": "r1"},
     ]:
-        rendered = _render_json(json.dumps(ndjson_obj) + "\n")
+        rendered = _render_json(json.dumps({"state": state}) + "\n")
         assert "  [*] --> S0" in rendered
         assert "state " in rendered
 
     # 8. --diff-only distinguishes bool vs int (top-level and nested)
     diff_out = _render_json(
         [
-            {"v": 0, "flag": 1, "xs": [0]},
-            {"v": False, "flag": True, "xs": [False]},
+            {"state": {"v": 0, "flag": 1, "xs": [0]}},
+            {"state": {"v": False, "flag": True, "xs": [False]}},
         ],
         diff_only=True,
     )
@@ -690,8 +691,8 @@ def test_diff_only_prints_changed_map_entries() -> None:
 
     entries = _render_json(
         [
-            {"m": [["a", 1], ["b", 2], ["c", 3]]},
-            {"m": [["a", 1], ["b", 5], ["d", 4]]},
+            {"state": {"m": [["a", 1], ["b", 2], ["c", 3]]}},
+            {"state": {"m": [["a", 1], ["b", 5], ["d", 4]]}},
         ],
         diff_only=True,
     )
@@ -714,7 +715,7 @@ def test_diff_only_prints_changed_map_entries() -> None:
 def test_diff_only_prints_whole_value_when_entries_cannot_rebuild_it(
     before: list[Any], after: list[Any], line: str
 ) -> None:
-    out = _render_json([{"q": before}, {"q": after}], diff_only=True)
+    out = _render_json([{"state": {"q": before}}, {"state": {"q": after}}], diff_only=True)
     assert _box(out, "S1").endswith(f'"Step 1<br/>{line}" as S1')
 
 
@@ -940,3 +941,123 @@ def test_a_diverging_trace_with_prefix_coverage_draws_as_before() -> None:
     assert "coverage" not in old
     assert "State::lock" in new["coverage"]["missing_actions"]
     assert _render_json(new) == _render_json(old)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "says"),
+    [
+        ("test_pool.json", "a `spock test --json` report has counts, not a run"),
+        ("test_pool_leak_fails.json", "a failing test's `replay` command reruns its seed"),
+        ("test_list_pool.json", "`spock test --list --json` lists `test` blocks, not a run"),
+        ("lint_queue.jsonl", "a `spock lint --json` report lists findings, not a run"),
+        ("gen_pool.json", "a `spock trace gen --json` summary holds its runs under `traces`"),
+        ("migrate_user_no_deadlock.json", "a `spock migrate --json` report holds the translated"),
+    ],
+)
+def test_a_report_that_holds_no_run_is_refused_not_drawn(fixture: str, says: str) -> None:
+    """spock 0.18's `test`, `test --list`, `lint`, `trace gen` and `migrate` reports hold no run.
+
+    Before spock skill 1.7.1 the script drew each as one box of the report's fields, and
+    exited 0. The fixtures are from spock 0.18.0. In
+    `plugins/spock/skills/spock/references/examples/testing`:
+
+        spock test pool.spock --runtime python --json > test_pool.json
+        spock test pool.spock --list --json > test_list_pool.json
+        spock trace gen pool.spock --model two_slots --count 2 --steps 3 --json > gen_pool.json
+        spock trace gen pool.spock --model two_slots --steps 3 > gen_pool.jsonl
+
+    and in a copy of it with `expect = diverges;` taken out of `pool_leak`:
+
+        spock test pool.spock --test pool_leak --json > test_pool_leak_fails.json
+
+    `lint_queue.jsonl` is `spock lint queue.spock --json` here, and
+    `migrate_user_no_deadlock.json` is `spock migrate UserNoDeadlock.tla --json` in
+    `tests/fixtures/statechart/corpus/UserNoDeadlock`.
+    """
+    raw = (V018 / fixture).read_text()
+    with pytest.raises(ttm.TraceError, match=re.escape(says)):
+        ttm.parse_input(raw)
+    with pytest.raises(ttm.TraceError, match=re.escape(says)):
+        ttm.parse_input(raw, model="two_slots")
+
+
+def test_the_failing_test_fixture_failed() -> None:
+    (report,) = json.loads((V018 / "test_pool_leak_fails.json").read_text())
+    assert report["passed"] is False
+    assert report["replay"].startswith("spock test pool.spock --test pool_leak")
+
+
+def test_a_generated_run_draws_from_init() -> None:
+    out = _render_json((V018 / "gen_pool.jsonl").read_text())
+    assert "[*] --> S0 : init" in out
+    assert "S0 --> S1 : reserve" in out
+    assert "S1 --> S2 : release" in out
+
+
+def test_several_generated_runs_between_headers_say_how_to_draw_one() -> None:
+    raw = (
+        "generated 2 trace(s) for pool.spock [two_slots] (strategy=coverage, seed=1)\n"
+        "--- trace 1 (1 events) ---\n"
+        '{"action":"State::init","state":{"free":2,"held":0}}\n'
+    )
+    with pytest.raises(ttm.TraceError, match=re.escape("pass `--count 1`, or `--out DIR`")):
+        ttm.parse_input(raw)
+
+
+def test_a_line_with_another_key_is_refused_with_the_key_spock_names() -> None:
+    with pytest.raises(ttm.TraceError, match="observation step 1: .* not `a`, and spock trace"):
+        ttm.parse_input('{}\n{"b": 1, "a": 2}\n')
+    with pytest.raises(ttm.TraceError, match="observation step 0: .* not `pc`"):
+        ttm.parse_input('{"pc": "Solo"}')
+
+
+def _has_spock_018() -> bool:
+    if shutil.which("spock") is None:
+        return False
+    version = subprocess.run(
+        ["spock", "--version"], capture_output=True, text=True, check=False
+    ).stdout
+    return version.startswith("spock 0.18.")
+
+
+# A run's second line: shapes `spock trace` reads, and shapes it refuses with exit 150.
+_LINE_SHAPES = [
+    "{}",
+    '{"state": {"n": 7}}',
+    '{"action": "State::grab", "args": [0]}',
+    '{"args": []}',
+    '{"phase": "Open"}',
+    '{"state": {}, "kind": "note"}',
+    '{"b": 1, "a": 2}',
+    '{"lints": [], "version": 1}',
+    '{"mode": "drive", "entry": "x"}',
+]
+
+
+@pytest.mark.skipif(not _has_spock_018(), reason="needs spock 0.18 on PATH")
+@pytest.mark.parametrize("line", _LINE_SHAPES)
+def test_the_script_refuses_a_line_when_spock_trace_refuses_it(line: str) -> None:
+    """`spock trace` decides which lines make a run; the script draws the same ones.
+
+    spock refuses a line with a key other than `action`, `args` and `state`, and names the
+    first such key in sorted order. A line it reads may still not match the model (exit 14).
+    """
+    raw = "{}\n" + line + "\n"
+    run = subprocess.run(
+        ["spock", "trace", "queue.spock", "-", "--model", "traced"],
+        input=raw,
+        capture_output=True,
+        text=True,
+        cwd=FIXTURES,
+        check=False,
+    )
+    spock_refuses = run.returncode == 150 and "a line has" in run.stderr
+    try:
+        ttm.parse_input(raw)
+    except ttm.TraceError as err:
+        assert spock_refuses, run.stderr
+        named = re.search(r"not `[^`]+`", run.stderr)
+        if "a line of a run has" in str(err):
+            assert named is not None and named.group(0) in str(err)
+    else:
+        assert not spock_refuses, run.stderr

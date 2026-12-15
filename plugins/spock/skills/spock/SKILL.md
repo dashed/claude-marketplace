@@ -18,7 +18,7 @@ blocks against the real code.
 ## When to use spock vs statechart
 
 - **Use `spock`** when you want a statically typed `.spock` specification, native compiled model checking (`spock check`), one spec checked against several implementations of a part (traits), unbounded inductive proofs (`spock prove`), bounded SMT symbolic checking (`spock check --symbolic --depth N`), spec refinement (`refines`), `expect`-driven regression suites (`spock check`), or runtime trace validation (`spock trace`, `spock_trace`) without needing a full-graph diagram.
-- **Diagram boundary**: `spock` prints single counterexamples, lassos, CTIs and traces, never the full state graph. Render one as a Mermaid `stateDiagram-v2` with [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py): `spock check spec.spock --json | python3 scripts/trace_to_mermaid.py --model bug --diff-only`.
+- **Diagram boundary**: `spock` prints single counterexamples, lassos, CTIs and traces, never the full state graph. Render one as a Mermaid `stateDiagram-v2` with [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py): `spock check spec.spock --json | python3 scripts/trace_to_mermaid.py --model bug --diff-only`, or draw an example run: `spock trace gen spec.spock --model fixed | python3 scripts/trace_to_mermaid.py`.
 - **Use `statechart`** when you want to check a **TLA+** model (with TLC or `everystate`) and generate a **full reachable Mermaid statechart** in plain reader words (with Python views, `breaks`/`mayBreak` marks, `--chart-budget`/`--witness`, `Assume_*` sensitivity reruns, or embedding into an interactive `code-walkthrough` explainer).
 - **Use `abstraction-discovery`** to design, prove and enforce a deeper abstraction that removes a class of bugs, **`implementation-simplification`** to delete redundant guards, shadow state or locks with proofs and negative controls, and `code-walkthrough` for an interactive HTML explainer.
 
@@ -39,7 +39,7 @@ Read the reference file that fits what you are authoring or debugging:
 | [references/migrating.md](references/migrating.md) | Upgrading specs and scripts from 0.13–0.17 to 0.18: what 0.18 prints for each old form (Boolean `any`, `\|s\|` closures, `/` imports, `spock test` on models, `spock types` and `generate`, removed flags, JSON lines), the changes in each release, and moving a TLA+ or Quint spec over with `spock migrate`, checked against everystate on 17 specs |
 | [references/refinement-and-liveness.md](references/refinement-and-liveness.md) | Rooted `use`, `spec` & typed `refines`, temporal/fairness rules (`leads_to`, `weakly_fair`, `strongly_fair`), branching (`possibly`, `inevitably`, `within`), past (`once`, `since`) and probability (`random`, `almost_surely`) rules, lassos, and `symmetry` traps |
 | [references/examples/README.md](references/examples/README.md) | Runnable, verified `.spock` reference corpus (`tcommit`, `tcommit_unbounded` proof, `two_phase`, allocators, `ewd840`, `paxos` tower, `disruptor_spmc`, and the `store` trait with `acked_writes`) |
-| [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) | Render a single `spock check`/`prove`/`trace` `--json` report (or raw `.jsonl` trace, or a passing `possibly` witness) as a Mermaid `stateDiagram-v2` |
+| [scripts/trace_to_mermaid.py](scripts/trace_to_mermaid.py) | Render a single `spock check`/`prove`/`trace` `--json` report (or a run's `.jsonl` lines, such as one `spock trace gen` prints, or a passing `possibly` witness) as a Mermaid `stateDiagram-v2`; it refuses the `test`, `lint` and `migrate` reports, which hold no run |
 
 ## Install
 
@@ -77,10 +77,10 @@ text, and `spock <command> --help` every option. Older specs and scripts need th
    a problem. Small models find most bugs.
 4. **Read the behavior.** A violation prints the shortest behavior that reaches it. Decide
    whether the design or the spec is wrong, fix it, and check again.
-5. **Make sure the check can fail.** Break the design on purpose, for example by removing a
-   `require`, and see spock report it. An invariant that can't fail checks nothing, and
-   `spock lint` doesn't find one. For progress, check that eligible work is taken, and that
-   a mutation that refuses all of it breaks the rule.
+5. **Make sure the check can fail.** Run `spock lint`: a dead action or arm is a step the
+   invariants never see. Then break the design on purpose, as by removing a `require`, and
+   see spock report it, since lint doesn't find an invariant that can't fail. For progress,
+   check that eligible work is taken, and that a mutation refusing all of it breaks the rule.
 6. **Grow the model** while checks stay fast. Add `symmetry` for interchangeable processes,
    put a part that can fail behind a `trait` and check each implementation (a store that
    loses writes, a network that drops messages), or write an `inductive` invariant and run

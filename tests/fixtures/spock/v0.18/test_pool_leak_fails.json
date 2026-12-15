@@ -1,0 +1,27 @@
+[
+  {
+    "spec": "pool.spock",
+    "name": "pool_leak",
+    "model": "two_slots",
+    "runtime": "python",
+    "entry": "driver/pool.py",
+    "mode": "drive",
+    "passed": false,
+    "expected": "ok",
+    "actual": "diverges",
+    "seeds_run": 1,
+    "failed_seed": 0,
+    "seconds": 0.194770125,
+    "seeds_per_sec": 5.134257628062826,
+    "actions_covered": 1,
+    "actions_total": 2,
+    "fields_covered": 2,
+    "fields_total": 2,
+    "missing_actions": [
+      "State::release"
+    ],
+    "missing_fields": [],
+    "replay": "spock test pool.spock --test pool_leak --local --seed 0 --steps 12",
+    "detail": "error: no behavior of two_slots matches line 3 of pool_leak#seed=0\n --> pool_leak#seed=0:3:1\n  |\n3 | {\"action\":\"State::release\",\"state\":{\"free\":1,\"held\":0}}\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nthe spec's State::release gives free = 2, and the line says free = 1\na behavior that matches lines 1 to 2, 2 states:\n  1  State::init  // line 1\n       free = 2\n       held = 0\n  2  State::reserve  // line 2\n       free = 1\n       held = 1\ntwo_slots: a behavior matches 2 of 3 states of pool_leak#seed=0 (at most 1 candidate state, 4 generated in 0.00 s)\n🖖 \"Highly illogical. The trace departs from the specification.\" — Spock\n"
+  }
+]

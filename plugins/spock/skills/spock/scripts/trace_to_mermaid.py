@@ -625,9 +625,39 @@ def _from_trace(data: dict[str, Any]) -> TraceDiagram:
     )
 
 
+def _not_a_run(obj: dict[str, Any]) -> str | None:
+    """What a spock 0.18 JSON report that holds no run is, and where to get one; else None."""
+    if isinstance(obj.get("lints"), list):
+        return "a `spock lint --json` report lists findings, not a run"
+    if "code" in obj and "typecheck_errors" in obj:
+        return (
+            "a `spock migrate --json` report holds the translated spec, not a run; "
+            "check the spec with `spock check --json` and draw that report"
+        )
+    if isinstance(obj.get("traces"), list):
+        return (
+            "a `spock trace gen --json` summary holds its runs under `traces`; draw one as "
+            "JSON lines: `spock trace gen SPEC --model M` prints one, `--out DIR` writes a file each"
+        )
+    if "mode" in obj and "entry" in obj:
+        if "actual" in obj:
+            return (
+                "a `spock test --json` report has counts, not a run; a failing test's `replay` "
+                "command reruns its seed and prints where the run left the model"
+            )
+        return "`spock test --list --json` lists `test` blocks, not a run"
+    return None
+
+
 def _extract_observation(obj: dict[str, Any], idx: int) -> tuple[dict[str, Any], str | None, Any]:
-    if not set(obj.keys()) <= _OBSERVATION_KEYS:
-        return dict(obj), None, None
+    # `spock trace` refuses a line with any other key, naming the first in sorted order.
+    extra = sorted(set(obj) - _OBSERVATION_KEYS)
+    if extra:
+        raise TraceError(
+            _not_a_run(obj)
+            or f"observation step {idx}: a line of a run has `action`, `args` and `state`, "
+            f"not `{extra[0]}`, and spock trace refuses it too"
+        )
 
     raw_state = obj.get("state")
     if raw_state is None:
@@ -785,6 +815,11 @@ def parse_input(
             try:
                 obj = json.loads(text)
             except json.JSONDecodeError as exc:
+                if text.startswith(("generated ", "--- trace ")):
+                    raise TraceError(
+                        "`spock trace gen --count N` prints several runs between headers; "
+                        "draw one: pass `--count 1`, or `--out DIR` for a file each"
+                    ) from exc
                 raise TraceError(f"invalid JSON on line {lineno}: {exc.msg}") from exc
             if not isinstance(obj, dict):
                 raise TraceError(f"NDJSON line {lineno} must be a JSON object")
@@ -815,11 +850,12 @@ def parse_input(
         elif not all(isinstance(item, dict) for item in parsed):
             raise TraceError("JSON array input must contain objects")
 
+    diagram = _from_ndjson_steps(parsed)
     if model is not None:
         raise TraceError("--model picks a spock report; the input is a run's observations")
     if witness is not None:
         raise TraceError("--witness picks a report's witness; the input is a run's observations")
-    return _from_ndjson_steps(parsed)
+    return diagram
 
 
 def _pairs(value: Any) -> dict[str, list[Any]] | None:

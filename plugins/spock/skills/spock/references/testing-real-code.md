@@ -141,7 +141,9 @@ exchange was recorded from the example, with `faults = { drop: 10 }`:
 - **The reply** is `{"outcome": .., "state": {..}}`, where `outcome` is `took` (the default),
   `refused` (the code rejected the step and its state must not change), or `unsupported`
   (spock drops that action with those arguments for the rest of the run, which can fail the
-  coverage gate). `{"error": ".."}` fails the test with an error.
+  coverage gate). `{"error": ".."}` to a step the model enables fails the test as `error`,
+  not `diverges`; to a probe of a step it disables (below) it counts as a refusal. Upstream's
+  Python helper answers an exception that way ([trace-validation.md](trace-validation.md#test-runner-packages)).
 - **`saw`**, optional, lists states the code passed through during the call. Each must follow
   from the one before by one step of the model or none, and `state` from the last.
 - **Report the code's state, not the model's.** Read it from the implementation. A driver
@@ -206,8 +208,9 @@ Preview 1 modules and Preview 2 components), so the guest needs no SDK:
   `time.advance`; the host answers that with `unknown ctl op`.
 - In Rust, `spock_trace::dst` (with `default-features = false`) has `Rng::from_env()`,
   `Emitter::stdout()` (`init`, `step`), `Ctl::connect()` for `/dev/spock_ctl`, and
-  `env_seed`/`env_steps`/`env_faults`. Upstream has the same for Go, Python, Ruby,
-  TypeScript, BEAM, Swift, Kotlin and C# under `plugins/` (not checked here).
+  `env_seed`/`env_steps`/`env_faults`. Each other language's kit, and its drive helper, is
+  in [trace-validation.md](trace-validation.md#test-runner-packages); of those only the
+  Python drive helper was run here.
 
 ## The Example
 

@@ -146,6 +146,8 @@ Run `spock check`, not `spock test`: since 0.18 `spock test` runs `test` blocks 
 
    Each finding gives a `fix` and a way to `verify` it (`-v` prints the details). Lint doesn't find an invariant that can't fail: a model whose invariant is `self.n >= 0 || self.n < 0` lints with no finding about it, so keep the mutation step above. It exits 0 even when it reports warnings, so read the summary line (`1 model: 0 clean, 2 warnings, 2 notes`). `--no-search` keeps only the findings that need no search, and `--max-distinct N` (default 1,000,000) bounds the searches.
 
+   A warning means no model of the linted file takes the step, which isn't always a gap. In this repository's `notes/`, all 18 warnings over five specs were one of these: (a) a `dead-action` in a model whose constant switches the action off on purpose, such as a liveness model that assumes renders succeed, while a sibling model takes it; (b) a step that only a bug model reaches, after the state where its search stops at the first violation; (c) an arm that only another file's model takes: `traced.spock` imports `lifecycle.spock` with a constant set, so linting the directory warns on lifecycle's lines that lifecycle's own bug model takes, while linting `lifecycle.spock` alone gives notes; (d) the `None` arm of a `require let Some(c) = self.candidate;` that never refuses. For (d), write the fact that makes it safe as an invariant (`self.stage == Verify ==> self.candidate != None`) or make the field non-optional.
+
 ## 4. Facts, Decisions, and the Generator's Blind Spots
 
 A model and a test generator written from the same reading of a system can leave out the same

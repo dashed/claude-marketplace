@@ -1627,7 +1627,7 @@
     },
     {
       "name": "spock",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "source": "./plugins/spock",
       "description": "Write, check, prove, and debug .spock specs with spock 0.18, a natively compiled model checker and proof language. Use when verifying protocols in .spock, checking a spec against every implementation of a trait, proving invariants (spock prove, --symbolic), checking traces (spock trace), testing real code against a spec (spock test), linting specs (spock lint), or migrating TLA+/Quint specs (spock migrate). Not for TLA+ Mermaid statecharts (statechart) or HTML explainers (code-walkthrough).",
       "author": {
