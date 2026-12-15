@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-14
+
 ### Added
 - spock 1.7.0: `references/testing-real-code.md` for spock 0.18's `test` blocks and `spock test` (`mode = drive` and `mode = dst`), with a runnable `references/examples/testing/` whose eight tests pass
 - spock 1.7.0: `references/migrating.md`, upgrading specs and scripts from 0.13–0.17 to 0.18 (what 0.18 prints for each old form) and moving a TLA+ or Quint spec over with `spock migrate`
@@ -950,7 +952,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/dashed/claude-marketplace/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/dashed/claude-marketplace/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/dashed/claude-marketplace/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/dashed/claude-marketplace/compare/v0.64.0...v0.65.0
