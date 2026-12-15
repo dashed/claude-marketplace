@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-15
+
 ### Added
 - spock 1.7.1: each language's `mode = drive` helper and `mode = dst` kit at spock 0.18.0, with the Python one run here; how to read `spock lint` warnings that aren't gaps, from all 18 in `notes/`
 
@@ -961,7 +963,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.68.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/dashed/claude-marketplace/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/dashed/claude-marketplace/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/dashed/claude-marketplace/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/dashed/claude-marketplace/compare/v0.65.0...v0.66.0
