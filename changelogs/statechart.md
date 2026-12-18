@@ -4,7 +4,16 @@ All notable changes to the statechart skill in this marketplace will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [1.7.0] - 2026-12-14
+## [1.8.0] - 2026-12-17
+
+### Added
+- `chart.md`: the chart in a `mermaid` code block, then its Chart key, so that a pull request description, an issue or any page that renders Markdown gets both in one paste. `chart.mmd` stays as it was, for Pele and code-walkthrough. `SKILL.md` says to show `chart.md`, and to give the key beside `chart.mmd` where only Mermaid text goes.
+- Corpus cases `RedNames` and `SomeCases`, recorded with everystate, for the two wrong key lines below.
+
+### Fixed
+- The Chart key said more than the marks do. A red line named every rule that a red state records, though a state is red when only one rule breaks in every model state that it stands for: "“past the start” breaks NotTwo and StillZero", where NotTwo breaks only at `x = 2`. An orange line, "Some cases of X break R1 and R2", read as if the other cases break none of them, though in `SomeCases` each state that X stands for breaks one. The red line now names only the rules that break in every state that the box stands for, and each other rule says so: "“past the start” breaks StillZero. NotTwo breaks in some of the states that “past the start” stands for." and "NotOne and NotTwo each break in some of the states that “past the start” stands for."
+- `notes/statechart/spock/marks.spock` (SC-4) reproduces both wrong lines from the marks, and proves for any number of states, regions and rules that the new key puts each rule in the right claim, every state or some (`159/159`). It does not check the English.
+
 
 ### Added
 - `references/effective-tla-specs.md`: "Independently Published Fields and the Adapter's View" ([issue #9](https://github.com/dashed/claude-marketplace/issues/9)). A model and a test generator can both change several fields in one step and so miss the states between them. It says to separate facts from decisions, name each poll after its situation, record a `--witness` for each in-between state and replay it with the adapter polling after every step, compare the model's actions with the generator's schedules, keep one trace that no generator wrote, give progress a rule and a mutation that refuses, and say what was verified where.

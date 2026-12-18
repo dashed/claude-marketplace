@@ -5,7 +5,7 @@ The step ThePasswordIsWrong changes Session and Tries at the same time.
 The step ThePasswordIsRight changes Session and Tries at the same time.
 
 ## Chart key
-- Orange text: Some cases of “Signed in” in Session and “Locked out” in Tries break SignedInWhileLocked.
+- Orange text: SignedInWhileLocked breaks in some of the states that each of these boxes stands for: “Signed in” in Session and “Locked out” in Tries.
 - Blue border: On the shortest path to a rule that breaks.
 
 ## SignedInWhileLocked breaks

@@ -8,7 +8,7 @@ The step RMRcvAbortMsg changes only one of r1 and r2 at a time.
 The step RMRcvCommitMsg changes only one of r1 and r2 at a time.
 
 ## Chart key
-- Orange text: Some cases of “done” in Manager, “aborted” in r1, “committed” in r1, “aborted” in r2 and “committed” in r2 break TCConsistent.
+- Orange text: TCConsistent breaks in some of the states that each of these boxes stands for: “done” in Manager, “aborted” in r1, “committed” in r1, “aborted” in r2 and “committed” in r2.
 - Blue border: On the shortest path to a rule that breaks.
 
 ## TCConsistent breaks

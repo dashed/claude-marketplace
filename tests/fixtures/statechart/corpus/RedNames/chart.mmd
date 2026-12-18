@@ -1,0 +1,11 @@
+stateDiagram-v2
+  s0: start
+  s1: past the start
+  [*] --> s0
+  s0 --> s1: Next
+  s1 --> s1: Next
+  classDef breaks stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  classDef bugPath stroke:#1680f3,stroke-width:3px
+  class s0 bugPath
+  class s1 breaks
+  class s1 bugPath

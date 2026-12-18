@@ -7,7 +7,7 @@ The chart draws a state outside the constraints, or a step that they exclude, on
 A chart state can stand for states that the chart does not draw, so a mark says at most that a rule breaks in some cases.
 
 ## Chart key
-- Orange text: Some cases of “odd” break NotFive, NotOdd and NotThree.
+- Orange text: NotFive, NotOdd and NotThree each break in some of the states that “odd” stands for.
 - Blue border: On the shortest path to a rule that breaks.
 
 ## NotOdd breaks

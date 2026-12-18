@@ -6,7 +6,7 @@ The step the track ends changes Playback and Volume at the same time.
 The step you press stop changes Playback and Volume at the same time.
 
 ## Chart key
-- Orange text: Some cases of “Stopped” in Playback and “Loud” in Volume break LoudWhenStopped.
+- Orange text: LoudWhenStopped breaks in some of the states that each of these boxes stands for: “Stopped” in Playback and “Loud” in Volume.
 - Blue border: On the shortest path to a rule that breaks.
 
 ## LoudWhenStopped breaks

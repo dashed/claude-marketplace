@@ -55,6 +55,8 @@ const MODES: Set<Mode>;
 const FIXED: Bool;
 // regions.py's `hidden` fix-up. False only in the model that shows why it is there.
 const FIXUP: Bool;
+// The Chart key's words in report.md: the key before statechart 1.8.0, or the key now.
+const KEY_FIXED: Bool;
 
 struct State {
     phase: Phase,
@@ -327,6 +329,63 @@ impl State {
         self.may_break(r, c) && exists x: Rule { self.always(r, c, x) }
     }
 
+    // ---- the Chart key in report.md (mermaid.py's _breaks_in) ----
+    //
+    // Before 1.8.0 a red line, "X breaks R1 and R2.", named every rule recorded on a `breaks` box,
+    // and an orange line, "Some cases of X break R1 and R2.", every rule on a `mayBreak` box. Now
+    // the red line names only the rules that always break there, and the other rules go in a
+    // sentence that says each breaks in some of the states that the box stands for.
+
+    // rule x is on the box's red line: "X breaks x."
+    fn red_names(self, r: Region, c: CState, x: Rule) -> Bool {
+        self.breaks_mark(r, c) && self.has_rule(r, c, x) && (!KEY_FIXED || self.always(r, c, x))
+    }
+
+    // rule x is in a sentence "x breaks in some of the states that X stands for."
+    fn some_names(self, r: Region, c: CState, x: Rule) -> Bool {
+        self.may_break(r, c) && self.has_rule(r, c, x)
+            && (if KEY_FIXED { !self.always(r, c, x) } else { !self.breaks_mark(r, c) })
+    }
+
+    // A red line: every model state that the box stands for breaks each rule that the line names.
+    fn key_red_means_every_state(self) -> Bool {
+        self.phase == Done ==> all r: Region, c: CState, x: Rule {
+            self.red_names(r, c, x) ==> all m: MState {
+                (m in self.reach && (r, m, c) in self.shows) ==> (m, x) in self.breaks
+            }
+        }
+    }
+
+    // A "some" sentence: some model state that the box stands for breaks each rule that it names.
+    fn key_some_means_some_state(self) -> Bool {
+        self.phase == Done ==> all r: Region, c: CState, x: Rule {
+            self.some_names(r, c, x) ==> exists m: MState {
+                m in self.reach && (r, m, c) in self.shows && (m, x) in self.breaks
+            }
+        }
+    }
+
+    // Each rule recorded on a marked box is on one of its lines, so taking a rule off the red
+    // line doesn't drop it from the key.
+    fn key_names_every_rule(self) -> Bool {
+        self.phase == Done ==> all r: Region, c: CState, x: Rule {
+            (self.may_break(r, c) && self.has_rule(r, c, x))
+                ==> (self.red_names(r, c, x) || self.some_names(r, c, x))
+        }
+    }
+
+    // The old orange line, "Some cases of X break R1 and R2.", reads as if the other cases of X
+    // break none of them. In a chart that draws every state, some model state drawn as the box
+    // breaks none of the rules that the line names.
+    fn key_some_cases_has_a_fine_case(self) -> Bool {
+        (self.phase == Done && !self.unseen()) ==> all r: Region, c: CState {
+            (self.may_break(r, c) && !self.breaks_mark(r, c)) ==> exists m: MState {
+                m in self.reach && (r, m, c) in self.shows
+                    && all x: Rule { self.some_names(r, c, x) ==> !((m, x) in self.breaks) }
+            }
+        }
+    }
+
     // ---- what the marks mean ----
 
     // A `breaks` chart state: every model state behind it breaks each rule that it says always
@@ -526,6 +585,7 @@ model current_full {
     const MODES = {Full};
     const FIXED = false;
     const FIXUP = true;
+    const KEY_FIXED = false;
     init = State::init;
     next = State::next;
     invariants = [
@@ -599,6 +659,7 @@ model current_full_unbounded_proof {
     const MODES = {Full};
     const FIXED = false;
     const FIXUP = true;
+    const KEY_FIXED = false;
     init = State::init;
     next = State::next_loose;
     invariants = [
@@ -702,5 +763,58 @@ model fixed_unbounded_proof {
         State::drawn_breaking_state_is_marked,
         State::unmarked_hides_only_disclosed_rules,
         State::capped_claims_no_breaks,
+    ];
+}
+
+// ---- the Chart key ----
+
+// The old key on the fixed marks, one region and two rules: the red line names a rule that breaks
+// in only some of the states that the box stands for. Corpus case RedNames: "past the start"
+// stands for x = 1 and x = 2, StillZero breaks in both and NotTwo only in x = 2.
+model bug_key_red_line_names_partial_rule {
+    ..fixed_all_modes_two_rules;
+    invariants = [State::key_red_means_every_state];
+    expect = invariant(State::key_red_means_every_state);
+}
+
+// The old orange line says "Some cases of X", though every state that X stands for breaks a rule
+// that it names. Corpus case SomeCases: x = 1 breaks NotOne and x = 2 breaks NotTwo.
+model bug_key_some_cases_without_a_fine_case {
+    ..fixed_all_modes_two_rules;
+    const MODES = {Full};
+    invariants = [State::key_some_cases_has_a_fine_case];
+    expect = invariant(State::key_some_cases_has_a_fine_case);
+}
+
+// The key now: every line is true in every mode, and no recorded rule leaves the key.
+model fixed_key_two_rules {
+    ..fixed_all_modes_two_rules;
+    const KEY_FIXED = true;
+    invariants = [
+        State::key_red_means_every_state,
+        State::key_some_means_some_state,
+        State::key_names_every_rule,
+    ];
+}
+
+// The same with two regions, where the hidden fix-up marks states.
+model fixed_key_regions {
+    ..fixed_all_modes;
+    const KEY_FIXED = true;
+    invariants = [
+        State::key_red_means_every_state,
+        State::key_some_means_some_state,
+        State::key_names_every_rule,
+    ];
+}
+
+// The key now, for every number of states, regions and rules, in all four modes.
+model fixed_key_unbounded_proof {
+    ..fixed_unbounded_proof;
+    const KEY_FIXED = true;
+    invariants = [
+        State::key_red_means_every_state,
+        State::key_some_means_some_state,
+        State::key_names_every_rule,
     ];
 }

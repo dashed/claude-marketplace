@@ -226,12 +226,40 @@ _LOOKS = {
 }
 
 
+def _breaks_in(names: list[str], every: list[str], some: list[str]) -> str:
+    """The key's words for chart states that share a mark.
+
+    Each rule in `every` breaks in every model state that each of `names` stands for, and each
+    rule in `some` in at least one. notes/statechart/spock/marks.spock checks both claims
+    (`*_key_*`).
+    """
+    one = len(names) == 1
+    out: list[str] = []
+    if every:
+        out.append(f"{list_text(names)} {'breaks' if one else 'break'} {list_text(every)}.")
+    if some:
+        # The report says "the chart draws" of graph states, so these words say "stands for".
+        if one:
+            boxes = f"that {names[0]} stands for"
+        elif every:
+            boxes = "that each of them stands for"
+        else:
+            boxes = f"that each of these boxes stands for: {list_text(names)}"
+        verb = "breaks" if len(some) == 1 else "each break"
+        out.append(f"{list_text(some)} {verb} in some of the states {boxes}.")
+    return " ".join(out)
+
+
 def _draw(chart: Chart) -> tuple[list[str], list[tuple[str, str]]]:
     counter = 0
     marks: list[str] = []
     used: set[str] = set()
-    # For each bug mark, the rules that break in each marked state, by the state's name.
-    where: dict[str, dict[str, dict[str, None]]] = {"breaks": {}, "mayBreak": {}}
+    # For each bug mark, by the marked state's name: the rules that break in every model state
+    # that it stands for, and the rules that break in only some of them.
+    where: dict[str, dict[str, tuple[dict[str, None], dict[str, None]]]] = {
+        "breaks": {},
+        "mayBreak": {},
+    }
     many = len(chart.regions) > 1
 
     def region(r: Region) -> list[str]:
@@ -299,8 +327,9 @@ def _draw(chart: Chart) -> tuple[list[str], list[tuple[str, str]]]:
                         name = (label if quoted else f"\u201c{label}\u201d") + (
                             f" in {r.name}" if many else ""
                         )
+                        every, some = where[mark].setdefault(name, ({}, {}))
                         for b in leaf.breaks:
-                            where[mark].setdefault(name, {})[b.rule.name] = None
+                            (every if b.always else some)[b.rule.name] = None
                     trail = ["bugPath" if leaf.lead else None, "repeats" if leaf.repeats else None]
                     color = None if leaf.group is None else chart.colors.get(js.string(leaf.group))
                     for cls in [color, mark, *trail]:
@@ -332,17 +361,13 @@ def _draw(chart: Chart) -> tuple[list[str], list[tuple[str, str]]]:
         if color in used
     ]
     for mark in ("breaks", "mayBreak"):
-        # States that break the same rules share one entry.
-        same: dict[tuple[str, ...], list[str]] = {}
-        for name, broken in where[mark].items():
-            append(same, tuple(_sorted(broken)), name)
-        for broken, names in same.items():
-            rules = list_text(list(broken))
-            if mark == "breaks":
-                verb = "breaks" if len(names) == 1 else "break"
-                key.append((_LOOKS[mark], f"{list_text(names)} {verb} {rules}."))
-            else:
-                key.append((_LOOKS[mark], f"Some cases of {list_text(names)} break {rules}."))
+        # States that break the same rules in the same way share one entry.
+        same: dict[tuple[tuple[str, ...], tuple[str, ...]], list[str]] = {}
+        for name, (every, some) in where[mark].items():
+            rules = (tuple(_sorted(every)), tuple(_sorted(r for r in some if r not in every)))
+            append(same, rules, name)
+        for (every, some), names in same.items():
+            key.append((_LOOKS[mark], _breaks_in(names, list(every), list(some))))
     if "bugPath" in used:
         key.append((_LOOKS["bugPath"], "On the shortest path to a rule that breaks."))
     if "repeats" in used:
@@ -370,6 +395,20 @@ def mermaid_lines(chart: Chart) -> list[str]:
 def chart_key(chart: Chart) -> list[tuple[str, str]]:
     """What each color and border on the chart means, as (look, meaning), for the report."""
     return _draw(chart)[1]
+
+
+def key_lines(key: list[tuple[str, str]]) -> list[str]:
+    return [f"- {look}: {meaning}" for look, meaning in key]
+
+
+def chart_markdown(chart: Chart) -> list[str]:
+    """chart.md: the chart in a mermaid block, then its key, for a page that renders Markdown."""
+    lines, key = _draw(chart)
+    # The chart text writes each backtick as #96;, so no line can close the fence.
+    out = ["```mermaid", *lines, "```"]
+    if key:
+        out.extend(["", "**Chart key**", "", *key_lines(key)])
+    return out
 
 
 def mermaid(chart: Chart) -> str:

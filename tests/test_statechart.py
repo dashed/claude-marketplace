@@ -75,6 +75,12 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def chart_md(chart: str, report: str) -> str:
+    """chart.md: chart.mmd in a mermaid block, then the Chart key that report.md gives."""
+    key = report.partition("\n## Chart key\n")[2].split("\n\n", 1)[0].rstrip("\n")
+    return f"```mermaid\n{chart}```\n" + (f"\n**Chart key**\n\n{key}\n" if key else "")
+
+
 @pytest.mark.parametrize("name", CASES)
 def test_corpus_case_gives_its_chart_report_and_tlc_runs(name: str, tmp_path: Path) -> None:
     case = CORPUS / name
@@ -88,8 +94,10 @@ def test_corpus_case_gives_its_chart_report_and_tlc_runs(name: str, tmp_path: Pa
     chart = case / "chart.mmd"
     if chart.exists():
         assert read(out / "chart.mmd") == read(chart)
+        assert read(out / "chart.md") == chart_md(read(chart), read(case / "report.md"))
     else:
         assert not (out / "chart.mmd").exists()
+        assert not (out / "chart.md").exists()
     assert r.stdout == f"{read(case / 'report.md')}\nWrote {out}\n"
 
 
@@ -127,7 +135,12 @@ def test_an_empty_output_folder_gets_the_files(tmp_path: Path) -> None:
     out.mkdir()
     r = run(str(case / "Counter.tla"), "--out", str(out), env=replay(case))
     assert r.returncode == expected_exit(case)
-    assert sorted(p.name for p in out.iterdir()) == ["chart.mmd", "report.md", "tlc.out"]
+    assert sorted(p.name for p in out.iterdir()) == [
+        "chart.md",
+        "chart.mmd",
+        "report.md",
+        "tlc.out",
+    ]
 
 
 def test_a_missing_config_is_named(tmp_path: Path) -> None:
@@ -234,7 +247,12 @@ def test_a_reader_who_stops_reading_does_not_change_the_exit_code(tmp_path: Path
     p.stdout.close()
     assert p.wait() == expected_exit(case)
     assert p.stderr.read() == b""
-    assert sorted(f.name for f in out.iterdir()) == ["chart.mmd", "report.md", "tlc.out"]
+    assert sorted(f.name for f in out.iterdir()) == [
+        "chart.md",
+        "chart.mmd",
+        "report.md",
+        "tlc.out",
+    ]
 
 
 lifecycle_only_posix = pytest.mark.skipif(sys.platform == "win32", reason="SIGKILL and ps")
@@ -1337,7 +1355,7 @@ def test_a_paths_chart_never_claims_that_every_state_behind_a_merged_state_break
     assert report[5:9] == [
         "",
         "## Chart key",
-        "- Orange text: Some cases of \u201cThe flow has ended\u201d break Safe.",
+        "- Orange text: Safe breaks in some of the states that \u201cThe flow has ended\u201d stands for.",
         "- Blue border: On the shortest path to a rule that breaks.",
     ]
 
@@ -1418,7 +1436,8 @@ def test_a_stopped_drawing_run_never_claims_that_every_state_behind_a_merged_sta
     assert "breaks" not in chart
     report = read(out / "report.md")
     assert (
-        "- Orange text: Some cases of \u201cThe count is past one\u201d break TypeOK.\n" in report
+        "- Orange text: TypeOK breaks in some of the states that \u201cThe count is past one\u201d stands for.\n"
+        in report
     )
     assert (
         "TLC stopped the drawing run with exit 76, so the chart draws only the states that it "

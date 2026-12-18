@@ -6,7 +6,7 @@ import dataclasses
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from backends.mermaid import mermaid_lines
+from backends.mermaid import chart_markdown, mermaid_lines
 from backends.plain_text import plain_text
 from backends.report import report
 from ir import (
@@ -123,6 +123,7 @@ def compile_result(result: CheckResult, view: CheckedView) -> Compiled:
     files: dict[str, Iterable[str | bytes]] = {}
     if chart:
         files["chart.mmd"] = _in_parts(mermaid_lines(chart))
+        files["chart.md"] = _in_parts(chart_markdown(chart))
     files["report.md"] = [text]
     files["tlc.out"] = plain_text(result.messages)
     drawn = {rule_key(b.rule) for b in found if b.rule.kind != "property"}

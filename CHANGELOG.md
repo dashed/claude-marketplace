@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- statechart 1.8.0: `chart.md`, the chart and its Chart key in one Markdown file, for pull request descriptions and issues
+- `notes/statechart/spock/marks.spock`: five models for the Chart key's claims (SC-4): the two wrong lines reproduced, and the new key's claims checked and proved unbounded
+
+### Fixed
+- statechart 1.8.0: the Chart key names a rule on a red line only when it breaks in every state that the red box stands for, and says of each other rule that it breaks in some of them
+
 ## [0.69.0] - 2026-12-15
 
 ### Added
