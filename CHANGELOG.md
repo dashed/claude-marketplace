@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-17
+
 ### Added
 - statechart 1.8.0: `chart.md`, the chart and its Chart key in one Markdown file, for pull request descriptions and issues
 - `notes/statechart/spock/marks.spock`: five models for the Chart key's claims (SC-4): the two wrong lines reproduced, and the new key's claims checked and proved unbounded
@@ -970,7 +972,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Marketplace metadata and owner information
 - Plugin entry with `skills` field for proper skill loading
 
-[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/dashed/claude-marketplace/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/dashed/claude-marketplace/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/dashed/claude-marketplace/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/dashed/claude-marketplace/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/dashed/claude-marketplace/compare/v0.66.0...v0.67.0
